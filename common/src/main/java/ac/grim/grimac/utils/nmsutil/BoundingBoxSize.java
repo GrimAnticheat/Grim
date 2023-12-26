@@ -51,8 +51,10 @@ public final class BoundingBoxSize {
             return 0.875f;
         } else if (type == EntityTypes.HAPPY_GHAST) {
             return 4.0f;
-        } else if (type == EntityTypes.CHICKEN || type == EntityTypes.ENDERMITE || type == EntityTypes.SILVERFISH || type == EntityTypes.VEX || type == EntityTypes.TADPOLE) {
+        } else if (type == EntityTypes.CHICKEN || type == EntityTypes.ENDERMITE || type == EntityTypes.VEX || type == EntityTypes.TADPOLE) {
             return type == EntityTypes.CHICKEN && packetEntity.isBaby && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_1) ? 0.3f : 0.4f;
+        } else if (type == EntityTypes.SILVERFISH) {
+            return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8) ? 0.4f : 0.3f;
         } else if (type == EntityTypes.RABBIT) {
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_1)) return packetEntity.isBaby ? 0.24f : 0.49F;
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) ? 0.4f : 0.6f;
@@ -407,7 +409,7 @@ public final class BoundingBoxSize {
         } else if (type == EntityTypes.SHULKER) { // Could maybe guess peek size, although seems useless
             return 2f;
         } else if (type == EntityTypes.SILVERFISH) {
-            return 0.3f;
+            return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8) ? 0.3f : 0.7f;
         } else if (type == EntityTypes.SKELETON) {
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) ? 1.99f : 1.95f;
         } else if (type == EntityTypes.SKELETON_HORSE) {
