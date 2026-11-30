@@ -123,9 +123,18 @@ public class CheckManagerListener extends PacketListenerAbstract {
             // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
             // Or mojang had the idle packet... for the 1.7/1.8 clients
             // No idle packet on 1.9+
+            final float beforeYaw = player.yaw;
+            final float beforePitch = player.pitch;
             if ((now - player.lastBlockPlaceUseItem < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
+            }
+
+            // The client ran its ray with one of two looks, the one it had before this packet or the one in it, and
+            // the check above can only guess which. Send what the other one would have changed again as well
+            if (hasLook && (beforeYaw != yaw || beforePitch != pitch) && snapshot.wrapper() instanceof WrapperPlayClientUseItem use) {
+                boolean tookNew = player.yaw == yaw && player.pitch == pitch;
+                resyncUseItemRay(player, use, tookNew ? beforeYaw : yaw, tookNew ? beforePitch : pitch);
             }
 
             // 1.21 put the rotation the item is used with in the packet, and the server turns the player to it first
@@ -200,6 +209,31 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void resyncUseItemBlock(@NotNull GrimPlayer player, @NotNull Vector3i pos, int sequence) {
         if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
         player.resyncPosition(pos.getX(), pos.getY(), pos.getZ(), sequence);
+    }
+
+    private static void resyncUseItemRay(@NotNull GrimPlayer player, @NotNull WrapperPlayClientUseItem use, float yaw, float pitch) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        ItemType item = (use.getHand() == InteractionHand.MAIN_HAND ? player.inventory.getHeldItem() : player.inventory.getOffHand()).getType();
+        boolean fills = Materials.transformBucketMaterial(item) != null;
+        if (!fills && item != ItemTypes.BUCKET && item != ItemTypes.LILY_PAD) return;
+
+        final float lookYaw = player.yaw;
+        final float lookPitch = player.pitch;
+        player.yaw = yaw;
+        player.pitch = pitch;
+        HitData data = fills
+                ? WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true)
+                : WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
+        player.yaw = lookYaw;
+        player.pitch = lookPitch;
+        if (data == null) return;
+
+        // An empty bucket changes the block it hit, a full one that block or the one on the face it hit, a lily pad the one above
+        Vector3i pos = data.position();
+        BlockFace face = data.closestDirection();
+        resyncUseItemBlock(player, pos, use.getSequence());
+        if (fills) resyncUseItemBlock(player, pos.add(face.getModX(), face.getModY(), face.getModZ()), use.getSequence());
+        if (item == ItemTypes.LILY_PAD) resyncUseItemBlock(player, pos.add(0, 1, 0), use.getSequence());
     }
 
     private static void handleUseItem(@NotNull GrimPlayer player, @NotNull ItemStack placedWith, @NotNull InteractionHand hand, int sequence) {
