@@ -82,6 +82,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 // Powder snow, lava, and water all behave like placing normal blocks after checking for waterlogging (replace clicked always false though)
                 blockPlace.replaceClicked = false;
                 blockPlace.set(toPlace);
+                resyncUseItemBlock(player, blockPlace.getPlacedBlockPos(), sequence);
             }
 
             if (player.gamemode != GameMode.CREATIVE) {
@@ -190,6 +191,15 @@ public class CheckManagerListener extends PacketListenerAbstract {
             player.y = lastY;
             player.z = lastZ;
         }
+    }
+
+    // A client before 1.19 keeps a block it predicted until the server sends that position again, and for a use item the
+    // server only updates the block its own ray hit. Its ray can end somewhere else: a 1.20.5+ server stops at the block
+    // interaction range (4.5) where these clients go 5, and before 1.17 it runs from a rotation a tick old. The block is
+    // then changed in the client's world and in ours and never on the server, so have the server send it again
+    private static void resyncUseItemBlock(@NotNull GrimPlayer player, @NotNull Vector3i pos, int sequence) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        player.resyncPosition(pos.getX(), pos.getY(), pos.getZ(), sequence);
     }
 
     private static void handleUseItem(@NotNull GrimPlayer player, @NotNull ItemStack placedWith, @NotNull InteractionHand hand, int sequence) {
@@ -343,6 +353,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             if (!placed) {
                 blockPlace.set(StateTypes.AIR);
             }
+            resyncUseItemBlock(player, data.position(), sequence);
 
             if (player.gamemode != GameMode.CREATIVE) {
                 player.inventory.markSlotAsResyncing(blockPlace);
@@ -399,6 +410,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 pos = pos.add(0, 1, 0);
 
                 blockPlace.set(pos, StateTypes.LILY_PAD.createBlockState(CompensatedWorld.blockVersion));
+                resyncUseItemBlock(player, pos, sequence);
 
                 if (player.gamemode != GameMode.CREATIVE) {
                     player.inventory.markSlotAsResyncing(blockPlace);
