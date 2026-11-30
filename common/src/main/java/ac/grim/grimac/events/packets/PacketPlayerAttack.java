@@ -85,6 +85,7 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
     }
 
     private static void onAttack(@NotNull PacketReceiveEvent event, @NotNull GrimPlayer player, int entityId) {
+        player.inboundSilence.mark(System.nanoTime());
         if (isInvalidEntity(event, player, entityId)) return;
 
         if (player.isResetItemUsageOnAttack()) {
