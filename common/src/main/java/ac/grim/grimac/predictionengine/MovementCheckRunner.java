@@ -608,7 +608,13 @@ public class MovementCheckRunner extends GrimProcessor {
         // Let's hope this doesn't desync :)
         if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
 
-        if (player.skippedTickInActualMovement || !wasChecked)
+        // A tick hidden right before knockback lands is folded into the knockback's move. getOffsetHorizontal gives a
+        // knockback vector the movement threshold of room for that (newVectorPointThree), so it still wins the
+        // prediction and nothing else marks that a tick may have been skipped
+        boolean hiddenBeforeKnockback = wasChecked && player.couldSkipTick
+                && player.predictedVelocity.isKnockback() && !player.predictedVelocity.isSetbackKb(player);
+
+        if (player.skippedTickInActualMovement || !wasChecked || hiddenBeforeKnockback)
             player.uncertaintyHandler.lastPointThree.reset();
 
         // We shouldn't attempt to send this prediction analysis into checks if we didn't predict anything
