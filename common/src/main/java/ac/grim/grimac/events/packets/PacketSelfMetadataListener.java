@@ -92,7 +92,7 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 // Protect this due to players being able to get the server to spam this packet a lot
                 if (player.isGliding != isGliding) {
                     player.pointThreeEstimator.updatePlayerGliding();
-                    if (isGliding) player.packetStateData.glidingStartTransaction = transaction;
+                    player.packetStateData.glidingChangeTransaction = transaction;
                 }
                 player.isGliding = isGliding;
             });

@@ -13,6 +13,7 @@ import ac.grim.grimac.predictionengine.movementtick.MovementTickerNautilus;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerPig;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerPlayer;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerStrider;
+import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineNormal;
 import ac.grim.grimac.predictionengine.predictions.rideable.PredictionEngineBoat;
 import ac.grim.grimac.predictionengine.predictions.rideable.PredictionEngineRideableUtils;
@@ -37,6 +38,7 @@ import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
+import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.Riptide;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -89,6 +91,18 @@ public class MovementCheckRunner extends GrimProcessor {
             predictionNanos = (predictionNanos * 499 / 500d) + (length / 500d);
             longPredictionNanos = (longPredictionNanos * 19999 / 20000d) + (length / 20000d);
         }
+    }
+
+    // Whether this tick's move is one more step of a glide from the velocity it starts with (the step is the one
+    // SetbackTeleportUtil simulates), and not also what the tick does without gliding
+    private boolean movedLikeAGlide() {
+        Vector3dm start = player.clientVelocity;
+        Vector3dm step = PredictionEngineElytra.getElytraMovement(player, start.clone(),
+                ReachUtils.getLook(player, player.yaw, player.pitch)).multiply(0.99F, 0.98F, 0.99F);
+        Vector3dm glided = Collisions.collide(player, step.getX(), step.getY(), step.getZ());
+        Vector3dm plain = Collisions.collide(player, start.getX(), start.getY(), start.getZ());
+        // a slow glide and a plain tick are too close to tell apart, and close enough not to matter
+        return glided.distanceSquared(plain) > 1e-6 && glided.distanceSquared(player.actualMovement) < 1e-8;
     }
 
     private void handleTeleport(PositionUpdate update) {
@@ -338,15 +352,21 @@ public class MovementCheckRunner extends GrimProcessor {
         boolean oldSprinting = player.isSprinting;
         boolean oldSneaking = player.isSneaking;
 
-        // A client before 1.15 only glides once it has the server's metadata, and the ping that told us went out in
-        // front of that packet. Until it answers a later ping it can have ticked with the ping and without the packet.
-        // That tick is a plain fall, it moves down by the velocity it started with, so predict it as one. Taken as a
-        // glide it fits as well (a gliding change gets 0.03 of room) and the next tick starts a tick of gravity short
-        final boolean fellBeforeGliding = player.isGliding && !player.wasGliding && !player.inVehicle()
+        // A client starts or stops gliding on the server's say once it has that metadata, and the ping that told us
+        // went out in front of the packet. Until it answers a later ping it can have ticked with the ping and without
+        // the packet, and that tick still moves the old way. Taken the new way it fits as well (a gliding change gets
+        // 0.03 of room) and the next tick then starts from the wrong velocity
+        final boolean glidingChangePending = !player.inVehicle()
+                && player.lastTransactionReceived.get() == player.packetStateData.glidingChangeTransaction;
+        // Starting, before 1.15 only (later clients start a glide themselves): a plain fall moves down by the velocity
+        // it started with
+        final boolean fellBeforeGliding = glidingChangePending && player.isGliding && !player.wasGliding
                 && player.getClientVersion().isOlderThan(ClientVersion.V_1_15)
-                && player.lastTransactionReceived.get() == player.packetStateData.glidingStartTransaction
                 && Math.abs(player.actualMovement.getY() - player.clientVelocity.getY()) < 1e-9;
+        // Stopping: one more step of the glide lands on the move
+        final boolean glidedAfterStop = glidingChangePending && !player.isGliding && player.wasGliding && movedLikeAGlide();
         if (fellBeforeGliding) player.isGliding = false;
+        if (glidedAfterStop) player.isGliding = true;
 
         // Stop stuff like clients using elytra in a vehicle...
         // Interesting, on a pig or strider, a player can climb a ladder
@@ -651,6 +671,7 @@ public class MovementCheckRunner extends GrimProcessor {
         player.wasFlying = player.isFlying;
         player.wasGliding = player.isGliding;
         if (fellBeforeGliding) player.isGliding = true;
+        if (glidedAfterStop) player.isGliding = false;
         player.wasSwimming = player.isSwimming;
         player.wasSneaking = player.isSneaking;
         player.packetStateData.tryingToRiptide = false;
