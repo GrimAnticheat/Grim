@@ -73,25 +73,27 @@ public class Post extends Check implements PreViaPacketReceiveListener, PacketRe
         if (isTickPacket(event.getPacketType())) { // Don't count teleports or duplicates as movements
             post.clear();
             sentFlying = true;
+            return;
         }
-    }
 
-    @Override
-    public void onPreViaPacketReceive(PacketReceiveEvent event) {
-        // 1.13+ clients can click inventory outside tick loop, so we can't post check those two packets on 1.13+
-        PacketTypeCommon packetType = event.getPacketType();
-        if (isTransaction(packetType) && player.packetStateData.lastTransactionPacketWasValid) {
+        // this can't be pre-via because lastTransactionPacketWasValid is set post-via, by PacketPingListener
+        if (isTransaction(event.getPacketType()) && player.packetStateData.lastTransactionPacketWasValid) {
             if (sentFlying && !post.isEmpty()) {
                 flags.add(post.getFirst().toString().toLowerCase(Locale.ROOT).replace("_", " ") + " v" + player.getClientVersion().getReleaseName());
             }
             post.clear();
             sentFlying = false;
-            return;
         }
+    }
 
+    @Override
+    public void onPreViaPacketReceive(PacketReceiveEvent event) {
         if (!sentFlying) {
             return;
         }
+
+        // 1.13+ clients can click inventory outside tick loop, so we can't post check those two packets on 1.13+
+        PacketTypeCommon packetType = event.getPacketType();
 
         if (PLAYER_ABILITIES.equals(packetType)
                 || (HELD_ITEM_CHANGE.equals(packetType) && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8))
