@@ -338,6 +338,16 @@ public class MovementCheckRunner extends GrimProcessor {
         boolean oldSprinting = player.isSprinting;
         boolean oldSneaking = player.isSneaking;
 
+        // A client before 1.15 only glides once it has the server's metadata, and the ping that told us went out in
+        // front of that packet. Until it answers a later ping it can have ticked with the ping and without the packet.
+        // That tick is a plain fall, it moves down by the velocity it started with, so predict it as one. Taken as a
+        // glide it fits as well (a gliding change gets 0.03 of room) and the next tick starts a tick of gravity short
+        final boolean fellBeforeGliding = player.isGliding && !player.wasGliding && !player.inVehicle()
+                && player.getClientVersion().isOlderThan(ClientVersion.V_1_15)
+                && player.lastTransactionReceived.get() == player.packetStateData.glidingStartTransaction
+                && Math.abs(player.actualMovement.getY() - player.clientVelocity.getY()) < 1e-9;
+        if (fellBeforeGliding) player.isGliding = false;
+
         // Stop stuff like clients using elytra in a vehicle...
         // Interesting, on a pig or strider, a player can climb a ladder
         if (player.inVehicle()) {
@@ -640,6 +650,7 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastSprintingForSpeed = player.isSprinting;
         player.wasFlying = player.isFlying;
         player.wasGliding = player.isGliding;
+        if (fellBeforeGliding) player.isGliding = true;
         player.wasSwimming = player.isSwimming;
         player.wasSneaking = player.isSneaking;
         player.packetStateData.tryingToRiptide = false;
