@@ -94,15 +94,18 @@ public class MovementCheckRunner extends GrimProcessor {
     }
 
     // Whether this tick's move is one more step of a glide from the velocity it starts with (the step is the one
-    // SetbackTeleportUtil simulates), and not also what the tick does without gliding
+    // SetbackTeleportUtil simulates), and not what the tick does without gliding
     private boolean movedLikeAGlide() {
         Vector3dm start = player.clientVelocity;
         Vector3dm step = PredictionEngineElytra.getElytraMovement(player, start.clone(),
-                ReachUtils.getLook(player, player.yaw, player.pitch)).multiply(0.99F, 0.98F, 0.99F);
+                ReachUtils.getLook(player, player.yaw, player.pitch))
+                .multiply(player.stuckSpeedMultiplier).multiply(0.99F, 0.98F, 0.99F);
+        // collide() marks a step when it finds one. That mark belongs to the tick itself, a probe must not leave it
+        final boolean isStepMovement = player.uncertaintyHandler.isStepMovement;
         Vector3dm glided = Collisions.collide(player, step.getX(), step.getY(), step.getZ());
         Vector3dm plain = Collisions.collide(player, start.getX(), start.getY(), start.getZ());
-        // a slow glide and a plain tick are too close to tell apart, and close enough not to matter
-        return glided.distanceSquared(plain) > 1e-6 && glided.distanceSquared(player.actualMovement) < 1e-8;
+        player.uncertaintyHandler.isStepMovement = isStepMovement;
+        return glided.distanceSquared(player.actualMovement) < 1e-8 && plain.distanceSquared(player.actualMovement) > 1e-8;
     }
 
     private void handleTeleport(PositionUpdate update) {
@@ -362,6 +365,8 @@ public class MovementCheckRunner extends GrimProcessor {
         // it started with
         final boolean fellBeforeGliding = glidingChangePending && player.isGliding && !player.wasGliding
                 && player.getClientVersion().isOlderThan(ClientVersion.V_1_15)
+                // a tick in water or lava moves the same with or without the flag and never gets to the glide
+                && !player.wasTouchingWater && !player.wasTouchingLava
                 && Math.abs(player.actualMovement.getY() - player.clientVelocity.getY()) < 1e-9;
         // Stopping: one more step of the glide lands on the move
         final boolean glidedAfterStop = glidingChangePending && !player.isGliding && player.wasGliding && movedLikeAGlide();
