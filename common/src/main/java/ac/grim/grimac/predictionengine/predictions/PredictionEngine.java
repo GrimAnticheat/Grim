@@ -10,12 +10,14 @@ import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.KnownInput;
 import ac.grim.grimac.utils.data.Triple;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.latency.CompensatedFireworks;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.JumpPower;
+import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.Riptide;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
@@ -285,6 +287,8 @@ public class PredictionEngine {
             pointThreePossibilities.add(new VectorData(player.clientVelocity.clone().add(riptideAddition), new VectorData(new Vector3dm(), VectorData.VectorType.ZeroPointZeroThree), VectorData.VectorType.Trident));
         }
 
+        addFireworksToPossibilities(player, pointThreePossibilities);
+
         possibleVelocities.addAll(applyInputsToVelocityPossibilities(player, pointThreePossibilities, speed));
     }
 
@@ -328,6 +332,10 @@ public class PredictionEngine {
             velocities.add(new VectorData(player.clientVelocity.clone().add(riptideAddition), VectorData.VectorType.Trident));
         }
 
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) && player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_16_4)) {
+            addFireworksToPossibilities(player, velocities);
+        }
+
         // Fluid pushing is done BEFORE 0.003
         addFluidPushingToStartingVectors(player, velocities);
         // Inputs are done AFTER fluid pushing, https://github.com/MWHunter/Grim/issues/660
@@ -351,6 +359,25 @@ public class PredictionEngine {
         for (int ticks = 0; ticks < 2; ticks++) {
             PredictionEngineNormal.staticVectorEndOfTick(player, reset);
             velocities.add(new VectorData(reset.clone(), VectorData.VectorType.Lenience));
+        }
+    }
+
+    private void addFireworksToPossibilities(GrimPlayer player, Set<VectorData> velocities) {
+        if (!player.isGliding && !player.wasGliding) return;
+
+        Set<VectorData> unboosted = new HashSet<>(velocities);
+        for (int shitmath = 0; shitmath <= 1; shitmath++, player.trigHandler.toggleShitMath()) {
+            for (float yaw : new float[]{player.yaw, player.lastYaw, player.fireworks.lastTickYaw}) {
+                for (float pitch : new float[]{player.pitch, player.lastPitch}) {
+                    Vector3dm look = ReachUtils.getLook(player, yaw, pitch);
+                    for (VectorData data : unboosted) {
+                        Vector3dm velocity = data.vector.clone();
+                        for (int i = 0; i < player.fireworks.getMaxFireworksAppliedPossible(); i++) {
+                            velocities.add(data.returnNewModified(CompensatedFireworks.boost(velocity, look).clone(), VectorData.VectorType.Firework));
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -513,11 +540,6 @@ public class PredictionEngine {
         additionHorizontal += player.uncertaintyHandler.lastHorizontalOffset;
         additionVertical += player.uncertaintyHandler.lastVerticalOffset;
 
-        VectorData originalVec = vector;
-        while (originalVec.lastVector != null) {
-            originalVec = originalVec.lastVector;
-        }
-
         // "temporary" workaround for when player toggles flight
         // Difficult as there are a ton of edge cases and version differences with flying
         // For example, try toggling not using elytra to flying without this hack
@@ -634,18 +656,6 @@ public class PredictionEngine {
         box.minZ += sneaking.getSneakingPotentialHiddenVelocity().minZ;
         box.maxX += sneaking.getSneakingPotentialHiddenVelocity().maxX;
         box.maxZ += sneaking.getSneakingPotentialHiddenVelocity().maxZ;
-
-        if (player.uncertaintyHandler.fireworksBox != null) {
-            double minXdiff = Math.min(0, player.uncertaintyHandler.fireworksBox.minX - originalVec.vector.getX());
-            double minYdiff = Math.min(0, player.uncertaintyHandler.fireworksBox.minY - originalVec.vector.getY());
-            double minZdiff = Math.min(0, player.uncertaintyHandler.fireworksBox.minZ - originalVec.vector.getZ());
-            double maxXdiff = Math.max(0, player.uncertaintyHandler.fireworksBox.maxX - originalVec.vector.getX());
-            double maxYdiff = Math.max(0, player.uncertaintyHandler.fireworksBox.maxY - originalVec.vector.getY());
-            double maxZdiff = Math.max(0, player.uncertaintyHandler.fireworksBox.maxZ - originalVec.vector.getZ());
-
-            box.expandMin(minXdiff, minYdiff, minZdiff);
-            box.expandMax(maxXdiff, maxYdiff, maxZdiff);
-        }
 
         SimpleCollisionBox rod = player.uncertaintyHandler.fishingRodPullBox;
         if (rod != null) {
