@@ -34,8 +34,8 @@ public class BadPacketsG extends Check implements PacketListener {
             WrapperPlayClientEntityAction packet = new WrapperPlayClientEntityAction(event);
 
             switch (packet.getAction()) {
-                case START_SPRINTING -> doCheck(event, true);
-                case STOP_SPRINTING -> doCheck(event, false);
+                case START_SNEAKING -> doCheck(event, true);
+                case STOP_SNEAKING -> doCheck(event, false);
             }
         }, PacketType.Play.Client.ENTITY_ACTION);
     }
