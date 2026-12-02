@@ -7,6 +7,7 @@ import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.KnownInput;
 import ac.grim.grimac.utils.data.packetentity.JumpableEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
 import ac.grim.grimac.utils.math.Vec2;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
@@ -103,14 +104,13 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
         // We must do this SYNC! to netty, as to get the packet location of the vehicle
         // Otherwise other checks may false because the player's position is unknown.
         if (player.packetStateData.receivedSteerVehicle && riding != null) {
-            // Horse and boat have first passenger in control
-            // If the player is the first passenger, disregard this attempt to have the server control the entity
-            if ((riding.isBoat || riding.isHappyGhast || (riding instanceof JumpableEntity jumpable && jumpable.hasSaddle())) &&
-                    riding.passengers.get(0) == player.compensatedEntities.self &&
-                    // Although if the player has server controlled entities
-                    player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) &&
-                    // or the server controls the entities, then this is vanilla logic so allow it
-                    PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_9)) {
+            // The driver of a locally controlled vehicle keeps its existing movement prediction.
+            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9)
+                    && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_9)
+                    && !riding.passengers.isEmpty() && riding.passengers.get(0) == player.compensatedEntities.self
+                    && (riding.isBoat || riding.isHappyGhast
+                    || (riding instanceof JumpableEntity jumpable && jumpable.hasSaddle())
+                    || (riding instanceof PacketEntityRideable rideable && rideable.hasSaddle() && rideable.isHoldingSteeringItem(player)))) {
                 return;
             }
 
@@ -143,9 +143,6 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             player.checkManager.getKnockbackHandler().forceExempt();
 
             // Set position now to support "dummy" riding without control
-            // Warning - on pigs and striders players, can turn into dummies independent of whether they have
-            // control of the vehicle or not (which could be abused to set velocity to 0 repeatedly and kind
-            // of float in the air, although what's the point inside a vehicle?)
             player.lastX = player.x;
             player.lastY = player.y;
             player.lastZ = player.z;

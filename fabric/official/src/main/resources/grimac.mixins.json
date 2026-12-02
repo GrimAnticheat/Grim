@@ -8,6 +8,7 @@
         "FabricOfficialLevelChunkMixin",
         "FabricOfficialLevelMixin",
         "FabricOfficialServerMixin",
+        "FabricOfficialServerPlayerGameModeMixin",
         "FabricOfficialServerPlayerMixin",
         "FabricOfficialEntityMixin"
     ],

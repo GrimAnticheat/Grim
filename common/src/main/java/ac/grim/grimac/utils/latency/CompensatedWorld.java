@@ -60,11 +60,11 @@ import lombok.Getter;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 // Inspired by https://github.com/GeyserMC/Geyser/blob/master/connector/src/main/java/org/geysermc/connector/network/session/cache/ChunkCache.java
@@ -89,7 +89,7 @@ public class CompensatedWorld implements PacketWorld {
     private final Long2ObjectOpenHashMap<BlockPrediction> originalServerBlocks = new Long2ObjectOpenHashMap<>();
     // Blocks the client changed while placing or breaking blocks
     private @NotNull List<@NotNull Vector3i> currentlyChangedBlocks = new LinkedList<>();
-    private final Int2ObjectMap<List<Vector3i>> serverIsCurrentlyProcessingThesePredictions = new Int2ObjectOpenHashMap<>();
+    private final Int2ObjectMap<List<List<Vector3i>>> serverIsCurrentlyProcessingThesePredictions = new Int2ObjectOpenHashMap<>();
     private final Object2ObjectLinkedOpenHashMap<Pair<Vector3i, DiggingAction>, Vector3d> unackedActions = new Object2ObjectLinkedOpenHashMap<>();
     private boolean isCurrentlyPredicting = false;
     public boolean isRaining = false;
@@ -117,10 +117,10 @@ public class CompensatedWorld implements PacketWorld {
         // by then anything it acknowledges has been replayed
         player.sendTransaction();
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
-            for (Iterator<Int2ObjectMap.Entry<List<Vector3i>>> it = serverIsCurrentlyProcessingThesePredictions.int2ObjectEntrySet().iterator(); it.hasNext(); ) {
-                Map.Entry<Integer, List<Vector3i>> iter = it.next();
-                if (iter.getKey() <= prediction) {
-                    revertPredictions(iter.getValue());
+            for (Iterator<Int2ObjectMap.Entry<List<List<Vector3i>>>> it = serverIsCurrentlyProcessingThesePredictions.int2ObjectEntrySet().iterator(); it.hasNext(); ) {
+                Int2ObjectMap.Entry<List<List<Vector3i>>> entry = it.next();
+                if (entry.getIntKey() <= prediction) {
+                    entry.getValue().forEach(this::revertPredictions);
                     it.remove();
                 }
             }
@@ -248,7 +248,8 @@ public class CompensatedWorld implements PacketWorld {
                 confirmationId = playerDigging.getSequence();
             }
 
-            serverIsCurrentlyProcessingThesePredictions.put(confirmationId, toApplyBlocks);
+            // BlockPrediction keeps the original batch by identity. Keep every batch until the sequence is confirmed.
+            serverIsCurrentlyProcessingThesePredictions.computeIfAbsent(confirmationId, id -> new ArrayList<>(1)).add(toApplyBlocks);
         } else {
             // ViaVersion is updated and runs tasks with bukkit which is correct
             // So we must wait for the bukkit thread to start ticking so via can "confirm" it.
