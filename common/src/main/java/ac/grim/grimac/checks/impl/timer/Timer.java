@@ -66,7 +66,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
         if (!shouldCountPacketForTimer(event.getPacketType())) return;
 
         hasGottenMovementAfterTransaction = true;
-        timerBalanceRealTime += 50e6;
+        timerBalanceRealTime += player.tickingState.getMinNanosPerTick();
 
         doCheck(event);
     }
@@ -86,7 +86,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
             }
 
             // Reset the violation by 1 movement
-            timerBalanceRealTime -= 50e6;
+            timerBalanceRealTime -= player.tickingState.getMaxNanosPerTick();
         }
 
         limitFallBehind();

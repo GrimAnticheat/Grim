@@ -222,6 +222,7 @@ public class GrimPlayer implements GrimUser {
     public final @NotNull CompensatedEntities compensatedEntities;
     public final @NotNull CompensatedDashableEntities dashableEntities;
     public final @NotNull CompensatedInventory inventory;
+    public final @NotNull CompensatedTickingState tickingState = new CompensatedTickingState(this);
     public final @NotNull PacketEntityReplication packetEntityReplication = new PacketEntityReplication(this);
     public final @NotNull LatencyUtils latencyUtils = new LatencyUtils(this);
     public final @NotNull PointThreeEstimator pointThreeEstimator;
