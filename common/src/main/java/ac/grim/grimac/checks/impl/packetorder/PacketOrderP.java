@@ -2,6 +2,7 @@ package ac.grim.grimac.checks.impl.packetorder;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
+import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.checks.type.PreViaPacketSendListener;
 import ac.grim.grimac.player.GrimPlayer;
@@ -16,7 +17,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 
 @CheckData(name = "PacketOrderP", stableKey = "grim.packetorder.transaction_keepalive_order", description = "Sent keepalive and transaction packets out of order", experimental = true)
-public class PacketOrderP extends Check implements PreViaPacketSendListener, PreViaPacketReceiveListener {
+public class PacketOrderP extends Check implements PacketReceiveListener, PreViaPacketSendListener, PreViaPacketReceiveListener {
 
     private static final int DEFAULT_LIST_SIZE = 4;
     private static final int TARGET_MAX_LIST_SIZE = 8;
@@ -48,6 +49,19 @@ public class PacketOrderP extends Check implements PreViaPacketSendListener, Pre
     }
 
     @Override
+    public void onPacketReceive(@NotNull PacketReceiveEvent event) {
+        if (!isTickPacket(event.getPacketType())) return;
+        // A client that sat in pollEvents (a window being dragged or resized) puts its keepalive response aside and
+        // sends it at the start of its next tick, so a response is only missing once that tick's packet is in
+        for (int i = pendingKeepAlives.size() - 1; i >= 0; i--) {
+            if (pendingKeepAlives.get(i).late) {
+                pendingKeepAlives.remove(i);
+                flag();
+            }
+        }
+    }
+
+    @Override
     public void onPreViaPacketSend(final @NotNull PacketSendEvent event) {
         if (event.getPacketType() != PacketType.Play.Server.KEEP_ALIVE) return;
         WrapperPlayServerKeepAlive packet = new WrapperPlayServerKeepAlive(event);
@@ -62,10 +76,8 @@ public class PacketOrderP extends Check implements PreViaPacketSendListener, Pre
         pendingKeepAlives.add(data);
 
         player.addRealTimeTaskNext(() -> {
-            // remove to prevent memory leaks if the client doesn't respond to keepalives for some reason
-            if (pendingKeepAlives.remove(data)) {
-                flag();
-            }
+            // still unanswered after the next transaction: flagged and removed on the client's next tick packet
+            data.late = true;
         });
 
         if (pendingKeepAlives.size() > TARGET_MAX_LIST_SIZE) {
@@ -79,6 +91,7 @@ public class PacketOrderP extends Check implements PreViaPacketSendListener, Pre
     @SuppressWarnings("ClassCanBeRecord")
     private static final class KeepAliveData {
         public final long id;
+        public boolean late;
 
         @Contract(pure = true)
         public KeepAliveData(long id) {
