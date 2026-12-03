@@ -157,6 +157,8 @@ public class GrimPlayer implements GrimUser {
     public double z;
     // when the client last showed it is running, for the clock bound on entity interpolation (ReachInterpolationData)
     public final InboundSilence inboundSilence = new InboundSilence();
+    // when the server could have had the client ticking slower than 20 a second or frozen, which that bound allows for
+    public final ClientTickRate clientTickRate = new ClientTickRate();
     public double lastX;
     public double lastY;
     public double lastZ;

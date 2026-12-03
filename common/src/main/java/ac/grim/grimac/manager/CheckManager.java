@@ -44,6 +44,7 @@ import ac.grim.grimac.checks.type.*;
 import ac.grim.grimac.events.packets.PacketChangeGameState;
 import ac.grim.grimac.events.packets.PacketEntityReplication;
 import ac.grim.grimac.events.packets.PacketPlayerAbilities;
+import ac.grim.grimac.events.packets.PacketTickingState;
 import ac.grim.grimac.events.packets.PacketWorldBorder;
 import ac.grim.grimac.internal.storage.verbose.VerboseRegistry;
 import ac.grim.grimac.manager.init.start.SuperDebug;
@@ -106,6 +107,7 @@ public class CheckManager implements BasicReloadable {
                 .put(CompensatedCameraEntity.class, player.cameraEntity)
                 .put(AttackCooldownHandler.class, player.attackCooldown)
                 .put(PacketChangeGameState.class, new PacketChangeGameState(player))
+                .put(PacketTickingState.class, new PacketTickingState(player))
                 .put(PacketPlayerAbilities.class, new PacketPlayerAbilities(player))
                 .put(PacketWorldBorder.class, new PacketWorldBorder(player))
                 .put(TeamHandler.class, new TeamHandler(player))

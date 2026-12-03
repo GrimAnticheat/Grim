@@ -230,6 +230,9 @@ public class ReachInterpolationData {
 
     private int effectiveLowBound(long now, int highBound) {
         if (!clocked() || confirmedNanos == 0) return interpolationStepsLowBound;
+        // A client the server slowed (/tick rate under 20) runs fewer ticks than the clock says, and frozen it doesn't
+        // move this entity at all. The high bound holds either way, a client tick is never shorter than 50 ms
+        if (player.clientTickRate.maySlowBetween(confirmedNanos, now)) return interpolationStepsLowBound;
         long quiet = player.inboundSilence.longestSince(confirmedNanos, now);
         return (int) Math.max(interpolationStepsLowBound, Math.min(highBound, minTicksSince(confirmedNanos, now, quiet)));
     }
