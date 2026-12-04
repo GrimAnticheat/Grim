@@ -6,10 +6,12 @@ import ac.grim.grimac.utils.data.LastInstance;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.lists.EvictingQueue;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
+import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
@@ -58,6 +60,9 @@ public class UncertaintyHandler {
     public boolean isSteppingNearBubbleColumn = false;
     public boolean isSteppingNearScaffolding = false;
     public boolean isSteppingNearShulker = false;
+    // How far the opening lid of a shulker we collide with as a box could have moved the player, by axis
+    public double lidPushX, lidPushY, lidPushZ;
+    private double shulkerLidX, shulkerLidY, shulkerLidZ;
     public boolean isNearGlitchyBlock = false;
     public boolean isOrWasNearGlitchyBlock = false;
     // Give horizontal lenience if the previous movement was 0.03 because their velocity is unknown
@@ -84,6 +89,12 @@ public class UncertaintyHandler {
     public final LastInstance lastUnderwaterFlyingHack;
     public final LastInstance lastStuckSpeedMultiplier;
     public final LastInstance lastHardCollidingLerpingEntity;
+    // A shulker box the client may or may not have, or the stretch of a moving lid, was in the player's reach
+    public final LastInstance lastUncertainShulkerBox;
+    // And it was where it could be what they stand on
+    public final LastInstance lastUncertainShulkerBoxUnderfoot;
+    // Such a box was all that kept the player in a smaller pose, so they may be in the taller one already
+    public final LastInstance lastPoseHeldByShulkerBox;
     public final LastInstance lastThirtyMillionHardBorder;
     public final LastInstance lastTeleportTicks;
     public final LastInstance lastPointThree;
@@ -103,6 +114,9 @@ public class UncertaintyHandler {
         this.lastUnderwaterFlyingHack = new LastInstance(player);
         this.lastStuckSpeedMultiplier = new LastInstance(player);
         this.lastHardCollidingLerpingEntity = new LastInstance(player);
+        this.lastUncertainShulkerBox = new LastInstance(player);
+        this.lastUncertainShulkerBoxUnderfoot = new LastInstance(player);
+        this.lastPoseHeldByShulkerBox = new LastInstance(player);
         this.lastThirtyMillionHardBorder = new LastInstance(player);
         this.lastTeleportTicks = new LastInstance(player);
         this.lastPointThree = new LastInstance(player);
@@ -337,6 +351,46 @@ public class UncertaintyHandler {
     public void checkForHardCollision() {
         // Look for boats the player could collide with
         if (hasHardCollision()) player.uncertaintyHandler.lastHardCollidingLerpingEntity.reset();
+        checkForUncertainShulkerBoxes();
+    }
+
+    // A shulker we collide with as a box isn't one of the unknowns above. What we don't know about it is bounded: around
+    // a packet that adds, moves, turns or removes it the client has the box or doesn't, and a moving lid is somewhere
+    // between two steps. Such a box is in no collision here, so all it can do to a player in reach is stop them short
+    // (the same expand to zero the hard entities get, without their offset reduction), and an opening lid can move them
+    // by the step it took. Their ground state is only in doubt when the box could be under their feet.
+    private void checkForUncertainShulkerBoxes() {
+        double lastLidX = shulkerLidX, lastLidY = shulkerLidY, lastLidZ = shulkerLidZ;
+        shulkerLidX = shulkerLidY = shulkerLidZ = 0;
+        if (!player.compensatedEntities.shulkers.isEmpty()) {
+            // Where the player was and where they got to this tick, and what touches that
+            SimpleCollisionBox reach = player.boundingBox.copy();
+            reach.encompass(GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z));
+            reach.expand(player.getMovementThreshold() + 0.01);
+
+            for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+                if (!shulker.isBox() || !shulker.isUncertain() || !shulker.couldBeInside(reach)) continue;
+                lastUncertainShulkerBox.reset();
+                if (shulker.couldBeUnder(reach)) lastUncertainShulkerBoxUnderfoot.reset();
+
+                double push = shulker.getLargestLidPush();
+                BlockFace open = shulker.getOpenDirection();
+                shulkerLidX = Math.max(shulkerLidX, Math.abs(open.getModX()) * push);
+                shulkerLidY = Math.max(shulkerLidY, Math.abs(open.getModY()) * push);
+                shulkerLidZ = Math.max(shulkerLidZ, Math.abs(open.getModZ()) * push);
+            }
+        }
+        // A push moves the player without being their speed, so the tick after is off by as much the other way
+        lidPushX = Math.max(shulkerLidX, lastLidX);
+        lidPushY = Math.max(shulkerLidY, lastLidY);
+        lidPushZ = Math.max(shulkerLidZ, lastLidZ);
+    }
+
+    public boolean couldUncertainShulkerBoxBeIn(SimpleCollisionBox box) {
+        for (PacketEntityShulker shulker : player.compensatedEntities.shulkers) {
+            if (shulker.isBox() && shulker.isUncertain() && shulker.couldBeInside(box)) return true;
+        }
+        return false;
     }
 
     private boolean hasHardCollision() {
@@ -350,6 +404,8 @@ public class UncertaintyHandler {
 
     private boolean regularHardCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            // A shulker we collide with exactly isn't an unknown
+            if (entity instanceof PacketEntityShulker shulker && shulker.isBox()) continue;
             if ((entity.isBoat || entity.getType() == EntityTypes.SHULKER || entity.isHappyGhast) && entity.getRootVehicle() != root
                     && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
                 return true;

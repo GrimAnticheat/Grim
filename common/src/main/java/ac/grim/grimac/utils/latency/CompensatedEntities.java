@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class CompensatedEntities {
 
@@ -43,6 +44,9 @@ public class CompensatedEntities {
     public static final UUID SNOW_MODIFIER_UUID = UUID.fromString("1eaf83ff-7207-4596-b37a-d7a07b3ec4ce");
 
     public final Int2ObjectOpenHashMap<PacketEntity> entityMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
+    // Collisions look at these on every query, so they aren't looked up in entityMap. Almost always empty, and read
+    // far more than written
+    public final List<PacketEntityShulker> shulkers = new CopyOnWriteArrayList<>();
     public final IntArraySet entitiesRemovedThisTick = new IntArraySet();
     public final Int2ObjectOpenHashMap<TrackerData> serverPositionsMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
     public final Object2ObjectOpenHashMap<UUID, UserProfile> profiles = new Object2ObjectOpenHashMap<>();
@@ -79,6 +83,8 @@ public class CompensatedEntities {
     public void removeEntity(int entityID) {
         PacketEntity entity = entityMap.remove(entityID);
         if (entity == null) return;
+
+        if (entity instanceof PacketEntityShulker) shulkers.remove(entity);
 
         if (entity instanceof PacketEntityEnderDragon dragon) {
             for (int i = 1; i < dragon.getParts().size() + 1; i++) {
@@ -173,6 +179,9 @@ public class CompensatedEntities {
 
     public PacketEntity addEntity(int entityID, UUID uuid, EntityType entityType, Vector3d position, float xRot, int data) {
         // Dropped items are all server sided and players can't interact with them (except create them!), save the performance
+        // A spawn packet for an ID the client already has replaces that entity, whatever the new one is
+        if (entityMap.get(entityID) instanceof PacketEntityShulker replaced) shulkers.remove(replaced);
+
         if (entityType == EntityTypes.ITEM) return null;
 
         PacketEntity packetEntity;
@@ -192,6 +201,7 @@ public class CompensatedEntities {
             packetEntity = new PacketEntityRideable(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
         } else if (EntityTypes.SHULKER.equals(entityType)) {
             packetEntity = new PacketEntityShulker(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
+            shulkers.add((PacketEntityShulker) packetEntity);
         } else if (EntityTypes.STRIDER.equals(entityType)) {
             packetEntity = new PacketEntityStrider(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
         } else if (EntityTypes.isTypeInstanceOf(entityType, EntityTypes.BOAT) || EntityTypes.CHICKEN.equals(entityType)) {
@@ -333,11 +343,19 @@ public class CompensatedEntities {
                 id = 16;
             }
 
+            // Mob's flags are the field before Shulker's own, 1 is no AI
+            EntityData<?> mobFlags = WatchableIndexUtil.getIndex(watchableObjects, id - 1);
+            if (mobFlags != null && mobFlags.getValue() instanceof Byte flags) {
+                shulker.noAI = (flags & 1) != 0;
+                // A shulker we collide with exactly tracks its own lid
+                if (shulker.isBox()) player.compensatedWorld.openShulkerBoxes.removeIf(data -> data.entity == shulker);
+            }
+
             EntityData<?> shulkerAttached = WatchableIndexUtil.getIndex(watchableObjects, id);
 
             if (shulkerAttached != null) {
                 // This NMS -> Bukkit conversion is great and works in all 11 versions.
-                shulker.facing = BlockFace.valueOf(shulkerAttached.getValue().toString().toUpperCase());
+                shulker.setFacing(BlockFace.valueOf(shulkerAttached.getValue().toString().toUpperCase()));
             }
 
             // ATTACH_POS was removed in 1.17, shifting PEEK from id+2 to id+1
@@ -345,9 +363,10 @@ public class CompensatedEntities {
                     .isNewerThanOrEquals(ServerVersion.V_1_17) ? 1 : 2;
             EntityData<?> height = WatchableIndexUtil.getIndex(watchableObjects, id + peekOffset);
             if (height != null) {
+                shulker.setPeek((byte) height.getValue());
                 ShulkerData data = new ShulkerData(shulker, player.lastTransactionSent.get(), (byte) height.getValue() == 0);
                 player.compensatedWorld.openShulkerBoxes.remove(data);
-                player.compensatedWorld.openShulkerBoxes.add(data);
+                if (!shulker.isBox()) player.compensatedWorld.openShulkerBoxes.add(data);
             }
         }
 
