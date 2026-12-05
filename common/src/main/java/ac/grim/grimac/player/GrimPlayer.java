@@ -17,6 +17,7 @@ import ac.grim.grimac.manager.*;
 import ac.grim.grimac.manager.player.features.FeatureManagerImpl;
 import ac.grim.grimac.manager.player.handlers.DefaultResyncHandler;
 import ac.grim.grimac.manager.player.handlers.NoOpResyncHandler;
+import ac.grim.grimac.platform.api.manager.ItemResetHandler;
 import ac.grim.grimac.platform.api.player.PlatformPlayer;
 import ac.grim.grimac.predictionengine.EntityFluidInteraction;
 import ac.grim.grimac.predictionengine.MovementCheckRunner;
@@ -51,6 +52,7 @@ import ac.grim.grimac.utils.nmsutil.Materials;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import ac.grim.grimac.utils.viaversion.ViaVersionUtil;
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
@@ -66,6 +68,7 @@ import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
+import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionType;
@@ -111,7 +114,7 @@ public class GrimPlayer implements GrimUser {
     public final @NotNull User user;
     public final @NotNull UUID uuid;
     public int entityID;
-    public @MonotonicNonNull PlatformPlayer platformPlayer;
+    public volatile @MonotonicNonNull PlatformPlayer platformPlayer;
     // Start transaction handling stuff
     // Determining player ping
     // The difference between keepalive and transactions is that keepalive is async while transactions are sync
@@ -272,8 +275,9 @@ public class GrimPlayer implements GrimUser {
     @Getter private boolean resetItemUsageOnAttack;
     @Getter private boolean resetItemUsageOnItemUpdate;
     @Getter private boolean resetItemUsageOnSlotChange;
-    @Getter private boolean resetItemUsageOnItemUse;
+    @Getter private volatile boolean resetItemUsageOnItemUse;
     // end config
+    @Getter private volatile long itemUseRevision;
     public boolean noModifyPacketPermission;
     public boolean noSetbackPermission;
     // This variable is for support with test servers that want to be able to disable grim
@@ -578,6 +582,40 @@ public class GrimPlayer implements GrimUser {
         if (platformPlayer != null) {
             GrimAPI.INSTANCE.getScheduler().getEntityScheduler().execute(platformPlayer, GrimAPI.INSTANCE.getGrimPlugin(),
                     () -> platformPlayer.kickPlayer(textReason), null, 1);
+        }
+    }
+
+    public void scheduleItemUsageReset(@NotNull PacketReceiveEvent event, @Nullable InteractionHand hand) {
+        event.getPostTasks().add(() -> {
+            if (!event.isCancelled()) scheduleItemUsageReset(hand, itemUseRevision);
+        });
+    }
+
+    public void scheduleItemUsageReset(@Nullable InteractionHand hand, long revision) {
+        PlatformPlayer target = platformPlayer;
+        if (target == null || revision != itemUseRevision) return;
+
+        Object nativePlayer = target.getNative();
+        GrimAPI api = GrimAPI.INSTANCE;
+        api.getScheduler().getEntityScheduler().run(target, api.getGrimPlugin(), () -> {
+            if (revision != itemUseRevision || platformPlayer != target || target.getNative() != nativePlayer
+                    || !ChannelHelper.isOpen(user.getChannel()) || !target.isOnline()) return;
+
+            ItemResetHandler handler = api.getItemResetHandler();
+            if (hand == null || handler.getItemUsageHand(target) == hand) {
+                handler.resetItemUsage(target);
+            }
+        }, null);
+    }
+
+    // Called from the entity thread before vanilla starts the next item use.
+    public void beforeItemUse(Object nativePlayer, boolean resetPreviousUse) {
+        PlatformPlayer target = platformPlayer;
+        if (target == null || target.getNative() != nativePlayer) return;
+
+        itemUseRevision++;
+        if (resetPreviousUse && isResetItemUsageOnItemUse()) {
+            GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(target);
         }
     }
 

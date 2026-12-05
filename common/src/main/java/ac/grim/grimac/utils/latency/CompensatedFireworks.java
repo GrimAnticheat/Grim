@@ -15,7 +15,12 @@ public class CompensatedFireworks extends GrimProcessor implements PostPredictio
     private final Set<Integer> fireworksToRemoveNextTick = new HashSet<>();
 
     public CompensatedFireworks(GrimPlayer player) {
-        super(player);
+        super(player, false);
+    }
+
+    public void clear() {
+        activeFireworks.clear();
+        fireworksToRemoveNextTick.clear();
     }
 
     @Override

@@ -8,6 +8,7 @@
         "FabricIntermediaryLevelChunkMixin",
         "FabricIntermediaryLevelMixin",
         "FabricIntermediaryServerMixin",
+        "FabricIntermediaryServerPlayerGameModeMixin",
         "FabricIntermediaryServerPlayerMixin",
         "FabricIntermediaryEntityMixin"
     ],
