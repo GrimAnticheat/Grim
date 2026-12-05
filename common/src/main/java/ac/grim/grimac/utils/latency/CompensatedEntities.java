@@ -111,27 +111,28 @@ public class CompensatedEntities {
         return self.getRiding() != null ? self.getRiding() : self;
     }
 
+    // Whether a speed update carries the sprinting speed bonus, or null if it doesn't update movement speed
+    public static Boolean findSprintingModifier(List<WrapperPlayServerUpdateAttributes.Property> objects) {
+        for (WrapperPlayServerUpdateAttributes.Property snapshotWrapper : objects) {
+            if (snapshotWrapper.getAttribute() != Attributes.MOVEMENT_SPEED) continue;
+
+            for (WrapperPlayServerUpdateAttributes.PropertyModifier modifier : snapshotWrapper.getModifiers()) {
+                final ResourceLocation name = modifier.getName();
+                if (name.getKey().equals(SPRINTING_MODIFIER_UUID.toString()) || name.getKey().equals("sprinting")) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return null;
+    }
+
     public void updateAttributes(int entityID, List<WrapperPlayServerUpdateAttributes.Property> objects) {
         if (entityID == player.entityID) {
             // Check for sprinting attribute. Note that this value can desync: https://bugs.mojang.com/browse/MC-69459
-            for (WrapperPlayServerUpdateAttributes.Property snapshotWrapper : objects) {
-                final Attribute attribute = snapshotWrapper.getAttribute();
-                if (attribute != Attributes.MOVEMENT_SPEED) continue;
-
-                boolean found = false;
-                List<WrapperPlayServerUpdateAttributes.PropertyModifier> modifiers = snapshotWrapper.getModifiers();
-                for (WrapperPlayServerUpdateAttributes.PropertyModifier modifier : modifiers) {
-                    final ResourceLocation name = modifier.getName();
-                    if (name.getKey().equals(SPRINTING_MODIFIER_UUID.toString()) || name.getKey().equals("sprinting")) {
-                        found = true;
-                        break;
-                    }
-                }
-
-                // The server can set the player's sprinting attribute
-                hasSprintingAttributeEnabled = found;
-                break;
-            }
+            Boolean found = findSprintingModifier(objects);
+            // The server can set the player's sprinting attribute
+            if (found != null) hasSprintingAttributeEnabled = found;
         }
 
         PacketEntity entity = player.compensatedEntities.getEntity(entityID);
