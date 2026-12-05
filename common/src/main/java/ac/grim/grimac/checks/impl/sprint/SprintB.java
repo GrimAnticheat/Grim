@@ -43,6 +43,11 @@ public class SprintB extends Check implements PostPredictionListener {
                 return;
             }
 
+            // A shulker box the client may not have anymore is all that keeps the pose down, they may be standing
+            if (player.uncertaintyHandler.lastPoseHeldByShulkerBox.hasOccurredSince(1)) {
+                return;
+            }
+
             if (player.isSprinting) {
                 flagWithSetback();
             } else reward();

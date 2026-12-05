@@ -653,6 +653,10 @@ public class PredictionEngine {
             box.expandMax(rod.maxX, rod.maxY, rod.maxZ);
         }
 
+        // An opening shulker lid moves what is in its way by the step it took
+        box.expandMin(-player.uncertaintyHandler.lidPushX, -player.uncertaintyHandler.lidPushY, -player.uncertaintyHandler.lidPushZ);
+        box.expandMax(player.uncertaintyHandler.lidPushX, player.uncertaintyHandler.lidPushY, player.uncertaintyHandler.lidPushZ);
+
         // Player velocity can multiply 0.4-0.45 (guess on max) when the player is on slime with
         // a Y velocity of 0 to 0.1.  Because 0.03 we don't know this so just give lenience here
         //
@@ -694,8 +698,18 @@ public class PredictionEngine {
         //
         // Or the player is switching in and out of controlling a vehicle, in which friction messes it up
         //
-        if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(0) || player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3) || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && vector.vector.getY() > 0 && vector.isZeroPointZeroThree() && !Collisions.isEmpty(player, GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, vector.vector.getY() + player.lastY + 0.6, player.lastZ, 0.6f, 1.26f)))) {
+        // A shulker box the client may have and we don't collide with can only stop the player short, the same way
+        if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(0) || player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3)
+                || player.uncertaintyHandler.lastUncertainShulkerBox.hasOccurredSince(1) || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && vector.vector.getY() > 0 && vector.isZeroPointZeroThree() && !Collisions.isEmpty(player, GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, vector.vector.getY() + player.lastY + 0.6, player.lastZ, 0.6f, 1.26f)))) {
             box.expandToAbsoluteCoordinates(0, 0, 0);
+        }
+
+        // If such a box did stop them, it took their speed that way with it, and a tick of gravity has gone by since.
+        // We never collided with it, so our own speed for them still has the jump in it
+        if (player.uncertaintyHandler.lastUncertainShulkerBox.hasOccurredSince(1)) {
+            double afterStop = -player.gravity * 0.98F; // up for a player whose gravity is negative
+            box.minY = Math.min(box.minY, afterStop);
+            box.maxY = Math.max(box.maxY, afterStop);
         }
 
         // Handle missing a tick with friction in vehicles
@@ -790,7 +804,9 @@ public class PredictionEngine {
             for (int loopUsingItem = 0; loopUsingItem <= 1; loopUsingItem++) {
                 for (VectorData possibleLastTickOutput : possibleVectors) {
                     // Only do this when there is tick skipping (unless we want to allow cheating)
-                    if (loopSlowed == 1 && !possibleLastTickOutput.isZeroPointZeroThree() && player.isForceSlowMovement())
+                    // Or when a shulker box the client may not have anymore is all that keeps them from standing up
+                    if (loopSlowed == 1 && !possibleLastTickOutput.isZeroPointZeroThree() && player.isForceSlowMovement()
+                            && !player.uncertaintyHandler.lastPoseHeldByShulkerBox.hasOccurredSince(1))
                         continue;
                     for (int strafe = strafeMin; strafe <= strafeMax; strafe++) {
                         for (int forward = forwardMin; forward <= forwardMax; forward++) {
