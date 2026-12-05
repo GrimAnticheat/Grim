@@ -112,6 +112,7 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
     @Override
     public void confirm(int transaction) {
         this.oldPacketLocation = null;
+        newPacketLocation.markConfirmed(System.nanoTime());
     }
 
     // If the old and new packet location are split, we need to combine bounding boxes
