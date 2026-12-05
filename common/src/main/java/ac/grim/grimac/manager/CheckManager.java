@@ -168,6 +168,7 @@ public class CheckManager implements BasicReloadable {
                 .put(MultiInteractB.class, new MultiInteractB(player))
                 .put(Reach.class, new Reach(player))
                 .put(SelfInteract.class, new SelfInteract(player))
+                .put(FastStab.class, new FastStab(player))
 
                 // crash
                 .put(CrashA.class, new CrashA(player))
