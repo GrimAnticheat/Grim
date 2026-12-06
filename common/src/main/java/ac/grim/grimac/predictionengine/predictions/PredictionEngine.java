@@ -363,16 +363,30 @@ public class PredictionEngine {
     }
 
     private void addFireworksToPossibilities(GrimPlayer player, Set<VectorData> velocities) {
-        if (!player.isGliding && !player.wasGliding) return;
+        int maxFireworks = player.fireworks.getMaxFireworksAppliedPossible();
+        if (maxFireworks == 0 || (!player.isGliding && !player.wasGliding)) return;
+
+        float[] yaws = new float[3];
+        int yawCount = 0;
+        yaws[yawCount++] = player.yaw;
+        if (player.lastYaw != player.yaw) yaws[yawCount++] = player.lastYaw;
+        if (player.fireworks.lastTickYaw != player.yaw && player.fireworks.lastTickYaw != player.lastYaw) {
+            yaws[yawCount++] = player.fireworks.lastTickYaw;
+        }
+
+        float[] pitches = new float[2];
+        int pitchCount = 0;
+        pitches[pitchCount++] = player.pitch;
+        if (player.lastPitch != player.pitch) pitches[pitchCount++] = player.lastPitch;
 
         Set<VectorData> unboosted = new HashSet<>(velocities);
         for (int shitmath = 0; shitmath <= 1; shitmath++, player.trigHandler.toggleShitMath()) {
-            for (float yaw : new float[]{player.yaw, player.lastYaw, player.fireworks.lastTickYaw}) {
-                for (float pitch : new float[]{player.pitch, player.lastPitch}) {
-                    Vector3dm look = ReachUtils.getLook(player, yaw, pitch);
+            for (int y = 0; y < yawCount; y++) {
+                for (int p = 0; p < pitchCount; p++) {
+                    Vector3dm look = ReachUtils.getLook(player, yaws[y], pitches[p]);
                     for (VectorData data : unboosted) {
                         Vector3dm velocity = data.vector.clone();
-                        for (int i = 0; i < player.fireworks.getMaxFireworksAppliedPossible(); i++) {
+                        for (int i = 0; i < maxFireworks; i++) {
                             velocities.add(data.returnNewModified(CompensatedFireworks.boost(velocity, look).clone(), VectorData.VectorType.Firework));
                         }
                     }
