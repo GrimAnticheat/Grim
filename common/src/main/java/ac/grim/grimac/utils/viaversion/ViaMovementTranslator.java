@@ -2,6 +2,7 @@ package ac.grim.grimac.utils.viaversion;
 
 import com.github.retrooper.packetevents.protocol.vector.positionpath.LinearPositionPath;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
+import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
 import com.github.retrooper.packetevents.protocol.vector.vecdelta.LinearVecDelta;
 import com.github.retrooper.packetevents.protocol.vector.vecdelta.SteppedVecDelta;
 import com.github.retrooper.packetevents.protocol.vector.vecdelta.VecDelta;

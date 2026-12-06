@@ -1,10 +1,24 @@
 package ac.grim.grimac.utils.viaversion;
 
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.LinearVecDelta;
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.SteppedVecDelta;
+import com.github.retrooper.packetevents.protocol.vector.vecdelta.VecDelta;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ViaMovementTranslatorTest {
+
+    @Test
+    void legacyToModernPropagatesTheTickOffset() {
+        // the old code hardcoded every step to 3 ticks no matter the entity or timing
+        VecDelta delta = ViaMovementTranslator.legacyToModern(new LinearVecDelta((short) 12, (short) -8, (short) 0), 2);
+        SteppedVecDelta.DeltaStep step = ((SteppedVecDelta) delta).steps().get(0);
+        assertEquals(2, step.ticks());
+        assertEquals(12, step.dxRaw());
+        assertEquals(-8, step.dyRaw());
+        assertEquals(0, step.dzRaw());
+    }
 
     @Test
     void unknownEntityOrFirstMoveDefaultsToOneTick() {

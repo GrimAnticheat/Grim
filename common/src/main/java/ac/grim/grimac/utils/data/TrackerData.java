@@ -11,7 +11,7 @@ public class TrackerData {
     private int lastTransactionHung;
     private int legacyPointEightMountedUpon;
     /**
-     * Wall-clock time of the entity's last movement packet, in milliseconds, or -1 if it has not
+     * System.nanoTime() of the entity's last movement packet, or -1 if it has not
      * moved yet. Used to estimate the interpolation duration Via writes when translating movement
      * packets for 26.3 clients on older servers.
      */

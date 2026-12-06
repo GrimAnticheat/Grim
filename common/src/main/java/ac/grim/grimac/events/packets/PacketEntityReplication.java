@@ -520,16 +520,14 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     /**
      * Mirrors the step duration Via writes when translating a pre-26.3 move packet for a 26.3+ client:
      * the time since the entity's previous move packet, see ViaMovementTranslator#estimateTickOffset.
-     * Records this packet's time, which matches the packets Via's own rewriter tracks timings for.
+     * Read only, the stamp itself happens in handleMoveEntity once the packet survives rewriting,
+     * because a cancelled packet never reaches via's rewriter.
      */
     private static int viaStepTicks(@Nullable TrackerData tracker) {
-        long now = System.currentTimeMillis();
-        long elapsed = tracker == null || tracker.getLastMovementTime() == -1L ? -1L : now - tracker.getLastMovementTime();
-        if (tracker != null) {
-            tracker.setLastMovementTime(now);
-        }
+        long last = tracker == null ? -1L : tracker.getLastMovementTime();
+        long elapsedMillis = last == -1L ? -1L : (System.nanoTime() - last) / 1_000_000L;
 
-        return ViaMovementTranslator.estimateTickOffset(elapsed);
+        return ViaMovementTranslator.estimateTickOffset(elapsedMillis);
     }
 
     private void handleMoveEntity(PacketSendEvent event, int entityId, double deltaX, double deltaY, double deltaZ, Float yaw, Float pitch, boolean isRelative, boolean hasPos, @Nullable VecDelta delta, @Nullable PositionPath path) {
@@ -568,6 +566,13 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 event.setCancelled(true);
                 return;
             }
+        }
+
+        // isRelative && hasPos is only true for the two relative move packets, the same packets
+        // via's 26.3 rewriter tracks movement timings for. Cancelled packets returned above, so a
+        // rewrite that never reaches via never updates the timestamp either.
+        if (isRelative && hasPos) {
+            data.setLastMovementTime(System.nanoTime());
         }
 
         if (path != null) {
