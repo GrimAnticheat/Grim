@@ -1,39 +1,20 @@
 package ac.grim.grimac.checks.type;
 
+import ac.grim.grimac.checks.GrimProcessor;
+import ac.grim.grimac.checks.packethandler.FilteredClientPackets;
 import ac.grim.grimac.checks.packethandler.PacketHandlerRegistryBuilder;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
-import com.github.retrooper.packetevents.protocol.packettype.ServerBoundPacket;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.jetbrains.annotations.NotNull;
 
 public interface PacketListener {
-    // please don't mutate this
-    @NotNull ServerBoundPacket @NotNull [] TICK_PACKET_CANDIDATES = {
-            PacketType.Play.Client.CLIENT_TICK_END,
-            PacketType.Play.Client.PLAYER_FLYING,
-            PacketType.Play.Client.PLAYER_POSITION,
-            PacketType.Play.Client.PLAYER_ROTATION,
-            PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION
-    };
+    FilteredClientPackets TICK_PACKET_CANDIDATES = new FilteredClientPackets(p -> p == PacketType.Play.Client.CLIENT_TICK_END || WrapperPlayClientPlayerFlying.isFlying(p));
 
-    // please don't mutate this
-    @NotNull ServerBoundPacket @NotNull [] FLYING_PACKETS = {
-            PacketType.Play.Client.PLAYER_FLYING,
-            PacketType.Play.Client.PLAYER_POSITION,
-            PacketType.Play.Client.PLAYER_ROTATION,
-            PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION
-    };
+    FilteredClientPackets FLYING_PACKETS = new FilteredClientPackets(WrapperPlayClientPlayerFlying::isFlying);
 
-    // please don't mutate this
-    @NotNull ServerBoundPacket @NotNull [] ANIMATION_PACKETS = {
-            PacketType.Play.Client.ANIMATION,
-            PacketType.Play.Client.PUNCH
-    };
+    FilteredClientPackets ANIMATION_PACKETS = new FilteredClientPackets(GrimProcessor::isAnimation);
 
-    // please don't mutate this
-    @NotNull ServerBoundPacket @NotNull [] TRANSACTION_PACKETS = {
-            PacketType.Play.Client.PONG,
-            PacketType.Play.Client.WINDOW_CONFIRMATION
-    };
+    FilteredClientPackets TRANSACTION_PACKETS = new FilteredClientPackets(GrimProcessor::isTransaction);
 
     void registerPacketHandlers(@NotNull PacketHandlerRegistryBuilder registry);
 }

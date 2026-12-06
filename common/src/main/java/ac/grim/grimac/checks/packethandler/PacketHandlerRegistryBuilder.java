@@ -17,20 +17,40 @@ public class PacketHandlerRegistryBuilder {
     private final IncompleteHandlerMap<PacketReceiveEvent> preViaReceiveHandlers = new IncompleteHandlerMap<>(PacketSide.CLIENT);
     private final IncompleteHandlerMap<PacketReceiveEvent> prePredictionReceiveHandlers = new IncompleteHandlerMap<>(PacketSide.CLIENT);
 
+    public void registerSendHandler(@NotNull Consumer<@NotNull PacketSendEvent> handler, @NotNull FilteredServerPackets filtered) {
+        registerSendHandler(handler, filtered.packetTypes);
+    }
+
     public void registerSendHandler(@NotNull Consumer<@NotNull PacketSendEvent> handler, @NotNull ClientBoundPacket @NotNull ... types) {
         sendHandlers.put(handler, types);
+    }
+
+    public void registerPreViaSendHandler(@NotNull Consumer<@NotNull PacketSendEvent> handler, @NotNull FilteredServerPackets filtered) {
+        registerPreViaSendHandler(handler, filtered.packetTypes);
     }
 
     public void registerPreViaSendHandler(@NotNull Consumer<@NotNull PacketSendEvent> handler, @NotNull ClientBoundPacket @NotNull ... types) {
         preViaSendHandlers.put(handler, types);
     }
 
+    public void registerReceiveHandler(@NotNull Consumer<@NotNull PacketReceiveEvent> handler, @NotNull FilteredClientPackets filtered) {
+        registerReceiveHandler(handler, filtered.packetTypes);
+    }
+
     public void registerReceiveHandler(@NotNull Consumer<@NotNull PacketReceiveEvent> handler, @NotNull ServerBoundPacket @NotNull ... types) {
         receiveHandlers.put(handler, types);
     }
 
+    public void registerPreViaReceiveHandler(@NotNull Consumer<@NotNull PacketReceiveEvent> handler, @NotNull FilteredClientPackets filtered) {
+        registerPreViaReceiveHandler(handler, filtered.packetTypes);
+    }
+
     public void registerPreViaReceiveHandler(@NotNull Consumer<@NotNull PacketReceiveEvent> handler, @NotNull ServerBoundPacket @NotNull ... types) {
         preViaReceiveHandlers.put(handler, types);
+    }
+
+    public void registerPrePredictionReceiveHandler(@NotNull Consumer<@NotNull PacketReceiveEvent> handler, @NotNull FilteredClientPackets filtered) {
+        registerPrePredictionReceiveHandler(handler, filtered.packetTypes);
     }
 
     public void registerPrePredictionReceiveHandler(@NotNull Consumer<@NotNull PacketReceiveEvent> handler, @NotNull ServerBoundPacket @NotNull ... types) {
