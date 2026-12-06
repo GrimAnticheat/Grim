@@ -1,7 +1,5 @@
 package ac.grim.grimac.manager;
 
-import java.util.ArrayDeque;
-
 /**
  * The client's own attack charge (Player#attackStrengthTicker) as far as its packets show it, never lower than what the
  * client has. On 1.21.11+ the client adds 1 at the end of every tick and sets it to 0 when it attacks or stabs, and a new
@@ -13,13 +11,10 @@ import java.util.ArrayDeque;
  * AttackCooldownHandler keeps one per player next to its own count, which runs low.
  */
 public final class MaximumAttackCharge {
-    // Before the first reset we can see, the client could have any charge
-    static final int UNKNOWN = 1 << 20;
+    // Before the first reset we can see the client could have any charge, so it counts as charged
+    static final int UNKNOWN = Integer.MAX_VALUE;
 
     private int ticks = UNKNOWN;
-    // Attack speeds the client could be using, each with the transaction that proves it has moved past it. We apply a
-    // new attack speed at the transaction before its packet, a little before the client does
-    private final ArrayDeque<double[]> speeds = new ArrayDeque<>();
 
     /** MultiPlayerGameMode#attack resets the charge right after it sends an attack (not as a 1.21.11 spectator). */
     void onAttack() {
@@ -38,31 +33,7 @@ public final class MaximumAttackCharge {
 
     /** Player#tick adds 1. */
     void onTickEnd() {
-        ticks = Math.min(ticks + 1, UNKNOWN);
-    }
-
-    /**
-     * The server sent the client a new attack speed (or a respawn, which puts it back to the base value). Until a
-     * transaction sent after it comes back, the client can still be on the one before it or on the one we have now.
-     */
-    void onSpeedSent(double speed, int transactionAfter, double current) {
-        double[] last = speeds.peekLast();
-        if (last != null) last[1] = transactionAfter;
-        speeds.add(new double[]{current, transactionAfter});
-        speeds.add(new double[]{speed, Integer.MAX_VALUE});
-    }
-
-    /** Forgets the attack speeds the client is past. */
-    void prune(int lastTransactionReceived) {
-        speeds.removeIf(speed -> speed[1] <= lastTransactionReceived);
-    }
-
-    /** The highest attack speed the client could be using right now. */
-    double attackSpeed(double current, int lastTransactionReceived) {
-        prune(lastTransactionReceived);
-        double speed = current;
-        for (double[] sent : speeds) speed = Math.max(speed, sent[0]);
-        return speed;
+        if (ticks != UNKNOWN) ticks++;
     }
 
     int ticks() {
