@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.combat;
+package ac.grim.grimac.manager;
 
 import java.util.ArrayDeque;
 
@@ -10,8 +10,9 @@ import java.util.ArrayDeque;
  * left out: a packet can't tell a miss from a swing that doesn't reset, and the client's main hand at the end of its tick
  * isn't always the slot it last sent or the item our copy of the inventory has. Leaving a reset out only keeps the
  * count higher than the client's, so a stab this calls early is one the client itself wouldn't have sent.
+ * AttackCooldownHandler keeps one per player next to its own count, which runs low.
  */
-final class StabCharge {
+public final class MaximumAttackCharge {
     // Before the first reset we can see, the client could have any charge
     static final int UNKNOWN = 1 << 20;
 
@@ -69,12 +70,12 @@ final class StabCharge {
     }
 
     /** Player#cannotAttackWithItem(stack, 0), which the client checks before it attacks or stabs, in the same float math. */
-    static float charge(int ticks, double attackSpeed) {
+    public static float charge(int ticks, double attackSpeed) {
         float delay = (float) (1.0 / attackSpeed * 20.0);
         return (float) ticks / delay;
     }
 
-    static boolean tooEarly(float minimumCharge, int ticks, double attackSpeed) {
+    public static boolean tooEarly(float minimumCharge, int ticks, double attackSpeed) {
         return minimumCharge > 0.0F && charge(ticks, attackSpeed) < minimumCharge;
     }
 }

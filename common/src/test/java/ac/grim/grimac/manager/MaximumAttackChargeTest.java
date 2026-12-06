@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.combat;
+package ac.grim.grimac.manager;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,11 +13,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A 26.3 client's own attack charge rules (Player#tick, Minecraft#startAttack, MultiPlayerGameMode#attack, #piercingAttack,
  * #stopDestroyBlock and #ensureHasSentCarriedItem, LocalPlayer#tick waiting for the client to load), played at random
- * against StabCharge. The server's packets reach the client late, our copy applies each one up to a tick before the
+ * against MaximumAttackCharge. The server's packets reach the client late, our copy applies each one up to a tick before the
  * client does, the server changes held items on its own, slots get flicked away and back inside one tick, and players
- * respawn. Every stab this client sends passed its own charge check, so StabCharge must never call one early.
+ * respawn. Every stab this client sends passed its own charge check, so MaximumAttackCharge must never call one early.
  */
-class StabChargeTest {
+class MaximumAttackChargeTest {
     // items with their attack speed (the 26.3 values: a spear's is 1.0F / its swing time) and minimum attack charge
     private static final String[] ITEM = {"netherite_sword", "iron_spear", "air", "netherite_pickaxe", "copper_spear",
             "wooden_spear", "diamond_spear", "netherite_spear"};
@@ -28,7 +28,7 @@ class StabChargeTest {
 
     private static final class Game {
         final Random random;
-        final StabCharge grim = new StabCharge();
+        final MaximumAttackCharge grim = new MaximumAttackCharge();
         final boolean skipCheck;
         final int lag;
         // what the server, the client and our copy have in each slot
@@ -99,7 +99,7 @@ class StabChargeTest {
         void stab() {
             stabs++;
             if ((float) (ticker - 1) / (float) (1.0 / clientSpeed * 20.0) < MINIMUM[client[clientSlot]]) firstTick++;
-            if (StabCharge.tooEarly(MINIMUM[copy[sentSlot]], grim.ticks(), grim.attackSpeed(grimSpeed, lastReceived))) early++;
+            if (MaximumAttackCharge.tooEarly(MINIMUM[copy[sentSlot]], grim.ticks(), grim.attackSpeed(grimSpeed, lastReceived))) early++;
             grim.onStab();
             ticker = 0;      // Player#onAttack
         }
@@ -198,16 +198,16 @@ class StabChargeTest {
 
     @Test
     void fullChargeIsEnoughAndOneTickShortIsNot() {
-        StabCharge charge = new StabCharge();
+        MaximumAttackCharge charge = new MaximumAttackCharge();
         charge.onStab();
         for (int i = 0; i < 18; i++) charge.onTickEnd();
-        assertTrue(StabCharge.tooEarly(1.0F, charge.ticks(), 1.0F / 0.95F));    // an iron spear takes 19 ticks
+        assertTrue(MaximumAttackCharge.tooEarly(1.0F, charge.ticks(), 1.0F / 0.95F));    // an iron spear takes 19 ticks
         charge.onTickEnd();
-        assertFalse(StabCharge.tooEarly(1.0F, charge.ticks(), 1.0F / 0.95F));
+        assertFalse(MaximumAttackCharge.tooEarly(1.0F, charge.ticks(), 1.0F / 0.95F));
         // a copper spear's swing time comes out at 17.000002 ticks in float, so 17 isn't enough
         int[] copper = {0, 0};
         for (int ticks = 0; ticks < 40; ticks++) {
-            if (!StabCharge.tooEarly(1.0F, ticks, 1.0F / 0.85F)) {
+            if (!MaximumAttackCharge.tooEarly(1.0F, ticks, 1.0F / 0.85F)) {
                 copper[0] = ticks;
                 break;
             }
@@ -217,7 +217,7 @@ class StabChargeTest {
 
     @Test
     void aSpeedTheClientMightStillHaveCounts() {
-        StabCharge charge = new StabCharge();
+        MaximumAttackCharge charge = new MaximumAttackCharge();
         charge.onSpeedSent(4.0, 10, 1.2);  // the 1.2 we have lasts until transaction 10 comes back
         charge.onSpeedSent(1.6, 12, 4.0);  // the 4.0 lasts until transaction 12 comes back
         assertEquals(4.0, charge.attackSpeed(1.2, 9));
@@ -227,11 +227,11 @@ class StabChargeTest {
 
     @Test
     void aLoadedPlayerStartsAtZero() {
-        StabCharge charge = new StabCharge();
-        assertFalse(StabCharge.tooEarly(1.0F, charge.ticks(), 1.0));        // unknown before the first reset
+        MaximumAttackCharge charge = new MaximumAttackCharge();
+        assertFalse(MaximumAttackCharge.tooEarly(1.0F, charge.ticks(), 1.0));        // unknown before the first reset
         for (int i = 0; i < 30; i++) charge.onTickEnd();
         charge.onLoaded();
         for (int i = 0; i < 4; i++) charge.onTickEnd();
-        assertTrue(StabCharge.tooEarly(1.0F, charge.ticks(), BASE));        // 4 of the 5 ticks an empty hand needs
+        assertTrue(MaximumAttackCharge.tooEarly(1.0F, charge.ticks(), BASE));        // 4 of the 5 ticks an empty hand needs
     }
 }
