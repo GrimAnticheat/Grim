@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCombatEvent;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDeathCombatEvent;
+import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "BadPacketsM", stableKey = "grim.badpackets.respawn_alive", description = "Tried to respawn while alive", experimental = true)
 public class BadPacketsM extends Check implements PreViaPacketReceiveListener, PreViaPacketSendListener {
@@ -27,7 +28,7 @@ public class BadPacketsM extends Check implements PreViaPacketReceiveListener, P
     private boolean menu;
 
     @Override
-    public void onPreViaPacketReceive(PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getPacketType() != PacketType.Play.Client.CLIENT_STATUS
                 || new WrapperPlayClientClientStatus(event).getAction() != WrapperPlayClientClientStatus.Action.PERFORM_RESPAWN) {
             return;
@@ -47,7 +48,7 @@ public class BadPacketsM extends Check implements PreViaPacketReceiveListener, P
     }
 
     @Override
-    public void onPreViaPacketSend(PacketSendEvent event) {
+    public void onPreViaPacketSend(@NotNull PacketSendEvent event) {
         if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
             return;
         }

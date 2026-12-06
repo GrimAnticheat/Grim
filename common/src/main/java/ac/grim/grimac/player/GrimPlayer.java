@@ -692,6 +692,7 @@ public class GrimPlayer implements GrimUser {
         return isPointThree() ? 0.03 : 0.0002;
     }
 
+    @Contract(pure = true)
     public ClientVersion getClientVersion() {
         // If temporarily null, assume server version...
         return Objects.requireNonNullElseGet(user.getClientVersion(), () -> ClientVersion.getById(PacketEvents.getAPI().getServerManager().getVersion().getProtocolVersion()));
