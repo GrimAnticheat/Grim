@@ -83,7 +83,7 @@ public class CheckManager implements BasicReloadable {
     private final PostPredictionListener[] postPredictionListeners;
 
     public CheckManager(@NotNull GrimPlayer player) {
-// TODO: migrate all packet listeners to pre-via
+        // TODO: migrate all packet listeners to pre-via
         processors = new ImmutableClassToInstanceMap.Builder<AbstractProcessor>()
                 // processors that must run before checks
                 .put(PacketOrderProcessor.class, player.packetOrderProcessor)
