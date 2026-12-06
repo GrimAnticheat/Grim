@@ -3,7 +3,7 @@ package ac.grim.grimac.checks.impl.badpackets;
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.type.PacketReceiveListener;
+import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.latency.CompensatedOpenWindow;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
@@ -12,7 +12,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "BadPacketsW", stableKey = "grim.badpackets.wrong_window", description = "Clicked in an unopen window")
-public class BadPacketsW extends Check implements PacketReceiveListener {
+public class BadPacketsW extends Check implements PreViaPacketReceiveListener {
     private static final Verbose V = Verbose.of("windowId={sint}");
 
     public BadPacketsW(final GrimPlayer player) {
@@ -20,7 +20,7 @@ public class BadPacketsW extends Check implements PacketReceiveListener {
     }
 
     @Override
-    public void onPacketReceive(@NotNull PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getPacketType() != PacketType.Play.Client.CLICK_WINDOW) return;
 
         WrapperPlayClientClickWindow packet = new WrapperPlayClientClickWindow(event);
