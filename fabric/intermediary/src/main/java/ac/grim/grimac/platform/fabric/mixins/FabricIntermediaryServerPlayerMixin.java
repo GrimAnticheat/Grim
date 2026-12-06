@@ -1,5 +1,8 @@
 package ac.grim.grimac.platform.fabric.mixins;
 
+import ac.grim.grimac.GrimAPI;
+import ac.grim.grimac.platform.fabric.inject.FabricServerPlayerHandle;
+import ac.grim.grimac.platform.fabric.player.FabricPlatformPlayerFactory;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -9,6 +12,9 @@ import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Implements;
 import org.spongepowered.asm.mixin.Interface;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.UUID;
 
@@ -18,6 +24,16 @@ abstract class FabricIntermediaryServerPlayerMixin extends Player {
 
     public FabricIntermediaryServerPlayerMixin(Level level, BlockPos blockPos, GameProfile gameProfile) {
         super(level, blockPos, gameProfile);
+    }
+
+    // Minecraft builds a new ServerPlayer on respawn (death, or leaving the End) and copies the old one into it here.
+    // Point Grim's cached platform player at the new one, or it keeps reading the removed player's inventory and world.
+    // Not named with the grim$ prefix: that prefix is the soft-implemented handle interface.
+    @Inject(method = "restoreFrom", at = @At("TAIL"))
+    private void grimac$rebindPlatformPlayer(ServerPlayer oldPlayer, boolean keepEverything, CallbackInfo ci) {
+        if (GrimAPI.INSTANCE.getPlatformPlayerFactory() instanceof FabricPlatformPlayerFactory factory) {
+            factory.replaceNativePlayer(oldPlayer.getUUID(), (FabricServerPlayerHandle) (Object) this);
+        }
     }
 
     public void grim$resyncSharedFlags() {
