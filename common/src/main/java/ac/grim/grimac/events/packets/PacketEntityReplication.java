@@ -147,7 +147,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             VecDelta delta = null;
 
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-                delta = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), move.getDelta());
+                if (move.getServerVersion().isOlderThan(ServerVersion.V_26_3)) {
+                    // Via sizes the step it writes from the time between the entity's move packets, mirror it
+                    delta = ViaMovementTranslator.legacyToModern((LinearVecDelta) move.getDelta(), viaStepTicks(player.compensatedEntities.getTrackedEntity(move.getEntityId())));
+                } else {
+                    delta = move.getDelta();
+                }
             } else if (move.getServerVersion().isNewerThanOrEquals(ServerVersion.V_26_3)) {
                 LinearVecDelta legacyDelta = ViaMovementTranslator.modernToLegacy(move.getDelta());
                 deltaX = legacyDelta.dx();
@@ -165,7 +170,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             float rotationScale = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) ? 1F : 0.7111111F;
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-                delta = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), move.getDelta());
+                if (move.getServerVersion().isOlderThan(ServerVersion.V_26_3)) {
+                    // Via sizes the step it writes from the time between the entity's move packets, mirror it
+                    delta = ViaMovementTranslator.legacyToModern((LinearVecDelta) move.getDelta(), viaStepTicks(player.compensatedEntities.getTrackedEntity(move.getEntityId())));
+                } else {
+                    delta = move.getDelta();
+                }
             } else if (move.getServerVersion().isNewerThanOrEquals(ServerVersion.V_26_3)) {
                 LinearVecDelta legacyDelta = ViaMovementTranslator.modernToLegacy(move.getDelta());
                 deltaX = legacyDelta.dx();
@@ -185,7 +195,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             final Vector3d pos;
             PositionPath path = null;
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-                path = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), move.getPosition());
+                // Via translates position syncs into linear paths for 26.3 clients, there is no step to estimate
+                path = move.getPosition();
                 pos = path.getEndPosition();
             } else if (move.getServerVersion().isNewerThanOrEquals(ServerVersion.V_26_3)) {
                 pos = ViaMovementTranslator.modernToLegacy(move.getPosition()).getEndPosition();
@@ -504,6 +515,21 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 passenger.mount(vehicle);
             }
         });
+    }
+
+    /**
+     * Mirrors the step duration Via writes when translating a pre-26.3 move packet for a 26.3+ client:
+     * the time since the entity's previous move packet, see ViaMovementTranslator#estimateTickOffset.
+     * Records this packet's time, which matches the packets Via's own rewriter tracks timings for.
+     */
+    private static int viaStepTicks(@Nullable TrackerData tracker) {
+        long now = System.currentTimeMillis();
+        long elapsed = tracker == null || tracker.getLastMovementTime() == -1L ? -1L : now - tracker.getLastMovementTime();
+        if (tracker != null) {
+            tracker.setLastMovementTime(now);
+        }
+
+        return ViaMovementTranslator.estimateTickOffset(elapsed);
     }
 
     private void handleMoveEntity(PacketSendEvent event, int entityId, double deltaX, double deltaY, double deltaZ, Float yaw, Float pitch, boolean isRelative, boolean hasPos, @Nullable VecDelta delta, @Nullable PositionPath path) {

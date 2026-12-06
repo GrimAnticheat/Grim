@@ -10,6 +10,12 @@ public class TrackerData {
     private final EntityType entityType;
     private int lastTransactionHung;
     private int legacyPointEightMountedUpon;
+    /**
+     * Wall-clock time of the entity's last movement packet, in milliseconds, or -1 if it has not
+     * moved yet. Used to estimate the interpolation duration Via writes when translating movement
+     * packets for 26.3 clients on older servers.
+     */
+    private long lastMovementTime = -1L;
 
     public TrackerData(double x, double y, double z, float xRot, float yRot, EntityType entityType, int lastTransactionHung) {
         this.x = x;
