@@ -1,7 +1,5 @@
 package ac.grim.grimac.utils.viaversion;
 
-import com.github.retrooper.packetevents.manager.server.ServerVersion;
-import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.LinearPositionPath;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
@@ -16,30 +14,32 @@ import java.util.List;
 @UtilityClass
 public final class ViaMovementTranslator {
 
-    private static final int INTERPOLATION_STEP_TICKS = 3;
+    private static final int MAX_TICK_OFFSET = 5;
 
-    public static VecDelta convert(ClientVersion clientVersion, ServerVersion serverVersion, VecDelta delta) {
-        if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_3) && serverVersion.isOlderThan(ServerVersion.V_26_3)) {
-            return legacyToModern((LinearVecDelta) delta);
-        } else if (clientVersion.isOlderThan(ClientVersion.V_26_3) && serverVersion.isNewerThanOrEquals(ServerVersion.V_26_3)) {
-            return modernToLegacy(delta);
+    /**
+     * Estimates the step duration Via writes when translating a pre-26.3 move packet for a 26.3+
+     * client, see EntityPacketRewriter26_3#tickOffset in ViaVersion. Via writes a single step and
+     * sizes it from the time between the entity's move packets, so the duration tracks the server's
+     * update interval (2 ticks for players, 3 for most other living entities). Errors cancel out
+     * over consecutive packets because the timestamps telescope.
+     *
+     * @param elapsedMillis time since the entity's previous move packet, negative if unknown
+     * @return the step duration in ticks, 1 to 5
+     */
+    public static int estimateTickOffset(long elapsedMillis) {
+        if (elapsedMillis < 0) {
+            return 1; // Unknown entity or first move
         }
 
-        return delta;
-    }
-
-    public static PositionPath convert(ClientVersion clientVersion, ServerVersion serverVersion, PositionPath path) {
-        if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_3) && serverVersion.isOlderThan(ServerVersion.V_26_3)) {
-            return legacyToModern(path);
-        } else if (clientVersion.isOlderThan(ClientVersion.V_26_3) && serverVersion.isNewerThanOrEquals(ServerVersion.V_26_3)) {
-            return modernToLegacy(path);
+        if (elapsedMillis > MAX_TICK_OFFSET * 50L) {
+            return 1; // No recent movement, don't stretch the first step of a new movement burst
         }
 
-        return path;
+        return (int) Math.max(1, (elapsedMillis + 25) / 50); // Round to the nearest tick count
     }
 
-    public static SteppedVecDelta legacyToModern(LinearVecDelta delta) {
-        return new SteppedVecDelta(List.of(new SteppedVecDelta.DeltaStep(INTERPOLATION_STEP_TICKS, delta.dxRaw(), delta.dyRaw(), delta.dzRaw())));
+    public static SteppedVecDelta legacyToModern(LinearVecDelta delta, int tickOffset) {
+        return new SteppedVecDelta(List.of(new SteppedVecDelta.DeltaStep(tickOffset, delta.dxRaw(), delta.dyRaw(), delta.dzRaw())));
     }
 
     public static LinearVecDelta modernToLegacy(VecDelta delta) {
@@ -57,10 +57,6 @@ public final class ViaMovementTranslator {
         }
 
         return new LinearVecDelta((short) deltaX, (short) deltaY, (short) deltaZ);
-    }
-
-    public static SteppedPositionPath legacyToModern(PositionPath path) {
-        return new SteppedPositionPath(List.of(new SteppedPositionPath.Step(path.getEndPosition(), INTERPOLATION_STEP_TICKS)));
     }
 
     public static PositionPath modernToLegacy(PositionPath path) {
