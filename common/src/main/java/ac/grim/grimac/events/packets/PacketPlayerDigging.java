@@ -77,6 +77,11 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             if (wasUsingItem && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) {
                 ItemStack hand = player.inventory.getItemInHand(player.packetStateData.itemInUseHand);
 
+                // With no tick ends the slot the client told us of after the server's word may still be unheard
+                if (!player.supportsEndTick() && player.packetStateData.itemInUseHand == InteractionHand.MAIN_HAND) {
+                    player.packetStateData.lastUseItem.onRelease(hand.getType());
+                }
+
                 // The client only launches from a trident it has been using for 10 ticks. We count those in tick
                 // ends, so a client that doesn't send them is only held to having started the use with a trident
                 if (hand.getType() == ItemTypes.TRIDENT && hand.getEnchantmentLevel(EnchantmentTypes.RIPTIDE) > 0

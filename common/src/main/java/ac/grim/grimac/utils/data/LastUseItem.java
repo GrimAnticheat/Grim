@@ -55,6 +55,14 @@ public final class LastUseItem<I> {
     }
 
     /**
+     * What the main hand holds as the client lets go, for a client whose ticks we don't see. It can stand still for many
+     * ticks with no movement packet, so the slot it told us of after the server's word is still to be counted
+     */
+    public void onRelease(I heldInMainHand) {
+        if (serverStartedMainHand) mainHand.add(heldInMainHand);
+    }
+
+    /**
      * Whether the client can have been using this item in this hand for this many ticks. For a client we can't count
      * the ticks of pass 0, which leaves the item.
      */

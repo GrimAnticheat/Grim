@@ -271,6 +271,22 @@ class LastUseItemTest {
     }
 
     @Test
+    void aClientWithNoTicksIsHeardWhenItLetsGo() {
+        LastUseItem<String> use = new LastUseItem<>();
+        // the server's word reaches a client that has scrolled to the trident, and it then stands still: its new slot
+        // comes with no movement packet after it, so no tick of ours
+        use.onUseItem(MAIN, SPYGLASS);
+        use.onServerStartedUse(MAIN, SPYGLASS);
+        use.onRelease(TRIDENT);
+        assertTrue(use.canHaveUsed(MAIN, TRIDENT, 0));
+        // without the server's word since, the slot it lets go on is only that
+        use.onUseItem(MAIN, SPYGLASS);
+        use.onTick(SPYGLASS);
+        use.onRelease(TRIDENT);
+        assertFalse(use.canHaveUsed(MAIN, TRIDENT, 0));
+    }
+
+    @Test
     void unknownBeforeTheFirstUseItem() {
         LastUseItem<String> use = new LastUseItem<>();
         use.onServerStartedUse(MAIN, SPYGLASS);
