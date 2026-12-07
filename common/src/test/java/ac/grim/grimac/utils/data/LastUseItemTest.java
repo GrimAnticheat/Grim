@@ -46,7 +46,7 @@ class LastUseItemTest {
         // packets on their way: {tick it lands, kind, a, b}. To the server: 0 use item (hand), 1 release, 2 slot,
         // 3 two hotbar stacks swapped. To the client: 0 you are using an item (hand), 1 you aren't
         final ArrayDeque<int[]> toServer = new ArrayDeque<>(), toClient = new ArrayDeque<>();
-        int tick, lastLanding, launches, ruledOut, otherItem, tooShort;
+        int tick, lastLanding, launches, ruledOut, unproven, otherItem, tooShort;
 
         Game(long seed) {
             random = new Random(seed);
@@ -110,12 +110,14 @@ class LastUseItemTest {
         void release() {
             sendSlot();
             toServer(1, 0, 0);
-            boolean ours = grim.canHaveUsed(useHand, TRIDENT, HOLD);
+            boolean started = grim.clientStarted(useHand, TRIDENT, HOLD);
+            boolean ours = started || grim.serverMayHaveStarted(useHand, TRIDENT, HOLD);
             if (held(useHand) != useItem) otherItem++;
             else if (useItem == TRIDENT && useTicks < HOLD) tooShort++;
             else if (useItem == TRIDENT && inWater) {
                 launches++;
                 if (!ours) ruledOut++;
+                else if (!started) unproven++;
             }
             using = false;
         }
@@ -211,19 +213,44 @@ class LastUseItemTest {
         }
     }
 
+    private static boolean can(LastUseItem<String> use, boolean hand, String item, int ticks) {
+        return use.clientStarted(hand, item, ticks) || use.serverMayHaveStarted(hand, item, ticks);
+    }
+
+    @Test
+    void aUseOnlyTheServerCanHaveStartedIsKeptApart() {
+        LastUseItem<String> use = new LastUseItem<>();
+        // the client's own use of the trident, whatever the server says after
+        use.onUseItem(MAIN, TRIDENT);
+        use.onServerStartedUse(MAIN, TRIDENT);
+        for (int i = 0; i < HOLD; i++) use.onTick(TRIDENT);
+        assertTrue(use.clientStarted(MAIN, TRIDENT, HOLD));
+        // a spyglass, then the server's word with the trident in hand
+        use.onUseItem(MAIN, SPYGLASS);
+        use.onServerStartedUse(MAIN, TRIDENT);
+        for (int i = 0; i < HOLD - 1; i++) use.onTick(TRIDENT);
+        assertFalse(use.serverMayHaveStarted(MAIN, TRIDENT, HOLD));
+        use.onTick(TRIDENT);
+        assertFalse(use.clientStarted(MAIN, TRIDENT, HOLD));
+        assertTrue(use.serverMayHaveStarted(MAIN, TRIDENT, HOLD));
+    }
+
     @Test
     void neverRulesOutAVanillaRiptide() {
-        int launches = 0, otherItem = 0, tooShort = 0;
+        int launches = 0, unproven = 0, otherItem = 0, tooShort = 0;
         for (long seed = 0; seed < 4000; seed++) {
             Game game = new Game(seed);
             for (int i = 0; i < 1500; i++) game.clientTick();
             assertEquals(0, game.ruledOut, "seed " + seed + ", packets " + game.lag + " ticks each way");
             launches += game.launches;
+            unproven += game.unproven;
             otherItem += game.otherItem;
             tooShort += game.tooShort;
         }
         assertTrue(launches > 5_000 && otherItem > 5_000 && tooShort > 20_000,
                 launches + " riptides, " + otherItem + " releases of another item, " + tooShort + " tridents let go of early");
+        // the ones only the server's word can have started need its stop to be ticks late: few even with this model's lag
+        assertTrue(unproven > 0 && unproven * 20 < launches, unproven + " of " + launches + " riptides only the server can have started");
     }
 
     @Test
@@ -231,9 +258,9 @@ class LastUseItemTest {
         LastUseItem<String> use = new LastUseItem<>();
         use.onUseItem(MAIN, TRIDENT);
         for (int i = 0; i < HOLD - 1; i++) use.onTick(TRIDENT);
-        assertFalse(use.canHaveUsed(MAIN, TRIDENT, HOLD));
+        assertFalse(can(use, MAIN, TRIDENT, HOLD));
         use.onTick(TRIDENT);
-        assertTrue(use.canHaveUsed(MAIN, TRIDENT, HOLD));
+        assertTrue(can(use, MAIN, TRIDENT, HOLD));
     }
 
     @Test
@@ -243,13 +270,13 @@ class LastUseItemTest {
         // release, and lets go of nothing (LivingEntity#releaseUsingItem)
         use.onUseItem(MAIN, SPYGLASS);
         for (int i = 0; i < 20; i++) use.onTick(SPYGLASS);
-        assertFalse(use.canHaveUsed(MAIN, TRIDENT, HOLD));
+        assertFalse(can(use, MAIN, TRIDENT, HOLD));
         // for a client with no tick end the item is all there is to go by
-        assertFalse(use.canHaveUsed(MAIN, TRIDENT, 0));
-        assertTrue(use.canHaveUsed(MAIN, SPYGLASS, HOLD));
+        assertFalse(can(use, MAIN, TRIDENT, 0));
+        assertTrue(can(use, MAIN, SPYGLASS, HOLD));
         // the other hand's use item says nothing about this one
         use.onUseItem(OFF, TRIDENT);
-        assertFalse(use.canHaveUsed(MAIN, TRIDENT, 0));
+        assertFalse(can(use, MAIN, TRIDENT, 0));
     }
 
     @Test
@@ -259,15 +286,15 @@ class LastUseItemTest {
         for (int i = 0; i < 20; i++) use.onTick(SPYGLASS);
         // the client is on the trident's slot by the time the server's answer to the spyglass reaches it
         use.onServerStartedUse(MAIN, TRIDENT);
-        assertTrue(use.canHaveUsed(MAIN, TRIDENT, HOLD));
+        assertTrue(can(use, MAIN, TRIDENT, HOLD));
         // or scrolled to it just before, and tells us of the slot in the tick after
         use.onUseItem(MAIN, SPYGLASS);
         use.onServerStartedUse(MAIN, SPYGLASS);
-        assertFalse(use.canHaveUsed(MAIN, TRIDENT, 0));
+        assertFalse(can(use, MAIN, TRIDENT, 0));
         use.onTick(TRIDENT);
-        assertTrue(use.canHaveUsed(MAIN, TRIDENT, 0));
+        assertTrue(can(use, MAIN, TRIDENT, 0));
         use.onTick(SWORD);
-        assertFalse(use.canHaveUsed(MAIN, SWORD, 0));
+        assertFalse(can(use, MAIN, SWORD, 0));
     }
 
     @Test
@@ -278,12 +305,12 @@ class LastUseItemTest {
         use.onUseItem(MAIN, SPYGLASS);
         use.onServerStartedUse(MAIN, SPYGLASS);
         use.onRelease(TRIDENT);
-        assertTrue(use.canHaveUsed(MAIN, TRIDENT, 0));
+        assertTrue(can(use, MAIN, TRIDENT, 0));
         // without the server's word since, the slot it lets go on is only that
         use.onUseItem(MAIN, SPYGLASS);
         use.onTick(SPYGLASS);
         use.onRelease(TRIDENT);
-        assertFalse(use.canHaveUsed(MAIN, TRIDENT, 0));
+        assertFalse(can(use, MAIN, TRIDENT, 0));
     }
 
     @Test
@@ -291,7 +318,7 @@ class LastUseItemTest {
         LastUseItem<String> use = new LastUseItem<>();
         use.onServerStartedUse(MAIN, SPYGLASS);
         use.onTick(SPYGLASS);
-        assertTrue(use.canHaveUsed(MAIN, TRIDENT, HOLD));
-        assertTrue(use.canHaveUsed(OFF, TRIDENT, HOLD));
+        assertTrue(can(use, MAIN, TRIDENT, HOLD));
+        assertTrue(can(use, OFF, TRIDENT, HOLD));
     }
 }

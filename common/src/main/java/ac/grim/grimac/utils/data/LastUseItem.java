@@ -6,9 +6,14 @@ import java.util.List;
 /**
  * The last use item the client sent for each hand: the ticks since, and what the use it's letting go of can have started
  * with. A client that is using an item sends no use item (Minecraft#handleKeybinds), so a use started with that packet
- * or after it, when the server told a client that wasn't using an item that it is (LocalPlayer#onSyncedDataUpdated).
- * It has gone on for at most the ticks since the packet, and LivingEntity#releaseUsingItem only releases the item it
- * started with. The count is never below the client's own, so a release this rules out is one the client doesn't act on.
+ * or after it. It has gone on for at most the ticks since the packet, and LivingEntity#releaseUsingItem only releases
+ * the item it started with. The count is never below the client's own.
+ * <p>
+ * A use can also start when the server's using item flag reaches a client that isn't using one, with whatever it holds
+ * then (LocalPlayer#onSyncedDataUpdated). With the use key up the client lets go of that on its next tick, and with it
+ * down it sends a use item of its own as soon as its four ticks between uses are over. So one of those only lasts if
+ * the server's stop then takes ticks to arrive, which no packet can tell from a client holding its answers back: that
+ * case is kept apart from a use the client started itself.
  *
  * @param <I> the item, compared with equals
  */
@@ -23,24 +28,30 @@ public final class LastUseItem<I> {
 
     private static final class Hand<I> {
         private int ticks = UNKNOWN;
-        // What the client held when it sent the use item, and each time the server has told it since that it's using one
-        private final List<I> items = new ArrayList<>(2);
+        // What the client held when it sent the use item
+        private I startedWith;
+        // What it held each time the server has told it since that it's using an item
+        private final List<I> fromServer = new ArrayList<>(2);
 
-        private void add(I held) {
-            if (ticks != UNKNOWN && !items.contains(held)) items.add(held);
+        private void addFromServer(I held) {
+            if (ticks != UNKNOWN && !fromServer.contains(held)) fromServer.add(held);
         }
     }
 
+    private Hand<I> hand(boolean main) {
+        return main ? mainHand : offHand;
+    }
+
     public void onUseItem(boolean inMainHand, I held) {
-        Hand<I> used = inMainHand ? mainHand : offHand;
+        Hand<I> used = hand(inMainHand);
         used.ticks = 0;
-        used.items.clear();
-        used.items.add(held);
+        used.startedWith = held;
+        used.fromServer.clear();
     }
 
     /** The server's word that the client is using an item starts a use of what it holds, if it wasn't using one. */
     public void onServerStartedUse(boolean inMainHand, I held) {
-        (inMainHand ? mainHand : offHand).add(held);
+        hand(inMainHand).addFromServer(held);
         if (inMainHand) serverStartedMainHand = true;
     }
 
@@ -48,7 +59,7 @@ public final class LastUseItem<I> {
     public void onTick(I heldInMainHand) {
         if (serverStartedMainHand) {
             serverStartedMainHand = false;
-            mainHand.add(heldInMainHand);
+            mainHand.addFromServer(heldInMainHand);
         }
         if (mainHand.ticks != UNKNOWN) mainHand.ticks++;
         if (offHand.ticks != UNKNOWN) offHand.ticks++;
@@ -59,15 +70,21 @@ public final class LastUseItem<I> {
      * ticks with no movement packet, so the slot it told us of after the server's word is still to be counted
      */
     public void onRelease(I heldInMainHand) {
-        if (serverStartedMainHand) mainHand.add(heldInMainHand);
+        if (serverStartedMainHand) mainHand.addFromServer(heldInMainHand);
     }
 
     /**
-     * Whether the client can have been using this item in this hand for this many ticks. For a client we can't count
-     * the ticks of pass 0, which leaves the item.
+     * Whether the use the client is letting go of can be one it started itself with this item, this many ticks ago or
+     * more. For a client we can't count the ticks of pass 0, which leaves the item.
      */
-    public boolean canHaveUsed(boolean inMainHand, I held, int forTicks) {
-        Hand<I> used = inMainHand ? mainHand : offHand;
-        return used.ticks == UNKNOWN || used.ticks >= forTicks && used.items.contains(held);
+    public boolean clientStarted(boolean inMainHand, I held, int forTicks) {
+        Hand<I> used = hand(inMainHand);
+        return used.ticks == UNKNOWN || used.ticks >= forTicks && held.equals(used.startedWith);
+    }
+
+    /** Whether it can be one the server's word started with this item instead, see above. */
+    public boolean serverMayHaveStarted(boolean inMainHand, I held, int forTicks) {
+        Hand<I> used = hand(inMainHand);
+        return used.ticks != UNKNOWN && used.ticks >= forTicks && used.fromServer.contains(held);
     }
 }

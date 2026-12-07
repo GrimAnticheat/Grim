@@ -378,9 +378,10 @@ public class MovementCheckRunner extends GrimProcessor {
                     ? player.compensatedWorld.isRaining || player.wasTouchingWater
                     : player.isInWaterOrRain();
 
-            if (currentTime - player.packetStateData.lastRiptide < 450 || !isInWater) {
+            if (currentTime - player.packetStateData.lastRiptide < 450 || !isInWater || player.packetStateData.riptideUseUnproven) {
                 player.packetStateData.tryingToRiptide = false;
             }
+            player.packetStateData.riptideUseUnproven = false;
 
             player.packetStateData.lastRiptide = currentTime;
         }

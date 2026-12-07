@@ -84,10 +84,18 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
 
                 // The client only launches from a trident it has been using for 10 ticks. We count those in tick
                 // ends, so a client that doesn't send them is only held to having started the use with a trident
-                if (hand.getType() == ItemTypes.TRIDENT && hand.getEnchantmentLevel(EnchantmentTypes.RIPTIDE) > 0
-                        && player.packetStateData.lastUseItem.canHaveUsed(player.packetStateData.itemInUseHand == InteractionHand.MAIN_HAND, ItemTypes.TRIDENT,
-                        player.supportsEndTick() ? TRIDENT_USE_TICKS : 0)) {
-                    player.packetStateData.tryingToRiptide = true;
+                if (hand.getType() == ItemTypes.TRIDENT && hand.getEnchantmentLevel(EnchantmentTypes.RIPTIDE) > 0) {
+                    boolean mainHand = player.packetStateData.itemInUseHand == InteractionHand.MAIN_HAND;
+                    int ticks = player.supportsEndTick() ? TRIDENT_USE_TICKS : 0;
+                    if (player.packetStateData.lastUseItem.clientStarted(mainHand, ItemTypes.TRIDENT, ticks)) {
+                        player.packetStateData.tryingToRiptide = true;
+                        player.packetStateData.riptideUseUnproven = false;
+                    } else if (player.packetStateData.lastUseItem.serverMayHaveStarted(mainHand, ItemTypes.TRIDENT, ticks)) {
+                        // Only a client that went ticks without hearing the server stop the use gets here, and it looks
+                        // like one that holds its answers back. Claimed, so the movement check resyncs it without a flag
+                        player.packetStateData.tryingToRiptide = true;
+                        player.packetStateData.riptideUseUnproven = true;
+                    }
                 }
             }
         } else if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) || event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
