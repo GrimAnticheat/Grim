@@ -188,14 +188,23 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 boolean isActive = (data & 0x1) != 0;
                 boolean isOffhand = (data & 0x2) != 0;
 
+                // A client that isn't using an item starts using what it holds when it gets this
+                InteractionHand usedHand = isOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                Runnable startedUse = () -> {
+                    if (isActive) player.packetStateData.lastUseItem.onServerStartedUse(!isOffhand, player.inventory.getItemInHand(usedHand).getType());
+                };
+
                 // Player might have gotten this packet
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
-                        () -> player.packetStateData.setSlowedByUsingItem(false));
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                    player.packetStateData.setSlowedByUsingItem(false);
+                    startedUse.run();
+                });
 
                 int markedTransaction = player.lastTransactionSent.get();
 
                 // Player has gotten this packet
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> {
+                    startedUse.run();
                     // If the player hasn't overridden this packet by using or stopping using an item
                     // Vanilla update order: Receive this -> process new interacts
                     // Grim update order: Process new interacts -> receive this
