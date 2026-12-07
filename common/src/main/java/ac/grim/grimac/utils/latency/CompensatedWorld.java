@@ -21,6 +21,7 @@ import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.Materials;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
@@ -51,6 +52,7 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -90,6 +92,11 @@ public class CompensatedWorld implements PacketWorld {
     // Blocks the client changed while placing or breaking blocks
     private @NotNull List<@NotNull Vector3i> currentlyChangedBlocks = new LinkedList<>();
     private final Int2ObjectMap<List<Vector3i>> serverIsCurrentlyProcessingThesePredictions = new Int2ObjectOpenHashMap<>();
+    // The ones the server hasn't sent an acknowledgement for. The map above keeps a prediction until the client has it
+    private final Int2ObjectMap<List<Vector3i>> unacknowledgedPredictions = new Int2ObjectOpenHashMap<>();
+    // The server handles a packet at the start of a tick and acknowledges it at the end of that one. Counted from
+    // off its thread, the third tick is the first that is sure to start after both
+    private static final int TICKS_TO_ACKNOWLEDGE = 3;
     private final Object2ObjectLinkedOpenHashMap<Pair<Vector3i, DiggingAction>, Vector3d> unackedActions = new Object2ObjectLinkedOpenHashMap<>();
     private boolean isCurrentlyPredicting = false;
     public boolean isRaining = false;
@@ -109,6 +116,7 @@ public class CompensatedWorld implements PacketWorld {
 
     public void handlePredictionConfirmation(int prediction) {
         if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_18_2)) return; // No predictions
+        unacknowledgedPredictions.int2ObjectEntrySet().removeIf(unacknowledged -> unacknowledged.getIntKey() <= prediction);
         // Nothing predicted and nothing waiting to be
         if (serverIsCurrentlyProcessingThesePredictions.isEmpty() && player.placeUseItemPackets.isEmpty()) return;
 
@@ -249,6 +257,7 @@ public class CompensatedWorld implements PacketWorld {
             }
 
             serverIsCurrentlyProcessingThesePredictions.put(confirmationId, toApplyBlocks);
+            endIfNeverAcknowledged(confirmationId, toApplyBlocks);
         } else {
             // ViaVersion is updated and runs tasks with bukkit which is correct
             // So we must wait for the bukkit thread to start ticking so via can "confirm" it.
@@ -261,10 +270,29 @@ public class CompensatedWorld implements PacketWorld {
         }
     }
 
+    // The server only acknowledges a place, use item or dig it handles, and it doesn't handle them all: Paper drops the
+    // tenth and later interactions a player sends inside 300ms, and any from a player that is dead or asleep. That
+    // leaves the client with what it predicted until a later one is acknowledged, and us with it. So once the server
+    // has had its ticks, end the prediction for the client ourselves. If the server acknowledged it before we had
+    // predicted it and the client is yet to answer for that, ours is a second one the client has no use for
+    private void endIfNeverAcknowledged(int sequence, List<Vector3i> predicted) {
+        if (player.platformPlayer == null) return;
+
+        unacknowledgedPredictions.put(sequence, predicted);
+        GrimAPI.INSTANCE.getScheduler().getEntityScheduler().runDelayed(player.platformPlayer, GrimAPI.INSTANCE.getGrimPlugin(), () -> player.runSafely(() -> {
+            // Sequences start over in a new world, so go by the prediction
+            if (unacknowledgedPredictions.get(sequence) == predicted && serverIsCurrentlyProcessingThesePredictions.get(sequence) == predicted
+                    && player.user.getEncoderState() == ConnectionState.PLAY) {
+                player.user.sendPacket(new WrapperPlayServerAcknowledgeBlockChanges(sequence));
+            }
+        }), null, TICKS_TO_ACKNOWLEDGE);
+    }
+
     public void clearPredictions() {
         originalServerBlocks.clear();
         currentlyChangedBlocks = new LinkedList<>();
         serverIsCurrentlyProcessingThesePredictions.clear();
+        unacknowledgedPredictions.clear();
         unackedActions.clear();
         isCurrentlyPredicting = false;
     }
