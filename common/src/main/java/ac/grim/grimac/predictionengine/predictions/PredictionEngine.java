@@ -97,7 +97,7 @@ public class PredictionEngine {
 
         player.skippedTickInActualMovement = false;
 
-        // Issue 838: while the speed without the sprint bonus is tried too, keep the best result of each speed apart.
+        // While the speed without the sprint bonus is tried too, keep the best result of each speed apart.
         // When the two speeds are too close for any movement to tell them apart (ice, cobwebs), don't bother
         final boolean sprintBonusFamilies = !Float.isNaN(player.frictionSpeedSlow)
                 && player.frictionSpeedPrimary - player.frictionSpeedSlow >= GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN;
@@ -211,7 +211,7 @@ public class PredictionEngine {
         return beforeCollisionMovement;
     }
 
-    // Issue 838. The bound is the closest a vector could have come (skipped ones), the exact value what it did
+    // The bound is the closest a vector could have come (skipped ones), the exact value what it did
     private static void recordSprintBonusFamily(GrimPlayer player, VectorData data, double accuracy, boolean exact) {
         if (data.isZeroPointZeroThree() || data.isKnockback() || data.isExplosion()) return;
         if (data.isNoSprintBonus()) {
@@ -317,8 +317,8 @@ public class PredictionEngine {
         List<VectorData> returnVectors = new ArrayList<>();
         loopVectors(player, possibleVectors, speed, returnVectors, true);
 
-        // A speed update may have left the client without its sprint speed bonus: also try every input without it
-        // (issue 838). Only ever the slower speed
+        // A speed update may have left the client without its sprint speed bonus: also try every input without it.
+        // Only ever the slower speed
         if (!Float.isNaN(player.frictionSpeedSlow) && speed == player.frictionSpeedPrimary) {
             List<VectorData> slower = new ArrayList<>();
             loopVectors(player, possibleVectors, player.frictionSpeedSlow, slower, true);

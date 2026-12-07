@@ -32,7 +32,7 @@ public class MovementTickerPlayer extends MovementTicker {
         float speed = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player);
         player.frictionSpeedPrimary = speed;
         if (!Float.isNaN(player.sprintBonusSlowSpeed)) {
-            // The same speed without the sprint speed bonus (issue 838). In the air it's the same either way
+            // The same speed without the sprint speed bonus. In the air it's the same either way
             double primarySpeed = player.speed;
             player.speed = player.sprintBonusSlowSpeed;
             float slow = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player);

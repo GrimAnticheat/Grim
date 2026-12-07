@@ -81,7 +81,7 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
-        // Issue 838: whether this movement landed between one of the player's own speed updates and the transaction in
+        // Whether this movement landed between one of the player's own speed updates and the transaction in
         // front of it. A teleport accept isn't a client tick, the client sends it straight from the packet handler
         if (!data.isTeleport()) player.updateSprintBonusWindows();
 
@@ -333,7 +333,7 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.isSprinting != player.lastSprinting) {
             player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
             // The client sets its sprint speed bonus along with its sprint state here, whatever earlier speed updates did,
-            // unless one it may not have handled yet is still in flight (issue 838)
+            // unless one it may not have handled yet is still in flight
             if (!player.insideSprintBonusWindow && !player.inVehicle()) player.sprintBonusAmbiguous = false;
         }
 
@@ -371,7 +371,7 @@ public class MovementCheckRunner extends GrimProcessor {
         if (!player.inVehicle()) {
             double movementSpeed = player.speed;
             if (player.compensatedEntities.hasSprintingAttributeEnabled) {
-                // A speed update may have left the client without the bonus, so also try the speed without it (issue 838)
+                // A speed update may have left the client without the bonus, so also try the speed without it
                 if (player.sprintBonusAmbiguous) player.sprintBonusSlowSpeed = (float) movementSpeed;
                 movementSpeed += movementSpeed * 0.3F;
             }
@@ -706,7 +706,7 @@ public class MovementCheckRunner extends GrimProcessor {
         player.pointThreeEstimator.endOfTickTick();
     }
 
-    // Issue 838: settles whether a speed update left the client without its sprint speed bonus, once a clean ground
+    // Settles whether a speed update left the client without its sprint speed bonus, once a clean ground
     // movement fits only one of the two speeds. Pushing, the 0.03 room and offset reductions can make both fit, and
     // then this waits. It only ever settles on the slower speed, never on a bonus we don't already predict
     private void resolveSprintBonus() {

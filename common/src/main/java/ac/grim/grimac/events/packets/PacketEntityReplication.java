@@ -294,7 +294,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                     () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
 
             // The player's own movement speed. Without the sprinting modifier while the client says it's sprinting, the
-            // client can re-sprint just before handling it and lose its sprint speed bonus (issue 838)
+            // client can re-sprint just before handling it and lose its sprint speed bonus
             // Any other speed update only needs a window while a doubt is armed, to clear it once the client has it
             if (sprintModifier != null && directlyAffecting) {
                 boolean stripsBonus = !sprintModifier && player.isSprinting;

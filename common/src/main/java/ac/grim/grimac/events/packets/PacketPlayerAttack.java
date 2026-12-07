@@ -126,7 +126,7 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
                 }
 
                 // A sprinting client's own hit turns sprint off and, with the key still held, back on in the same tick,
-                // which puts its sprint speed bonus back without sending anything (issue 838). A hit on another player
+                // which puts its sprint speed bonus back without sending anything. A hit on another player
                 // always gets that far. A hit on anything else depends on the target and the version (on 1.8 boats,
                 // minecarts, end crystals and fireballs do, primed TNT doesn't), so then we try both speeds instead
                 if (player.lastSprinting && player.isSprinting && player.gamemode != GameMode.SPECTATOR) {

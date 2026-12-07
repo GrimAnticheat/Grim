@@ -172,7 +172,8 @@ public class GrimPlayer implements GrimUser {
     // The client updates sprinting attribute at end of each tick
     // Don't false if the server update's the player's sprinting status
     public boolean lastSprintingForSpeed;
-    // Issue 838. A speed update that takes the sprint speed bonus away from a sprinting player counts as applied once
+    // https://github.com/GrimAnticheat/Grim/issues/838
+    // A speed update that takes the sprint speed bonus away from a sprinting player counts as applied once
     // the client answers the transaction sent just before it, but a client tick can land between that answer and the
     // packet. The client then re-sprints before the update wipes its bonus and is left at walking speed while we
     // predict sprinting. Each window is the transaction in front of one of the player's own speed updates. Once a tick
@@ -560,7 +561,7 @@ public class GrimPlayer implements GrimUser {
     }
 
     // From the send event of the player's own movement speed update, right after the transaction in front of it went
-    // out (issue 838). A transaction right behind the packet, flushed so it travels with it: answered before the
+    // out. A transaction right behind the packet, flushed so it travels with it: answered before the
     // client's next movement, it shows the client had the update before that tick
     public void trackSprintBonusWindow(PacketSendEvent event, boolean stripsBonus) {
         SprintBonusWindow window = new SprintBonusWindow(lastTransactionSent.get(), stripsBonus);
@@ -601,7 +602,7 @@ public class GrimPlayer implements GrimUser {
 
     // Transactions answered past a window's opening one before it closes even if its closing one never went out
     private static final int SPRINT_BONUS_WINDOW_LIMIT = 40;
-    // A movement settles the sprint bonus when one speed fits this well and the other misses by this much (issue 838)
+    // A movement settles the sprint bonus when one speed fits this well and the other misses by this much
     public static final double SPRINT_BONUS_FIT = 1e-3, SPRINT_BONUS_MARGIN = 0.01;
 
     public static final class SprintBonusWindow {
@@ -928,7 +929,7 @@ public class GrimPlayer implements GrimUser {
             // 1.21.5 introduced this again! (only in dummy vehicles?)
             if (getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14)) {
                 compensatedEntities.hasSprintingAttributeEnabled = false;
-                sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on (issue 838)
+                sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on
             }
         });
     }
