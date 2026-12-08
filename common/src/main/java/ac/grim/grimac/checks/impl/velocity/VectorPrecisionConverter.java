@@ -25,6 +25,14 @@ public class VectorPrecisionConverter {
         return vector;
     }
 
+    public static Vector3d convertExplosion(ClientVersion version, Vector3d impulse) {
+        if (version.isNewerThanOrEquals(ClientVersion.V_26_4) && SERVER_VERSION.isOlderThanOrEquals(ServerVersion.V_26_3)) {
+            return VectorPrecisionConverter.legacyToLp(impulse);
+        }
+
+        return impulse;
+    }
+
     public static Vector3d legacyToLp(Vector3d legacy) {
         ByteBuf buf = Unpooled.buffer();
         try {

@@ -601,7 +601,13 @@ public final class Collisions {
             }
         }
 
+        player.touchedWaterWhileMoving = false;
         Collisions.resolveBlockEffects(player, player.finalMovementsThisTick);
+
+        // 26.4 scales the fall distance by the fluids it is in, and clears it if it moved through water
+        if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            player.fallDistance *= player.touchedWaterWhileMoving ? 0.0F : player.fluidInteraction.getFallDistanceMultiplier();
+        }
 
         if (player.stuckSpeedMultiplier.getX() < 0.9) {
             // Reset fall distance if stuck in block

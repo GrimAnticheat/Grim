@@ -87,6 +87,10 @@ public class ReachInterpolationData {
         this.player = player;
     }
 
+    public SimpleCollisionBox getTargetLocation() {
+        return targetLocation;
+    }
+
     public static SimpleCollisionBox combineCollisionBox(SimpleCollisionBox one, SimpleCollisionBox two) {
         double minX = Math.min(one.minX, two.minX);
         double maxX = Math.max(one.maxX, two.maxX);

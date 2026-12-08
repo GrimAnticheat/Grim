@@ -102,6 +102,7 @@ public class CheckManager implements BasicReloadable {
                 .put(CompensatedCooldown.class, new CompensatedCooldown(player))
                 .put(VehiclePredictionRunner.class, new VehiclePredictionRunner(player))
                 .put(CompensatedInventory.class, player.inventory)
+                .put(Reach.class, new Reach(player))
                 .put(PacketEntityReplication.class, player.packetEntityReplication)
                 .put(CompensatedCameraEntity.class, player.cameraEntity)
                 .put(AttackCooldownHandler.class, player.attackCooldown)
@@ -166,7 +167,6 @@ public class CheckManager implements BasicReloadable {
                 .put(InvalidInteractTarget.class, new InvalidInteractTarget(player))
                 .put(MultiInteractA.class, new MultiInteractA(player))
                 .put(MultiInteractB.class, new MultiInteractB(player))
-                .put(Reach.class, new Reach(player))
                 .put(SelfInteract.class, new SelfInteract(player))
 
                 // crash
