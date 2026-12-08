@@ -97,6 +97,9 @@ public class CompensatedWorld implements PacketWorld {
     // The server handles a packet at the start of a tick and acknowledges it at the end of that one. Counted from
     // off its thread, the third tick is the first that is sure to start after both
     private static final int TICKS_TO_ACKNOWLEDGE = 3;
+    // World changes the client is yet to get. Its sequences start over in the new world, so until it has them all an
+    // acknowledgement of ours for the world it is leaving would end what it predicts in the new one
+    private int worldChangesInFlight;
     private final Object2ObjectLinkedOpenHashMap<Pair<Vector3i, DiggingAction>, Vector3d> unackedActions = new Object2ObjectLinkedOpenHashMap<>();
     private boolean isCurrentlyPredicting = false;
     public boolean isRaining = false;
@@ -276,7 +279,7 @@ public class CompensatedWorld implements PacketWorld {
     // has had its ticks, end the prediction for the client ourselves. If the server acknowledged it before we had
     // predicted it and the client is yet to answer for that, ours is a second one the client has no use for
     private void endIfNeverAcknowledged(int sequence, List<Vector3i> predicted) {
-        if (player.platformPlayer == null) return;
+        if (player.platformPlayer == null || worldChangesInFlight > 0) return;
 
         unacknowledgedPredictions.put(sequence, predicted);
         GrimAPI.INSTANCE.getScheduler().getEntityScheduler().runDelayed(player.platformPlayer, GrimAPI.INSTANCE.getGrimPlugin(), () -> player.runSafely(() -> {
@@ -286,6 +289,15 @@ public class CompensatedWorld implements PacketWorld {
                 player.user.sendPacket(new WrapperPlayServerAcknowledgeBlockChanges(sequence));
             }
         }), null, TICKS_TO_ACKNOWLEDGE);
+    }
+
+    public void onWorldChangeSent() {
+        worldChangesInFlight++;
+        unacknowledgedPredictions.clear();
+    }
+
+    public void onWorldChangeReceived() {
+        worldChangesInFlight--;
     }
 
     public void clearPredictions() {
