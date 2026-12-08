@@ -137,8 +137,11 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
             }
         }
 
+        // MultiPlayerGameMode#attack resets the charge right after it sends an attack. A 1.21.11 spectator's click goes
+        // out as an attack but doesn't reset it
         if (player.gamemode != GameMode.SPECTATOR) {
             player.attackCooldown.reset();
+            player.attackCooldown.resetMaximum();
         }
     }
 

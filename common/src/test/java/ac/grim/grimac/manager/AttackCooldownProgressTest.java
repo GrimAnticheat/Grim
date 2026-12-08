@@ -10,7 +10,7 @@ class AttackCooldownProgressTest {
     /** The first tick count that is a full charge at this attack speed. */
     private static int fullAt(double attackSpeed) {
         for (int ticks = 0; ticks < 100; ticks++) {
-            if (!(AttackCooldownHandler.progress(ticks, attackSpeed) < 1.0F)) return ticks;
+            if (!(AttackCooldownHandler.progress(ticks, 0, attackSpeed) < 1.0F)) return ticks;
         }
         return -1;
     }
@@ -26,13 +26,16 @@ class AttackCooldownProgressTest {
 
     @Test
     void aCountWithNoResetSeenYetIsCharged() {
-        assertEquals(1.0F, AttackCooldownHandler.progress(Integer.MAX_VALUE, 1.0F / 0.95F));
+        assertEquals(1.0F, AttackCooldownHandler.progress(Integer.MAX_VALUE, 0, 1.0F / 0.95F));
     }
 
     @Test
-    void theHalfTickOfTheMinimumIsTheCallers() {
+    void theMinimumAddsVanillasHalfTick() {
         // what the attack slowdown reads: 4.5 of a sword's 12.5 ticks
-        assertEquals(0.36F, AttackCooldownHandler.progress(4 + 0.5F, 1.6));
-        assertTrue(AttackCooldownHandler.progress(11 + 0.5F, 1.6) > 0.9F);
+        assertEquals(0.36F, AttackCooldownHandler.progress(4, 0.5F, 1.6));
+        assertTrue(AttackCooldownHandler.progress(11, 0.5F, 1.6) > 0.9F);
+        // and a stab doesn't: copper is charged on its 18th tick, with the half tick it would be on the 17th
+        assertTrue(AttackCooldownHandler.progress(17, 0, 1.0F / 0.85F) < 1.0F);
+        assertEquals(1.0F, AttackCooldownHandler.progress(17, 0.5F, 1.0F / 0.85F));
     }
 }

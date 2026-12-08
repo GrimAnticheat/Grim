@@ -9,19 +9,16 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
-import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
-import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 
 public class AttackCooldownHandler extends GrimProcessor implements PreViaPacketReceiveListener, PacketReceiveListener {
     // Resets on every swing and held item change, so it runs low, which is what the attack slowdown needs
     private int minTicksSinceLastSwing;
     // The client's own count (Player#attackStrengthTicker) as far as its packets show it. It only resets where the client
-    // surely does: an attack, a stab, a new player that has loaded. The client also resets after a miss, when it lets go
+    // surely does: an attack (PacketPlayerAttack), a stab, a new player that has loaded. The client also resets after a miss, when it lets go
     // of a half mined block and when its main hand changes item, which no packet tells us for sure, so this is never
     // below the client's. It counts tick ends, so before 1.21.2 and until the first reset it stays at
     // Integer.MAX_VALUE: the client could have any charge
@@ -74,18 +71,10 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
             stackChanged = false;
         }
 
-        if (player.supportsEndTickPreVia()) {
-            PacketTypeCommon type = event.getPacketType();
-            if (type == PacketType.Play.Client.PLAYER_LOADED) {
-                // A new LocalPlayer starts at 0 and doesn't tick until it has loaded. Only 1.21.4+ clients send this
-                // once they have, on older ones skipping it only keeps the count higher
-                if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)) resetMaximum();
-            } else if (type == PacketType.Play.Client.ATTACK || type == PacketType.Play.Client.INTERACT_ENTITY
-                    && new WrapperPlayClientInteractEntity(event).getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                // MultiPlayerGameMode#attack resets the charge right after it sends an attack. A 1.21.11 spectator's
-                // click goes out as an attack but doesn't reset it
-                if (player.gamemode != GameMode.SPECTATOR) resetMaximum();
-            }
+        // A new LocalPlayer starts at 0 and doesn't tick until it has loaded. Only 1.21.4+ clients send this once they
+        // have, on older ones skipping it only keeps the count higher
+        if (event.getPacketType() == PacketType.Play.Client.PLAYER_LOADED && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)) {
+            resetMaximum();
         }
     }
 
@@ -93,7 +82,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         minTicksSinceLastSwing = 0;
     }
 
-    private void resetMaximum() {
+    public void resetMaximum() {
         // With no tick ends to count it back up with, it stays unknown
         if (player.supportsEndTickPreVia()) maxTicksSinceLastSwing = 0;
     }
@@ -112,19 +101,19 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     }
 
     public float getMinimumProgress() {
-        return progress(minTicksSinceLastSwing + 0.5F, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
+        return progress(minTicksSinceLastSwing, 0.5F, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
     }
 
     /**
-     * At the start of the client's tick, where it decides if it may attack or stab (Player#cannotAttackWithItem(stack, 0)):
-     * no half tick on top, unlike the minimum
+     * What the client goes by when it decides if it may attack or stab: Minecraft#startAttack calls
+     * Player#cannotAttackWithItem(stack, 0), which adds that 0 to the ticks where the minimum's damage scale adds 0.5F
      */
     public float getMaximumProgress() {
-        return progress(maxTicksSinceLastSwing, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
+        return progress(maxTicksSinceLastSwing, 0, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
     }
 
-    /** Player#getAttackStrengthScale: the ticks since the charge was reset over the attack delay, in the client's float math */
-    public static float progress(float ticks, double attackSpeed) {
-        return GrimMath.clamp(ticks / (float) (1d / attackSpeed * 20.0D), 0, 1);
+    /** Player#getAttackStrengthScale(partialTick), in the client's float math */
+    public static float progress(int ticks, float partialTick, double attackSpeed) {
+        return GrimMath.clamp((ticks + partialTick) / (float) (1d / attackSpeed * 20.0D), 0, 1);
     }
 }
