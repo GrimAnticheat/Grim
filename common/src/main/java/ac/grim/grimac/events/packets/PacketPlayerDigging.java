@@ -62,6 +62,15 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
     public void onPacketReceive(PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging dig = new WrapperPlayClientPlayerDigging(event);
+            if (dig.getAction() == DiggingAction.CANCEL_USE_ITEM) {
+                final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
+                if (player == null) return;
+
+                player.packetStateData.setSlowedByUsingItem(false);
+                player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
+                return;
+            }
+
             if (dig.getAction() != DiggingAction.RELEASE_USE_ITEM) return;
 
             final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
