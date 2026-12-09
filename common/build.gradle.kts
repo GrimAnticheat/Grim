@@ -34,7 +34,19 @@ repositories {
 }
 
 
+val blockGeometry = configurations.create("blockGeometry") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+tasks.processResources {
+    from(zipTree(blockGeometry.singleFile)) {
+        include("block-geometry/vanilla-shapes-java.bgeo", "block-geometry/provenance.json")
+    }
+}
+
 dependencies {
+    blockGeometry(libs.block.geometry)
     // compileOnly, not api: each platform bundles PE via its own JiJ/shade path,
     // so api() here would nest packetevents-api a second time (~4.2MB) in the jars.
     compileOnly(libs.packetevents.api)

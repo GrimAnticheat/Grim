@@ -51,6 +51,7 @@ fun RepositoryHandler.grimPublicArtifacts() {
         forRepositories(*listOfNotNull(local, releases, snapshots, legacy).toTypedArray())
         filter {
             includeGroup("ac.grim.grimac")
+            includeModule("com.convallyria.pharus", "pharus-block-geometry-data")
             includeGroup("com.github.retrooper")
         }
     }
