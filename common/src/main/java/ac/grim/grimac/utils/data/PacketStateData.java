@@ -29,6 +29,7 @@ public class PacketStateData {
     public boolean lastServerTransWasValid = false;
     @Getter
     private int slowedByUsingItemSlot = Integer.MIN_VALUE;
+    public int remainingItemUsageTicks; // 1.8 only
     public boolean sendingBundlePacket;
     public boolean showsDeathScreen = true;
 
