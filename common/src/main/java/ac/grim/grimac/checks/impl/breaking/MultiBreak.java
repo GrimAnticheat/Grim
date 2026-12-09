@@ -22,6 +22,7 @@ import java.util.List;
 public class MultiBreak extends Check implements BlockBreakListener, PreViaPacketReceiveListener, PostPredictionListener {
     private static final Verbose V =
             Verbose.of("face={face}, lastFace={face}, pos={mcpos}, lastPos={mcpos}");
+    private static final int MAX_XZ = 33554431;
 
     private final List<FlagData> flags = new ArrayList<>();
     private boolean hasBroken;
@@ -42,10 +43,7 @@ public class MultiBreak extends Check implements BlockBreakListener, PreViaPacke
             final int face = VerboseCodecs.enumId(blockBreak.face);
             final int previousFace = VerboseCodecs.enumId(lastFace);
             if (!player.canSkipTicks()) {
-                var buf = V.write(verbose()).uint(face).uint(previousFace)
-                        .mcPos(blockBreak.position.x, blockBreak.position.y, blockBreak.position.z)
-                        .mcPos(lastPos.x, lastPos.y, lastPos.z);
-                if (flag(buf) && shouldModifyPackets()) {
+                if (flag(write(face, previousFace, blockBreak.position, lastPos)) && shouldModifyPackets()) {
                     blockBreak.cancel();
                 }
             } else {
@@ -67,17 +65,27 @@ public class MultiBreak extends Check implements BlockBreakListener, PreViaPacke
 
     @Override
     public void onPredictionComplete(PredictionComplete predictionComplete) {
-        if (!player.canSkipTicks()) return;
+        if (!player.canSkipTicks() || flags.isEmpty()) return;
+
+        // take pending flags off the queue first
+        final List<FlagData> pending = new ArrayList<>(flags);
+        flags.clear();
 
         if (player.isTickingReliablyFor(3)) {
-            for (FlagData data : flags) {
-                flag(V.write(verbose()).uint(data.face()).uint(data.previousFace())
-                        .mcPos(data.pos().x, data.pos().y, data.pos().z)
-                        .mcPos(data.previousPos().x, data.previousPos().y, data.previousPos().z));
+            for (FlagData data : pending) {
+                flag(write(data.face(), data.previousFace(), data.pos(), data.previousPos()));
             }
         }
+    }
 
-        flags.clear();
+    private Verbose.Writer write(int face, int previousFace, Vector3i pos, Vector3i previousPos) {
+        return V.write(verbose()).uint(face).uint(previousFace)
+                .mcPos(clampXZ(pos.x), pos.y, clampXZ(pos.z))
+                .mcPos(clampXZ(previousPos.x), previousPos.y, clampXZ(previousPos.z));
+    }
+
+    private static int clampXZ(int coordinate) {
+        return Math.max(-MAX_XZ, Math.min(MAX_XZ, coordinate));
     }
 
     private record FlagData(int face, int previousFace, Vector3i pos, Vector3i previousPos) {}
