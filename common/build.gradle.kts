@@ -40,7 +40,7 @@ val blockGeometry = configurations.create("blockGeometry") {
 }
 
 tasks.processResources {
-    from(zipTree(blockGeometry.singleFile)) {
+    from(zipTree(blockGeometry.elements.map { it.single().asFile })) {
         include("block-geometry/vanilla-shapes-java.bgeo", "block-geometry/provenance.json")
     }
 }
