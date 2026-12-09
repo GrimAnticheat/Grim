@@ -139,6 +139,8 @@ public class BlockBreakSpeed {
         }
 
         final float speedMultiplier = getSpeedMultiplierFromToolData(player, tool, toolSpeedData);
+        // A stopped tool makes no progress, including on zero-hardness blocks.
+        if (speedMultiplier <= 0.0F) return 0;
 
         final boolean canHarvest = !block.isRequiresCorrectTool() || toolSpeedData.isCorrectToolForDrop
                 // temporary hardcode to workaround PE bug https://github.com/retrooper/packetevents/issues/1217; see https://github.com/GrimAnticheat/Grim/issues/2091
