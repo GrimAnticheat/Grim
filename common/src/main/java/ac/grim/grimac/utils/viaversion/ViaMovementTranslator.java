@@ -34,7 +34,7 @@ public final class ViaMovementTranslator {
             return modernToLegacy(delta);
         }
 
-        if (clientVersion.isOlderThan(ClientVersion.V_26_4) && delta instanceof SteppedVecDelta stepped && stepped.startImmediately()) {
+        if (clientVersion.isOlderThan(ClientVersion.V_26_4) && delta instanceof SteppedVecDelta stepped && stepped.isStartImmediately()) {
             return new SteppedVecDelta(stepped.steps(), false);
         }
 

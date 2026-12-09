@@ -14,7 +14,7 @@ cloud-processors-requirements = "1.0.0-rc.1"
 floodgate-api = "2.0-SNAPSHOT"
 geyser-base-api = "1.0.2"
 grim-api = "1.6.0.13"
-packetevents = "2.15.0+7172075-SNAPSHOT"
+packetevents = "2.15.1+f34860d-SNAPSHOT"
 placeholderapi = "2.11.6"
 viaversion = "5.9.0"
 luckperms = "5.5"
@@ -31,7 +31,7 @@ configuralize = "1.4.1" # :slim classifier is applied in build.gradle.kts
 
 # --- Build & Tooling ---
 fabric-loader = "0.16.14"
-fabric-loom = "1.19.3"
+fabric-loom = "1.19.7"
 lombok = "9.0.0"
 shadow = "9.3.0"
 spotless = "8.9.0"
