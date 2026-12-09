@@ -236,16 +236,24 @@ public class SimpleCollisionBox implements CollisionBox {
 
     @Override
     public boolean isCollided(SimpleCollisionBox other) {
-        return other.maxX >= this.minX && other.minX <= this.maxX
-                && other.maxY >= this.minY && other.minY <= this.maxY
-                && other.maxZ >= this.minZ && other.minZ <= this.maxZ;
+        return isCollided(other, 0, 0, 0);
+    }
+
+    public boolean isCollided(SimpleCollisionBox other, int x, int y, int z) {
+        return other.maxX >= (x + this.minX) && other.minX <= (x + this.maxX)
+                && other.maxY >= (y + this.minY) && other.minY <= (y + this.maxY)
+                && other.maxZ >= (z + this.minZ) && other.minZ <= (z + this.maxZ);
     }
 
     @Override
     public boolean isIntersected(SimpleCollisionBox other) {
-        return other.maxX - SimpleCollisionBox.COLLISION_EPSILON > this.minX && other.minX + SimpleCollisionBox.COLLISION_EPSILON < this.maxX
-                && other.maxY - SimpleCollisionBox.COLLISION_EPSILON > this.minY && other.minY + SimpleCollisionBox.COLLISION_EPSILON < this.maxY
-                && other.maxZ - SimpleCollisionBox.COLLISION_EPSILON > this.minZ && other.minZ + SimpleCollisionBox.COLLISION_EPSILON < this.maxZ;
+        return isIntersected(other, 0, 0, 0);
+    }
+
+    public boolean isIntersected(SimpleCollisionBox other, int x, int y, int z) {
+        return other.maxX - SimpleCollisionBox.COLLISION_EPSILON > (x + this.minX) && other.minX + SimpleCollisionBox.COLLISION_EPSILON < (x + this.maxX)
+                && other.maxY - SimpleCollisionBox.COLLISION_EPSILON > (y + this.minY) && other.minY + SimpleCollisionBox.COLLISION_EPSILON < (y + this.maxY)
+                && other.maxZ - SimpleCollisionBox.COLLISION_EPSILON > (z + this.minZ) && other.minZ + SimpleCollisionBox.COLLISION_EPSILON < (z + this.maxZ);
     }
 
     public boolean isIntersected(CollisionBox other) {

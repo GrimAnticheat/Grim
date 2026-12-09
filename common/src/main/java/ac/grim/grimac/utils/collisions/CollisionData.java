@@ -1283,14 +1283,18 @@ public enum CollisionData implements CollisionFactory {
     }
 
     public CollisionBox getMovementCollisionBox(GrimPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z) {
-        return fetch(player, version, block, x, y, z).offset(x, y, z);
+        VanillaShape shape = BlockGeometry.movement(version, block);
+        return shape != null ? shape.at(x, y, z) : fetch(player, version, block, x, y, z).offset(x, y, z);
     }
 
     public CollisionBox getMovementCollisionBox(GrimPlayer player, ClientVersion version, WrappedBlockState block) {
-        if (this.box != null)
-            return this.box.copy();
+        VanillaShape shape = BlockGeometry.movement(version, block);
+        return shape != null ? shape.at(0, 0, 0) : fetch(player, version, block, 0, 0, 0);
+    }
 
-        return new DynamicCollisionBox(player, version, dynamic, block);
+    public int writeMovementBoxes(GrimPlayer player, ClientVersion version, WrappedBlockState block, SimpleCollisionBox[] output) {
+        VanillaShape shape = BlockGeometry.movement(version, block);
+        return shape != null ? shape.writeBoxes(output) : fetch(player, version, block, 0, 0, 0).downCast(output);
     }
 
     @Override

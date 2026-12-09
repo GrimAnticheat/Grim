@@ -14,6 +14,7 @@ cloud-processors-requirements = "1.0.0-rc.1"
 floodgate-api = "2.0-SNAPSHOT"
 geyser-base-api = "1.0.2"
 grim-api = "1.6.0.13"
+block-geometry = "1.0.0-20261209.160130-1"
 packetevents = "2.15.1+f34860d-SNAPSHOT"
 placeholderapi = "2.11.6"
 viaversion = "5.9.0"
@@ -37,6 +38,7 @@ shadow = "9.3.0"
 spotless = "8.9.0"
 
 [libraries]
+block-geometry = { group = "com.convallyria.pharus", name = "pharus-block-geometry-data", version.ref = "block-geometry" }
 # --- Core Frameworks: Adventure (Text) & Cloud (Commands) ---
 adventure-platform-bukkit = { group = "net.kyori", name = "adventure-platform-bukkit", version.ref = "adventure-platform-bukkit" }
 adventure-text-minimessage = { group = "net.kyori", name = "adventure-text-minimessage", version.ref = "adventure" }

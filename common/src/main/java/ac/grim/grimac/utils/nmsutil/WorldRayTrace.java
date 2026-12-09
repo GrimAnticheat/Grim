@@ -1,8 +1,10 @@
 package ac.grim.grimac.utils.nmsutil;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.collisions.BlockGeometry;
 import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.HitboxData;
+import ac.grim.grimac.utils.collisions.VanillaShape;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.HitData;
@@ -18,6 +20,7 @@ import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import lombok.experimental.UtilityClass;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +36,7 @@ public class WorldRayTrace {
         Ray trace = new Ray(startingPos.getX(), startingPos.getY(), startingPos.getZ(), direction.getX(), direction.getY(), direction.getZ());
         final double distance = legacyItemRay ? 5.0 : player.compensatedEntities.self.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE);
         Vector3d endPos = trace.getPointAtDistance(distance);
+        BlockGeometry geometry = BlockGeometry.forClient(player.getClientVersion());
 
         return traverseBlocks(player, startingPos, endPos, (block, x, y, z) -> {
             if (fluidPlacement && player.getClientVersion().isOlderThan(ClientVersion.V_1_13) && CollisionData.getData(block.getType())
@@ -44,24 +48,18 @@ public class WorldRayTrace {
             List<SimpleCollisionBox> boxes = new ArrayList<>();
             data.downCast(boxes);
 
-            double bestHitResult = Double.MAX_VALUE;
-            Vector3dm bestHitLoc = null;
-            BlockFace bestFace = null;
-
-            for (SimpleCollisionBox box : boxes) {
-                Pair<Vector3d, BlockFace> intercept = ReachUtils.calculateIntercept(box, trace, distance);
-                if (intercept.first() == null) continue; // No intercept
-
-                double d = intercept.first().distanceSquared(startingPos);
-                if (d < bestHitResult) {
-                    bestHitResult = d;
-                    bestHitLoc = Vector3dm.from(intercept.first());
-                    bestFace = intercept.second();
+            Pair<Vector3d, BlockFace> outlineHit = closestHit(boxes, startingPos, endPos, Double.MAX_VALUE);
+            if (outlineHit != null) {
+                BlockFace face = outlineHit.second();
+                VanillaShape interaction = geometry == null ? null : geometry.interaction(block);
+                if (interaction != null) {
+                    boxes.clear();
+                    interaction.appendBoxes(boxes, x, y, z);
+                    // Vanilla keeps the outline hit position when a closer interaction shape changes the face.
+                    Pair<Vector3d, BlockFace> override = closestHit(boxes, startingPos, endPos, outlineHit.first().distanceSquared(startingPos));
+                    if (override != null) face = override.second();
                 }
-            }
-
-            if (bestHitLoc != null) {
-                return new HitData(new Vector3i(x, y, z), bestHitLoc, bestFace, block);
+                return new HitData(new Vector3i(x, y, z), Vector3dm.from(outlineHit.first()), face, block);
             }
 
             if (sourcesHaveHitbox &&
@@ -80,6 +78,20 @@ public class WorldRayTrace {
 
             return null;
         });
+    }
+
+    private static @Nullable Pair<Vector3d, BlockFace> closestHit(List<SimpleCollisionBox> boxes, Vector3d start, Vector3d end, double maxDistanceSquared) {
+        Pair<Vector3d, BlockFace> best = null;
+        for (SimpleCollisionBox box : boxes) {
+            Pair<Vector3d, BlockFace> hit = ReachUtils.calculateIntercept(box, start, end);
+            if (hit.first() == null) continue;
+            double distanceSquared = hit.first().distanceSquared(start);
+            if (distanceSquared < maxDistanceSquared) {
+                best = hit;
+                maxDistanceSquared = distanceSquared;
+            }
+        }
+        return best;
     }
 
     // Copied from MCP...

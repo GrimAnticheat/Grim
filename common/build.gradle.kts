@@ -34,7 +34,19 @@ repositories {
 }
 
 
+val blockGeometry = configurations.create("blockGeometry") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+tasks.processResources {
+    from(zipTree(blockGeometry.singleFile)) {
+        include("block-geometry/vanilla-shapes-java.bgeo", "block-geometry/provenance.json")
+    }
+}
+
 dependencies {
+    blockGeometry(libs.block.geometry)
     // compileOnly, not api: each platform bundles PE via its own JiJ/shade path,
     // so api() here would nest packetevents-api a second time (~4.2MB) in the jars.
     compileOnly(libs.packetevents.api)
@@ -72,7 +84,8 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     testImplementation("org.mockito:mockito-core:5.14.2")
-    testRuntimeOnly(libs.packetevents.api)
+    testImplementation(libs.packetevents.api)
+    testRuntimeOnly(libs.viaversion)
     testRuntimeOnly(libs.netty)
     testRuntimeOnly(libs.grim.internal.shims)
     testRuntimeOnly("com.google.guava:guava:31.0.1-jre")
