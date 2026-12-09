@@ -139,6 +139,8 @@ public class BlockBreakSpeed {
         }
 
         final float speedMultiplier = getSpeedMultiplierFromToolData(player, tool, toolSpeedData);
+        // Zero or undefined speed never reaches vanilla's completion threshold.
+        if (!(speedMultiplier > 0.0F)) return 0;
 
         final boolean canHarvest = !block.isRequiresCorrectTool() || toolSpeedData.isCorrectToolForDrop
                 // temporary hardcode to workaround PE bug https://github.com/retrooper/packetevents/issues/1217; see https://github.com/GrimAnticheat/Grim/issues/2091
@@ -165,12 +167,16 @@ public class BlockBreakSpeed {
             }
         }
 
-        OptionalInt digSpeed = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.HASTE);
-        OptionalInt conduit = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.CONDUIT_POWER);
-
-        if (digSpeed.isPresent() || conduit.isPresent()) {
-            int hasteLevel = Math.max(digSpeed.isEmpty() ? 0 : digSpeed.getAsInt(), conduit.isEmpty() ? 0 : conduit.getAsInt());
-            speedMultiplier *= (float) (1 + (0.2 * (hasteLevel + 1)));
+        OptionalInt haste = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.HASTE);
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13)) {
+            OptionalInt conduit = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.CONDUIT_POWER);
+            if (conduit.isPresent() || haste.isPresent()) {
+                // MobEffectUtil starts each absent effect at zero before taking the maximum.
+                int level = Math.max(haste.orElse(0), conduit.orElse(0));
+                speedMultiplier *= 1.0F + (level + 1) * 0.2F;
+            }
+        } else if (haste.isPresent()) {
+            speedMultiplier *= 1.0F + (haste.getAsInt() + 1) * 0.2F;
         }
 
         OptionalInt miningFatigue = player.compensatedEntities.getPotionLevelForSelfPlayer(PotionTypes.MINING_FATIGUE);

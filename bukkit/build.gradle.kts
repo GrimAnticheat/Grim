@@ -11,8 +11,6 @@ plugins {
 }
 
 repositories {
-    val localOverride = if (BuildConfig.mavenLocalOverride) mavenLocal() else null
-
     // Exclusive Repositories (One HTTP request per dep)
     exclusive("https://repo.papermc.io/repository/maven-public/", { name = "papermc" }) {
         includeGroup("io.papermc.paper")
@@ -27,20 +25,7 @@ repositories {
         includeGroup("me.clip")
     }
 
-    val grimPublicReleases = maven("https://maven.grim.ac/public/releases") {
-        mavenContent { releasesOnly() }
-    }
-    val grimPublicSnapshots = maven("https://maven.grim.ac/public/snapshots") {
-        mavenContent { snapshotsOnly() }
-    }
-    val grimLegacySnapshots = maven("https://repo.grim.ac/snapshots")
-    exclusiveContent {
-        forRepositories(*listOfNotNull(localOverride, grimPublicReleases, grimPublicSnapshots, grimLegacySnapshots).toTypedArray())
-        filter {
-            includeGroup("ac.grim.grimac")
-            includeGroup("com.github.retrooper")
-        }
-    }
+    grimPublicArtifacts()
 
     exclusive("https://nexus.scarsz.me/content/repositories/releases", { mavenContent { releasesOnly() } }) {
         includeGroup("github.scarsz")

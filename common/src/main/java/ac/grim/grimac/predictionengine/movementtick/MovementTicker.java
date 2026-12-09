@@ -194,8 +194,9 @@ public class MovementTicker {
         // This is how the player checks for fall damage
         // By running fluid pushing for the player
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        // this needs to be looked at for 1.21.2+ (especially when riding entities, as Mojang has changed this logic a few times).
-        if (player.getClientVersion() != ClientVersion.V_1_21_4 && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
+        // 1.21.4 is broken in some magic way, and 26.4 no longer does this
+        if (player.getClientVersion() != ClientVersion.V_1_21_4 && player.getClientVersion().isOlderThan(ClientVersion.V_26_4)
+                && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
             if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_21_11)) {
                 PlayerBaseTick.updateInWaterStateAndDoWaterCurrentPushing(player);
             } else {

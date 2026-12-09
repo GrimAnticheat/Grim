@@ -5,6 +5,7 @@ import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.blockstate.helper.BlockFaceHelper;
 import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
+import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.Dripstone;
@@ -56,7 +57,8 @@ public enum BlockPlaceResult {
 
         WrappedBlockState below = place.getBelowState();
 
-        if (!BlockTags.ICE.contains(below.getType()) && below.getType() != StateTypes.BARRIER) {
+        boolean cannotSupportSnow = below.getType() == StateTypes.ICE || below.getType() == StateTypes.BARRIER || below.getType() == StateTypes.PACKED_ICE && player.getClientVersion().isOlderThan(ClientVersion.V_26_4);
+        if (!cannotSupportSnow) {
             boolean set = false;
             if (below.getType() != StateTypes.HONEY_BLOCK && below.getType() != StateTypes.SOUL_SAND) {
                 if (place.isFullFace(BlockFace.DOWN)) { // Vanilla also checks for 8 layers of snow but that's redundant...
@@ -158,7 +160,7 @@ public enum BlockPlaceResult {
         WrappedBlockState amethyst = place.material.createBlockState(CompensatedWorld.blockVersion);
         amethyst.setFacing(place.getFace());
         if (place.isFullFace(place.getFace().getOppositeFace())) place.set(amethyst);
-    }, ItemTypes.AMETHYST_CLUSTER, ItemTypes.SMALL_AMETHYST_BUD, ItemTypes.MEDIUM_AMETHYST_BUD, ItemTypes.LARGE_AMETHYST_BUD),
+    }, ItemTypes.AMETHYST_CLUSTER, ItemTypes.SMALL_AMETHYST_BUD, ItemTypes.MEDIUM_AMETHYST_BUD, ItemTypes.LARGE_AMETHYST_BUD, ItemTypes.ICE_CRYSTAL),
 
     BAMBOO((player, place) -> {
         Vector3i clicked = place.position;
@@ -320,7 +322,7 @@ public enum BlockPlaceResult {
         WrappedBlockState typePlacingOn = place.getDirectionalState(primaryDir.getOppositeFace()); // Block we are placing on
 
         // Check to see if we can place on the block or there is dripstone on the block that we are placing on also pointing upwards
-        boolean primarySameType = typePlacingOn.hasProperty(StateValue.VERTICAL_DIRECTION) && typePlacingOn.getVerticalDirection().name().equals(primaryDir.name());
+        boolean primarySameType = Dripstone.canConnect(player, place.getMaterial(), typePlacingOn, primaryDir);
         boolean primaryValid = place.isFullFace(primaryDir.getOppositeFace()) || primarySameType;
 
         // Try to use the opposite direction, just to see if switching directions makes it valid.
@@ -328,7 +330,7 @@ public enum BlockPlaceResult {
             BlockFace secondaryDirection = primaryDir.getOppositeFace(); // See if placing it DOWNWARDS is valid
             WrappedBlockState secondaryType = place.getDirectionalState(secondaryDirection.getOppositeFace()); // Get the block above us
             // Check if the dripstone above us is also facing downwards
-            boolean secondarySameType = secondaryType.hasProperty(StateValue.VERTICAL_DIRECTION) && secondaryType.getVerticalDirection().name().equals(primaryDir.name());
+            boolean secondarySameType = Dripstone.canConnect(player, place.getMaterial(), secondaryType, secondaryDirection);
 
             primaryDir = secondaryDirection;
             // Update block survivability
@@ -353,7 +355,7 @@ public enum BlockPlaceResult {
         Dripstone.update(player, toPlace, placedPos.getX(), placedPos.getY(), placedPos.getZ(), place.isSecondaryUse());
 
         place.set(toPlace);
-    }, ItemTypes.POINTED_DRIPSTONE, ItemTypes.SULFUR_SPIKE),
+    }, ItemTypes.POINTED_DRIPSTONE, ItemTypes.SULFUR_SPIKE, ItemTypes.ICICLE),
 
     CACTUS((player, place) -> {
         for (BlockFace face : BlockPlace.BY_2D) {
@@ -523,7 +525,7 @@ public enum BlockPlaceResult {
 
     WATERLILY((player, place) -> {
         WrappedBlockState below = place.getDirectionalState(BlockFace.DOWN);
-        if (!place.isInLiquid() && (Materials.isWater(player.getClientVersion(), below) || place.isOn(StateTypes.ICE, StateTypes.FROSTED_ICE))) {
+        if (!place.isInLiquid() && (Materials.isWater(player.getClientVersion(), below) || player.tagManager.block(SyncedTags.SUPPORTS_LILY_PAD).contains(below.getType()))) {
             place.set();
         }
     }, ItemTypes.LILY_PAD),

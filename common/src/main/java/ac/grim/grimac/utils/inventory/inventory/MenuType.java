@@ -3,13 +3,15 @@ package ac.grim.grimac.utils.inventory.inventory;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.inventory.Inventory;
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Contract;
 
-@RequiredArgsConstructor
+import java.util.ArrayList;
+import java.util.List;
+
 @Getter
 public enum MenuType {
     GENERIC_9x1(0),
@@ -37,18 +39,30 @@ public enum MenuType {
     SMOKER(22),
     CARTOGRAPHY_TABLE(23),
     STONECUTTER(24),
+    JUKEBOX(25),
     HORSE(-1),
     UNKNOWN(-1);
 
-    private static final MenuType[] MENU_BY_ID_ARRAY;
+    MenuType(int id) {
+        this.id = id;
+    }
 
-    static {
-        MenuType[] menuTypes = MenuType.values();
+    private static final MenuType[] MENU_BY_ID_ARRAY_LEGACY = createMenuByID(ClientVersion.V_1_7_2);;
+    private static final MenuType[] MENU_BY_ID_ARRAY_1_16 = createMenuByID(ClientVersion.V_1_16);
+    private static final MenuType[] MENU_BY_ID_ARRAY_1_20_3 = createMenuByID(ClientVersion.V_1_20_3);
+    private static final MenuType[] MENU_BY_ID_ARRAY_26_4 = createMenuByID(ClientVersion.V_26_4);
 
-        // Don't iterate the UNKNOWN or HORSE menu type
-        MENU_BY_ID_ARRAY = new MenuType[menuTypes.length - 2];
+    private static MenuType[] createMenuByID(ClientVersion version) {
+        List<MenuType> ordered = new ArrayList<>(List.of(GENERIC_9x1, GENERIC_9x2, GENERIC_9x3, GENERIC_9x4, GENERIC_9x5, GENERIC_9x6, GENERIC_3x3));
+        if (version.isNewerThanOrEquals(ClientVersion.V_1_20_3)) ordered.add(CRAFTER_3x3);
+        if (version.isNewerThanOrEquals(ClientVersion.V_26_4)) ordered.add(JUKEBOX);
 
-        System.arraycopy(menuTypes, 0, MENU_BY_ID_ARRAY, 0, MENU_BY_ID_ARRAY.length);
+        ordered.addAll(List.of(ANVIL, BEACON, BLAST_FURNACE, BREWING_STAND, CRAFTING, ENCHANTMENT, FURNACE, GRINDSTONE, HOPPER, LECTERN, LOOM, MERCHANT, SHULKER_BOX));
+
+        if (version.isNewerThanOrEquals(ClientVersion.V_1_16)) ordered.add(SMITHING);
+        ordered.addAll(List.of(SMOKER, CARTOGRAPHY_TABLE, STONECUTTER));
+
+        return ordered.toArray(new MenuType[0]);
     }
 
     private final int id;
@@ -75,23 +89,16 @@ public enum MenuType {
             };
         }
 
-        if (id < 0) {
+        MenuType[] menuByID = version.isNewerThanOrEquals(ClientVersion.V_26_4) ? MENU_BY_ID_ARRAY_26_4
+                : version.isNewerThanOrEquals(ClientVersion.V_1_20_3) ? MENU_BY_ID_ARRAY_1_20_3
+                : version.isNewerThanOrEquals(ClientVersion.V_1_16) ? MENU_BY_ID_ARRAY_1_16
+                : MENU_BY_ID_ARRAY_LEGACY;
+
+        if (id < 0 || id >= menuByID.length) {
             return UNKNOWN;
         }
 
-        int menuIdLimit;
-        if (version.isOlderThan(ClientVersion.V_1_20_3)) {
-            menuIdLimit = 23;
-            if (id >= 7) id++;
-        } else {
-            menuIdLimit = MENU_BY_ID_ARRAY.length;
-        }
-
-        if (id >= menuIdLimit) {
-            return UNKNOWN;
-        }
-
-        return MENU_BY_ID_ARRAY[id];
+        return menuByID[id];
     }
 
     @Contract(pure = true)
@@ -139,7 +146,7 @@ public enum MenuType {
         return switch (type) {
             case GENERIC_9x1, GENERIC_9x2, GENERIC_9x3, GENERIC_9x4, GENERIC_9x5, GENERIC_9x6 ->
                     new BasicInventoryMenu(player, playerInventory, type.getId() + 1);
-            case SHULKER_BOX ->  new BasicInventoryMenu(player, playerInventory, 3);
+            case SHULKER_BOX -> new BasicInventoryMenu(player, playerInventory, 3);
             case GENERIC_3x3 -> new DispenserMenu(player, playerInventory);
             case HOPPER -> new HopperMenu(player, playerInventory);
             default -> new NotImplementedMenu(player, playerInventory);

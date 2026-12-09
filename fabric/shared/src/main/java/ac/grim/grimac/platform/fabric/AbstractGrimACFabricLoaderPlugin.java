@@ -145,7 +145,7 @@ public abstract class AbstractGrimACFabricLoaderPlugin<
             if (t instanceof NoClassDefFoundError) {
                 LogUtil.warn("This usually means the bundled cloud-fabric is incompatible with your " +
                         "Minecraft version. Install a build of cloud-fabric that supports this server " +
-                        "version to re-enable Grim commands.");
+                        "version to re-enable Grim commands. Missing class: " + t.getMessage());
             } else {
                 LogUtil.error(t);
             }
