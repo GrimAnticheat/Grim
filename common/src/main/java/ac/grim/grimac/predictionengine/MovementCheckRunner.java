@@ -34,7 +34,6 @@ import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
-import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.Riptide;
@@ -43,9 +42,6 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
-import com.github.retrooper.packetevents.protocol.item.ItemStack;
-import com.github.retrooper.packetevents.protocol.item.type.ItemType;
-import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
@@ -192,6 +188,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.compensatedWorld.tickPlayerInPistonPushingArea();
         player.compensatedEntities.tick();
 
+        final PacketEntity riding = player.compensatedEntities.self.getRiding();
+
         // The game's movement is glitchy when switching between vehicles
         // This is due to mojang not telling us where the new vehicle's location is
         // meaning the first move gets hidden... beautiful
@@ -199,7 +197,9 @@ public class MovementCheckRunner extends GrimProcessor {
         // Exiting vehicles does not suffer the same issue
         //
         // It is also glitchy when switching between client vs server vehicle control
-        if (player.vehicleData.wasVehicleSwitch || player.vehicleData.lastDummy) {
+        // A pig or strider rider can give up control by changing items. Rebase its
+        // position below without granting mount-transition velocity uncertainty each time.
+        if (player.vehicleData.wasVehicleSwitch || (player.vehicleData.lastDummy && !(riding instanceof PacketEntityRideable))) {
             player.uncertaintyHandler.lastVehicleSwitch.reset();
         }
 
@@ -207,7 +207,6 @@ public class MovementCheckRunner extends GrimProcessor {
             player.clientVelocity.multiply(0.98); // This is vanilla, do not touch
         }
 
-        final PacketEntity riding = player.compensatedEntities.self.getRiding();
         if (player.vehicleData.wasVehicleSwitch || player.vehicleData.lastDummy) {
             update.setTeleport(true);
 
@@ -215,16 +214,7 @@ public class MovementCheckRunner extends GrimProcessor {
             player.vehicleData.wasVehicleSwitch = false;
 
             if (riding != null) {
-                SimpleCollisionBox interTruePositions = riding.getPossibleCollisionBoxes();
-
-                // We shrink the expanded bounding box to what the packet positions can be, for a smaller box
-                final float scale = (float) riding.getAttributeValue(Attributes.SCALE);
-                float width = BoundingBoxSize.getWidth(player, riding) * scale;
-                float height = BoundingBoxSize.getHeight(player, riding) * scale;
-                interTruePositions.expand(-width, 0, -width);
-                interTruePositions.expandMax(0, -height, 0);
-
-                Vector3dm cutTo = VectorUtils.cutBoxToVector(player.x, player.y, player.z, interTruePositions);
+                Vector3dm cutTo = VectorUtils.cutBoxToVector(player.x, player.y, player.z, riding.getPossibleLocationBoxes());
 
                 // Now we need to simulate a tick starting at the most optimal position
                 // The start position is never sent, so we assume the most optimal start position
@@ -300,17 +290,10 @@ public class MovementCheckRunner extends GrimProcessor {
             player.hasGravity = riding.hasGravity;
 
             // For whatever reason the vehicle move packet occurs AFTER the player changes slots...
-            if (riding instanceof PacketEntityRideable) {
+            if (riding instanceof PacketEntityRideable rideable) {
                 VehicleC vehicleC = player.checkManager.get(VehicleC.class);
 
-                ItemType requiredItem = riding.getType() == EntityTypes.PIG ? ItemTypes.CARROT_ON_A_STICK : ItemTypes.WARPED_FUNGUS_ON_A_STICK;
-                ItemStack mainHand = player.inventory.getHeldItem();
-                ItemStack offHand = player.inventory.getOffHand();
-
-                boolean correctMainHand = mainHand.getType() == requiredItem;
-                boolean correctOffhand = offHand.getType() == requiredItem;
-
-                if (!correctMainHand && !correctOffhand) {
+                if (!rideable.isHoldingSteeringItem(player)) {
                     // Entity control cheats!  Set the player back
                     vehicleC.flag();
                 } else {

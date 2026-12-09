@@ -43,6 +43,10 @@ spectators:
 # How long should players have until we kick them for timing out? Default = 60 seconds
 max-transaction-time: 60
 
+# Maximum milliseconds to wait for a transaction confirming an entity attribute or potion effect update.
+# Grim disconnects the player if the update remains unconfirmed for this long.
+max-entity-update-delay: 2000
+
 # Enable this to stop Grim cancelling pongs received from players.
 # This may improve compatibility with other anticheats. It may cause issues with packet limiters.
 # Do not enable this if you are not sure what you are doing.

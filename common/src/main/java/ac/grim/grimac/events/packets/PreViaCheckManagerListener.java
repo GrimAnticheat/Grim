@@ -24,6 +24,8 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
 
     @Override
     public void onPacketReceive(final @NotNull PacketReceiveEvent event) {
+        if (PacketValidation.rejectUnsolicitedConfigurationAck(event, true)) return;
+
         // Allow checks to listen to configuration packets
         if (event.getConnectionState() == ConnectionState.CONFIGURATION) {
             final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
@@ -40,6 +42,8 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
 
     @Override
     public void onPacketSend(final @NotNull PacketSendEvent event) {
+        PacketValidation.restoreEncoderIfConfigurationStartCancelled(event, true);
+
         // Allow checks to listen to configuration packets
         if (event.getConnectionState() == ConnectionState.CONFIGURATION) {
             final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());

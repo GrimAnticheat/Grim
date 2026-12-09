@@ -21,6 +21,8 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
+import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
@@ -57,14 +59,15 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowItems;
-import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class PacketEntityReplication extends GrimProcessor implements PacketReceiveListener, PacketSendListener {
@@ -92,6 +95,10 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
     // Maximum ping when a firework boost is removed from the player.
     private int maxFireworkBoostPing = 1000;
+    private volatile int maxEntityUpdateDelay = 2000;
+    // Accessed only on the player's network thread, in wire order.
+    private final ArrayDeque<Long> pendingEntityUpdates = new ArrayDeque<>();
+    private boolean entityUpdateTimeoutScheduled;
 
     public PacketEntityReplication(GrimPlayer player) {
         super(player);
@@ -263,9 +270,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 return;
             }
 
-            if (isDirectlyAffectingPlayer(player, effect.getEntityId())) player.sendTransaction();
-
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+            syncEntityUpdate(event, () -> {
                 PacketEntity entity = player.compensatedEntities.getEntity(effect.getEntityId());
                 if (entity == null) return;
 
@@ -274,9 +279,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         } else if (event.getPacketType() == PacketType.Play.Server.REMOVE_ENTITY_EFFECT) {
             WrapperPlayServerRemoveEntityEffect effect = new WrapperPlayServerRemoveEntityEffect(event);
 
-            if (isDirectlyAffectingPlayer(player, effect.getEntityId())) player.sendTransaction();
-
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+            syncEntityUpdate(event, () -> {
                 PacketEntity entity = player.compensatedEntities.getEntity(effect.getEntityId());
                 if (entity == null) return;
 
@@ -285,13 +288,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         } else if (event.getPacketType() == PacketType.Play.Server.UPDATE_ATTRIBUTES) {
             WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
 
-            int entityID = attributes.getEntityId();
-
-            // The attributes for this entity is active, currently
-            if (isDirectlyAffectingPlayer(player, entityID)) player.sendTransaction();
-
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
-                    () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
+            syncEntityUpdate(event,
+                    () -> player.compensatedEntities.updateAttributes(attributes.getEntityId(), attributes.getProperties()));
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17
@@ -328,6 +326,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             WrapperPlayServerSetSlot slot = new WrapperPlayServerSetSlot(event);
 
             if (slot.getWindowId() == 0) {
+                long itemUseRevision = player.getItemUseRevision();
                 Runnable task = () -> {
                     if (slot.getSlot() - 36 == player.packetStateData.lastSlotSelected && (
                             !player.inventory.getHeldItem().is(slot.getItem().getType()) || player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)
@@ -337,8 +336,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                             player.packetStateData.setSlowedByUsingItem(false);
                         }
 
-                        if (player.isResetItemUsageOnItemUpdate() && hand == GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer)) {
-                            GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                        if (player.isResetItemUsageOnItemUpdate()) {
+                            player.scheduleItemUsageReset(hand, itemUseRevision);
                         }
                     }
                 };
@@ -350,11 +349,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             WrapperPlayServerWindowItems items = new WrapperPlayServerWindowItems(event);
 
             if (items.getWindowId() == 0) { // Player inventory
+                long itemUseRevision = player.getItemUseRevision();
                 Runnable task = () -> {
                     if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
                         player.packetStateData.setSlowedByUsingItem(false);
                         if (player.isResetItemUsageOnItemUpdate()) {
-                            GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                            player.scheduleItemUsageReset(null, itemUseRevision);
                         }
                     } else {
                         if (items.getItems().size() > 45 && !player.inventory.getOffHand().is(items.getItems().get(45).getType())) {
@@ -362,8 +362,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                                 player.packetStateData.setSlowedByUsingItem(false);
                             }
 
-                            if (player.isResetItemUsageOnItemUpdate() && GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) == InteractionHand.OFF_HAND) {
-                                GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                            if (player.isResetItemUsageOnItemUpdate()) {
+                                player.scheduleItemUsageReset(InteractionHand.OFF_HAND, itemUseRevision);
                             }
                         }
 
@@ -372,8 +372,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                                 player.packetStateData.setSlowedByUsingItem(false);
                             }
 
-                            if (player.isResetItemUsageOnItemUpdate() && GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) == InteractionHand.MAIN_HAND) {
-                                GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                            if (player.isResetItemUsageOnItemUpdate()) {
+                                player.scheduleItemUsageReset(InteractionHand.MAIN_HAND, itemUseRevision);
                             }
                         }
                     }
@@ -665,11 +665,39 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         });
     }
 
-    @Contract(pure = true)
-    private boolean isDirectlyAffectingPlayer(@NotNull GrimPlayer player, int entityID) {
-        // The attributes for this entity is active, currently
-        return (player.compensatedEntities.serverPlayerVehicle == null && entityID == player.entityID) ||
-                (player.compensatedEntities.serverPlayerVehicle != null && entityID == player.compensatedEntities.serverPlayerVehicle);
+    private void syncEntityUpdate(PacketSendEvent event, Runnable update) {
+        event.getTasksAfterSend().add(() -> player.runSafely(() -> {
+            if (event.isCancelled()) return;
+
+            // Require a confirmation for a transaction after the update. An earlier confirmation
+            // cannot prove the client has seen this packet.
+            int transaction = player.lastTransactionSent.get() + 1;
+            pendingEntityUpdates.addLast(System.nanoTime());
+            player.latencyUtils.addRealTimeTask(transaction, () -> {
+                pendingEntityUpdates.removeFirst();
+                update.run();
+            });
+            player.sendTransaction();
+
+            if (!entityUpdateTimeoutScheduled && !player.disableGrim) {
+                checkEntityUpdateTimeout();
+            }
+        }));
+    }
+
+    private void checkEntityUpdateTimeout() {
+        entityUpdateTimeoutScheduled = false;
+        Long oldest = pendingEntityUpdates.peekFirst();
+        if (oldest == null || player.disableGrim || !ChannelHelper.isOpen(player.user.getChannel())) return;
+
+        long remainingMs = maxEntityUpdateDelay - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - oldest);
+        if (remainingMs <= 0 && player.user.getEncoderState() == ConnectionState.PLAY) {
+            player.timedOut();
+            return;
+        }
+
+        entityUpdateTimeoutScheduled = true;
+        player.runNettyTaskInMs(this::checkEntityUpdateTimeout, remainingMs > 0 ? (int) remainingMs : maxEntityUpdateDelay);
     }
 
     public void onEndOfTickEvent(boolean async, boolean flush) {
@@ -685,6 +713,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     @Override
     public void onReload(@NotNull ConfigManager config) {
         maxFireworkBoostPing = config.getIntElse("max-ping-firework-boost", 1000);
+        maxEntityUpdateDelay = Math.max(1, config.getIntElse("max-entity-update-delay", 2000));
     }
 
 }

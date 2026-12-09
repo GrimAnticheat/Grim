@@ -20,7 +20,12 @@ public class CompensatedFireworks extends GrimProcessor implements PostPredictio
     public float lastTickYaw;
 
     public CompensatedFireworks(GrimPlayer player) {
-        super(player);
+        super(player, false);
+    }
+
+    public void clear() {
+        activeFireworks.clear();
+        fireworksToRemoveNextTick.clear();
     }
 
     public static Vector3dm boost(Vector3dm velocity, Vector3dm look) {

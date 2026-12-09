@@ -2,6 +2,7 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.impl.badpackets.BadPacketsB;
+import ac.grim.grimac.checks.impl.crash.CrashC;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.PlayerBaseTick;
 import ac.grim.grimac.utils.anticheat.update.*;
@@ -461,6 +462,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
     @Override
     public void onPacketReceive(@NotNull PacketReceiveEvent event) {
+        if (PacketValidation.rejectUnsolicitedConfigurationAck(event, false)) return;
+
         if (event.getConnectionState() != ConnectionState.PLAY) {
             // Allow checks to listen to configuration packets
             if (event.getConnectionState() != ConnectionState.CONFIGURATION) return;
@@ -479,10 +482,16 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
         if (player == null) return;
+        if (PacketValidation.rejectMalformedInventoryPacket(event, player)) return;
 
         // Determine if teleport BEFORE we call the pre-prediction vehicle
         if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE) {
             WrapperPlayClientVehicleMove move = new WrapperPlayClientVehicleMove(event);
+            if (CrashC.isInvalidVehicleMove(move)) {
+                event.setCancelled(true);
+                player.onPacketCancel();
+                return;
+            }
             Vector3d position = move.getPosition();
             player.packetStateData.lastPacketWasTeleport = player.getSetbackTeleportUtil().checkVehicleTeleportQueue(position.getX(), position.getY(), position.getZ());
         }
@@ -506,9 +515,13 @@ public class CheckManagerListener extends PacketListenerAbstract {
         boolean isFlying = WrapperPlayClientPlayerFlying.isFlying(event.getPacketType());
 
         if (isFlying) {
-            player.serverOpenedInventoryThisTick = false;
-
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+            if (CrashC.isInvalidFlying(flying)) {
+                event.setCancelled(true);
+                player.onPacketCancel();
+                return;
+            }
+            player.serverOpenedInventoryThisTick = false;
 
             Location location = flying.getLocation();
             Vector3d position = VectorUtils.clampVector(location.getPosition());
@@ -599,7 +612,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT) {
             WrapperPlayClientPlayerBlockPlacement packet = new WrapperPlayClientPlayerBlockPlacement(event);
-            player.lastBlockPlaceUseItem = System.currentTimeMillis();
 
             ItemStack placedWith = player.inventory.getHeldItem();
             if (packet.getHand() == InteractionHand.OFF_HAND) {
@@ -608,7 +620,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
             // This is the use item packet
             if (packet.getFace() == BlockFace.OTHER && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9)) {
-                player.placeUseItemPackets.add(new BlockPlaceSnapshot(packet, player.isSneaking));
+                queuePlacementPrediction(event, player, packet);
             } else {
                 // Anti-air place
                 BlockPlace blockPlace = new BlockPlace(player, packet.getHand(), packet.getBlockPosition(), packet.getFaceId(), packet.getFace(), placedWith, WorldRayTrace.getNearestBlockHitResult(player, null, true, false, false), packet.getSequence());
@@ -660,15 +672,13 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     }
 
                 } else { // Legit place
-                    player.placeUseItemPackets.add(new BlockPlaceSnapshot(packet, player.isSneaking));
+                    queuePlacementPrediction(event, player, packet);
                 }
             }
         }
 
-        if (event.getPacketType() == PacketType.Play.Client.USE_ITEM) {
-            WrapperPlayClientUseItem packet = new WrapperPlayClientUseItem(event);
-            player.placeUseItemPackets.add(new BlockPlaceSnapshot(packet, player.isSneaking));
-            player.lastBlockPlaceUseItem = System.currentTimeMillis();
+        if (event.getPacketType() == PacketType.Play.Client.USE_ITEM && !event.isCancelled()) {
+            queuePlacementPrediction(event, player, new WrapperPlayClientUseItem(event));
         }
 
         // Call the packet checks last as they can modify the contents of the packet
@@ -714,8 +724,21 @@ public class CheckManagerListener extends PacketListenerAbstract {
         player.packetStateData.lastPacketWasTeleport = false;
     }
 
+    private static void queuePlacementPrediction(PacketReceiveEvent event, GrimPlayer player, PacketWrapper<?> packet) {
+        BlockPlaceSnapshot snapshot = new BlockPlaceSnapshot(packet, player.isSneaking);
+        long receivedAt = System.currentTimeMillis();
+        // A later check or listener can still cancel the packet after it was decoded here.
+        event.getPostTasks().add(() -> {
+            if (!event.isCancelled()) {
+                player.placeUseItemPackets.add(snapshot);
+                player.lastBlockPlaceUseItem = receivedAt;
+            }
+        });
+    }
+
     @Override
     public void onPacketSend(@NotNull PacketSendEvent event) {
+        PacketValidation.restoreEncoderIfConfigurationStartCancelled(event, false);
         if (event.getConnectionState() != ConnectionState.PLAY) return;
         GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
         if (player == null) return;

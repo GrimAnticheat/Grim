@@ -24,24 +24,27 @@ public class CrashC extends Check implements PreViaPacketReceiveListener {
     public void onPreViaPacketReceive(PacketReceiveEvent event) {
         if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())) {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
-            Location pos = flying.getLocation();
-
-            boolean invalidPosition = flying.hasPositionChanged() && (!Double.isFinite(pos.getX()) || !Double.isFinite(pos.getY()) || !Double.isFinite(pos.getZ()));
-            boolean invalidRotation = flying.hasRotationChanged() && (!Float.isFinite(pos.getYaw()) || !Float.isFinite(pos.getPitch()));
-            if (!invalidPosition && !invalidRotation) {
-                return;
+            if (isInvalidFlying(flying)) {
+                flagAndCancel(event, flying.getLocation());
             }
-
-            flagAndCancel(event, pos);
         } else if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE) {
             WrapperPlayClientVehicleMove move = new WrapperPlayClientVehicleMove(event);
-            if (Double.isFinite(move.getPosition().getX()) && Double.isFinite(move.getPosition().getY()) && Double.isFinite(move.getPosition().getZ()) && Float.isFinite(move.getYaw()) && Float.isFinite(move.getPitch())) {
-                return;
+            if (isInvalidVehicleMove(move)) {
+                flagAndCancel(event, new Location(move.getPosition(), move.getYaw(), move.getPitch()));
             }
-
-            Location pos = new Location(move.getPosition(), move.getYaw(), move.getPitch());
-            flagAndCancel(event, pos);
         }
+    }
+
+    public static boolean isInvalidFlying(WrapperPlayClientPlayerFlying flying) {
+        Location pos = flying.getLocation();
+        boolean invalidPosition = flying.hasPositionChanged() && (!Double.isFinite(pos.getX()) || !Double.isFinite(pos.getY()) || !Double.isFinite(pos.getZ()));
+        boolean invalidRotation = flying.hasRotationChanged() && (!Float.isFinite(pos.getYaw()) || !Float.isFinite(pos.getPitch()));
+        return invalidPosition || invalidRotation;
+    }
+
+    public static boolean isInvalidVehicleMove(WrapperPlayClientVehicleMove move) {
+        return !Double.isFinite(move.getPosition().getX()) || !Double.isFinite(move.getPosition().getY()) || !Double.isFinite(move.getPosition().getZ())
+                || !Float.isFinite(move.getYaw()) || !Float.isFinite(move.getPitch());
     }
 
     private void flagAndCancel(PacketReceiveEvent event, Location pos) {

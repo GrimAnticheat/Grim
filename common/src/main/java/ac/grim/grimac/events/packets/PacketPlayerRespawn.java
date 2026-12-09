@@ -203,6 +203,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 // EVERYTHING gets reset on a cross dimensional teleport, clear chunks and entities!
                 if (isWorldChange(player, respawn)) {
                     player.compensatedEntities.entityMap.clear();
+                    player.fireworks.clear();
+                    player.uncertaintyHandler.fireworksBox = null;
                     player.compensatedWorld.activePistons.clear();
                     player.compensatedWorld.openShulkerBoxes.clear();
                     ChunkSectionCache.releaseSharedSections(player.compensatedWorld);
