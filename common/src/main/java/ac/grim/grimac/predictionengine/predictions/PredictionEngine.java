@@ -637,9 +637,17 @@ public class PredictionEngine {
         // Hidden slime block bounces by missing idle tick and 0.03
         // Not for ridden mobs, they move every tick so the bounce is never hidden
         if (player.uncertaintyHandler.influencedByBouncyBlock() && !(player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity)) {
-            if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty != 0 && !vector.isJump()) { // jumping overrides slime block
-                if (player.uncertaintyHandler.thisTickSlimeBlockUncertainty > maxVector.getY()) {
-                    maxVector.setY(player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
+            double hiddenBounce = player.uncertaintyHandler.thisTickSlimeBlockUncertainty;
+            // That is the fall speed of the tick before, which is 0 when the tick before started more than 0.03 above
+            // the block. A fall can end within 0.03 above it, then the landing is the hidden tick and this tick's own
+            // fall speed is what bounces
+            if (vector.isZeroPointZeroThree() && vector.vector.getY() < 0) {
+                hiddenBounce = Math.max(hiddenBounce, -minVector.getY());
+            }
+
+            if (hiddenBounce != 0 && !vector.isJump()) { // jumping overrides slime block
+                if (hiddenBounce > maxVector.getY()) {
+                    maxVector.setY(hiddenBounce);
                 }
                 if (minVector.getY() > 0) minVector.setY(0);
             }
