@@ -32,7 +32,11 @@ public class Riptide {
         float x = -player.trigHandler.sin(yaw) * pitchCos;
         float y = -player.trigHandler.sin(pitch);
         float z = player.trigHandler.cos(yaw) * pitchCos;
-        float multiplier = (3f * ((1f + riptideLevel) / 4f)) / ((float) Math.sqrt(x * x + y * y + z * z));
+        float length = (float) Math.sqrt(x * x + y * y + z * z);
+        // A yaw past what the sin table can index reads 0 from both sin and cos, and with a level pitch the look has no
+        // length. Vanilla divides by it all the same and a client whose velocity is NaN stays where it is: no launch
+        if (length == 0) return new Vector3dm();
+        float multiplier = (3f * ((1f + riptideLevel) / 4f)) / length;
 
         // If the player collided vertically with the 1.199999F pushing movement, then the Y additional movement was added
         // (We switched the order around as our prediction engine isn't designed for the proper implementation)
