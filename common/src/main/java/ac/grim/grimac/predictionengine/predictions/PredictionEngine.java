@@ -595,6 +595,11 @@ public class PredictionEngine {
         // Stuck speed resets velocity every tick, so hidden ticks only move by scaled gravity
         if (player.uncertaintyHandler.isCertainlyStuckVertically(vector) && !player.lastOnGround && !player.uncertaintyHandler.onGroundUncertain && !player.uncertaintyHandler.lastPacketWasGroundPacket) {
             uncertainty.setY(0);
+            // 0.03 vectors simulate those ticks. Knockback is never one, but the ticks before it can be hidden all the
+            // same, and what they sank is still in the position when the knockback tick reports it
+            if (player.couldSkipTick && vector.isKnockback() && !vector.isZeroPointZeroThree()) {
+                min.setY(min.getY() + player.pointThreeEstimator.getHiddenStuckSink(vector));
+            }
         }
 
         Vector3dm minVector = vector.vector.clone().add(min.subtract(uncertainty));
