@@ -97,7 +97,20 @@ dependencies {
     testRuntimeOnly("net.kyori:adventure-text-serializer-gson:${libs.versions.adventure.asProvider().get()}")
 }
 
+// CompensatedWorld and PacketEvents bind their block palettes to the first server in a JVM.
+val geometryFixture = "ac/grim/grimac/utils/collisions/BlockGeometryTest.class"
+val blockGeometryTest = tasks.register<Test>("blockGeometryTest") {
+    group = "verification"
+    description = "Tests Java block geometry with an isolated PacketEvents server palette."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    include(geometryFixture)
+}
+
 tasks.test {
+    dependsOn(blockGeometryTest)
+    exclude(geometryFixture)
     useJUnitPlatform()
     // The live-write regression resolves Grim's version without a server loader.
     systemProperty("GrimPlatformOverride", "bukkit")

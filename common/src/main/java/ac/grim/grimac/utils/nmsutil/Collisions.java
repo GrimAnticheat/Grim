@@ -332,7 +332,7 @@ public final class Collisions {
                             if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type)
                                     || (geometry != null && geometry.exceedsCube(data)))
                                     && (edgeCount != 2 || type == StateTypes.PISTON_HEAD)) {
-                                VanillaShape shape = geometry == null ? null : geometry.collision(client, data);
+                                VanillaShape shape = geometry == null ? null : geometry.collision(data);
                                 if (shape != null) {
                                     if (!onlyCheckCollide) {
                                         shape.appendBoxes(listOfBlocks, x, y, z);
@@ -886,7 +886,7 @@ public final class Collisions {
                             if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type)
                                     || (geometry != null && geometry.exceedsCube(data)))
                                     && (edgeCount != 2 || type == StateTypes.PISTON_HEAD)) {
-                                VanillaShape shape = geometry == null ? null : geometry.collision(client, data);
+                                VanillaShape shape = geometry == null ? null : geometry.collision(data);
                                 boolean intersects = shape != null ? shape.isIntersected(checkBox, x, y, z)
                                         : CollisionData.getData(type).fetch(player, client, data, x, y, z)
                                                 .offset(x, y, z).isIntersected(checkBox);
