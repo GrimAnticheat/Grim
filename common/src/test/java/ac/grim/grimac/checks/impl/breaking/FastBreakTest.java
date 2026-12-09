@@ -39,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Field;
@@ -227,13 +228,89 @@ class FastBreakTest {
         assertEquals(BlockBreakSpeed.getBlockDamage(player, stone), check.maximumBlockDamage);
     }
 
-    @Test
-    void instantBreakPreservesOnlyTheRememberedMiningPosition() throws ReflectiveOperationException {
+    private void populateHotbar() throws ReflectiveOperationException {
         Inventory hotbar = mock(Inventory.class);
         when(hotbar.getHotbar(anyInt())).thenReturn(tool);
         Field field = CompensatedInventory.class.getField("inventory");
         field.setAccessible(true);
         field.set(player.inventory, hotbar);
+    }
+
+    @Test
+    void airIsNeverAnInstantlyMineableBlock() throws ReflectiveOperationException {
+        populateHotbar();
+        for (var air : List.of(StateTypes.AIR, StateTypes.CAVE_AIR, StateTypes.VOID_AIR)) {
+            assertFalse(BlockBreakSpeed.couldInstantlyBreakBlock(player, air));
+        }
+        assertTrue(BlockBreakSpeed.couldInstantlyBreakBlock(player, StateTypes.TORCH));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PacketType.Play.Client.class, names = {"ANIMATION", "PUNCH"})
+    void firstResumedSwingStartsTheTimingWindow(PacketType.Play.Client packetType) throws ReflectiveOperationException {
+        FastBreak check = newCheck();
+        CompensatedWorld world = mock(CompensatedWorld.class);
+        setPlayerField("compensatedWorld", world);
+        WrappedBlockState stone = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE);
+        BlockBreak start = event(stone, DiggingAction.START_DIGGING);
+        when(world.getBlock(start.position)).thenReturn(stone);
+        check.onBlockBreak(start);
+        check.onBlockBreak(event(stone, DiggingAction.CANCELLED_DIGGING));
+        check.startBreak -= 5000;
+        long cancelledAt = check.startBreak;
+        check.onPacketReceive(movementTick());
+        assertEquals(cancelledAt, check.startBreak);
+
+        PacketReceiveEvent swing = mock(PacketReceiveEvent.class);
+        when(swing.getPacketType()).thenReturn(packetType);
+        long before = System.currentTimeMillis();
+        check.onPacketReceive(swing);
+        long after = System.currentTimeMillis();
+        assertTrue(check.startBreak >= before - 50 && check.startBreak <= after - 50);
+        assertEquals(BlockBreakSpeed.getBlockDamage(player, stone), check.maximumBlockDamage);
+
+        check.startBreak -= 2000;
+        long alreadyResumed = check.startBreak;
+        check.onPacketReceive(swing);
+        assertEquals(alreadyResumed, check.startBreak);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"V_1_14_3,false", "V_1_14_4,true"})
+    void instantBreakRetainsPriorTargetOnlyOnModernClients(ClientVersion version, boolean shouldRetain)
+            throws ReflectiveOperationException {
+        when(player.getClientVersion()).thenReturn(version);
+        FastBreak check = newCheck();
+        WrappedBlockState stone = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE);
+        WrappedBlockState torch = WrappedBlockState.getDefaultState(CLIENT, StateTypes.TORCH);
+        BlockBreak start = event(stone, DiggingAction.START_DIGGING);
+        check.onBlockBreak(start);
+        double initialDamage = check.maximumBlockDamage;
+        assertTrue(initialDamage > 0 && initialDamage < 1);
+
+        BlockBreak instant = new BlockBreak(player, start.position.add(1, 0, 0), BlockFace.UP, 1,
+                DiggingAction.START_DIGGING, 0, torch);
+        check.onBlockBreak(instant);
+        assertEquals(shouldRetain ? initialDamage : 0.0, check.maximumBlockDamage);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"V_1_14_3,false", "V_1_14_4,true"})
+    void initialRememberedPositionFollowsClientVersion(ClientVersion version, boolean shouldRemember)
+            throws ReflectiveOperationException {
+        when(player.getClientVersion()).thenReturn(version);
+        WrongBreak check = spy(newCheck(WrongBreak::new));
+        doReturn(true).when(check).flag(any(Verbose.Writer.class));
+        WrappedBlockState stone = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE);
+        BlockBreak finish = new BlockBreak(player, new Vector3i(-1, -1, -1), BlockFace.UP, 1,
+                DiggingAction.FINISHED_DIGGING, 0, stone);
+        check.onBlockBreak(finish);
+        verify(check, times(shouldRemember ? 0 : 1)).flag(any(Verbose.Writer.class));
+    }
+
+    @Test
+    void instantBreakPreservesOnlyTheRememberedMiningPosition() throws ReflectiveOperationException {
+        populateHotbar();
         FastBreak timing = newCheck();
         WrongBreak position = spy(newCheck(WrongBreak::new));
         position.setEnabled(true);

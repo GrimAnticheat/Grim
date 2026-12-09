@@ -28,6 +28,9 @@ public class WrongBreak extends Check implements BlockBreakListener {
 
     public WrongBreak(final GrimPlayer player) {
         super(player);
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14_4)) {
+            rememberedTarget = INITIAL_MINING_POSITION;
+        }
     }
 
     // The client sometimes sends a weird cancel packet
@@ -61,8 +64,6 @@ public class WrongBreak extends Check implements BlockBreakListener {
             lastBlockWasInstantBreak = BlockBreakSpeed.couldInstantlyBreakBlock(player, player.getClientMiningBlockType(blockBreak.block));
             if (!lastBlockWasInstantBreak) {
                 rememberedTarget = pos;
-            } else if (rememberedTarget == null) {
-                rememberedTarget = INITIAL_MINING_POSITION;
             }
             lastCancelledBlock = null;
             lastLastBlock = lastBlock;

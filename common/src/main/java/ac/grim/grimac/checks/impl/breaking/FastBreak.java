@@ -65,13 +65,15 @@ public class FastBreak extends Check implements BlockBreakListener, PacketReceiv
                 return;
             }
 
-            // An instant break destroys the clicked block without assigning the client's remembered mining position.
+            // From 1.14.4 onward an instant break leaves the client's previous mining position intact.
             double damage = BlockBreakSpeed.getBlockDamage(player, player.inventory.getHeldItem(), type);
             if (damage < 1) {
                 startBreak = now - (target == null ? 50 : 0);
                 target = new Target(blockBreak.position, blockBreak.block.getGlobalId(), type);
                 awaitingSwing = false;
                 maximumBlockDamage = damage;
+            } else if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
+                clearTarget();
             }
 
             double breakDelay = now - lastFinishBreak;
@@ -156,6 +158,10 @@ public class FastBreak extends Check implements BlockBreakListener, PacketReceiv
         if (awaitingSwing && supportsAnimation && !animation) return;
         if ((WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) || supportsAnimation && animation)
                 && observedType(player.compensatedWorld.getBlock(target.position)) == target.clientType) {
+            if (awaitingSwing && supportsAnimation) {
+                // Exclude idle look-away time after cancellation in the wall-clock timing model.
+                startBreak = System.currentTimeMillis() - 50;
+            }
             awaitingSwing = false;
             maximumBlockDamage = Math.max(maximumBlockDamage, currentDamage());
         }
