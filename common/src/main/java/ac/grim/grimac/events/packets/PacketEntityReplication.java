@@ -151,7 +151,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             VecDelta delta = null;
 
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-                delta = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), move.getDelta());
+                delta = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), trackedEntityType(move.getEntityId()), move.getDelta());
             } else if (move.getServerVersion().isNewerThanOrEquals(ServerVersion.V_26_3)) {
                 LinearVecDelta legacyDelta = ViaMovementTranslator.modernToLegacy(move.getDelta());
                 deltaX = legacyDelta.dx();
@@ -169,7 +169,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
             float rotationScale = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) ? 1F : 0.7111111F;
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-                delta = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), move.getDelta());
+                delta = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), trackedEntityType(move.getEntityId()), move.getDelta());
             } else if (move.getServerVersion().isNewerThanOrEquals(ServerVersion.V_26_3)) {
                 LinearVecDelta legacyDelta = ViaMovementTranslator.modernToLegacy(move.getDelta());
                 deltaX = legacyDelta.dx();
@@ -193,7 +193,13 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 if (relative.has(RelativeFlag.YAW)) yaw += tracked.getXRot();
                 if (relative.has(RelativeFlag.PITCH)) pitch += tracked.getYRot();
             }
-            LinearPositionPath path = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) ? new LinearPositionPath(absolute) : null;
+            PositionPath path = null;
+            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
+                // ViaVersion sends the teleports of servers older than 1.21.2 as position syncs, which 26.3 makes stepped
+                path = move.getServerVersion().isOlderThan(ServerVersion.V_1_21_2)
+                        ? ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), trackedEntityType(move.getEntityId()), new LinearPositionPath(absolute))
+                        : new LinearPositionPath(absolute);
+            }
             handleMoveEntity(event, move.getEntityId(), absolute.getX(), absolute.getY(), absolute.getZ(), yaw, pitch, false, true, null, path);
             if (!snapDrivenVehicle(event, move.getEntityId(), absolute, yaw, pitch)) {
                 queueOwnVehicleTeleport(event, move.getEntityId(), pos, relative);
@@ -204,7 +210,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             final Vector3d pos;
             PositionPath path = null;
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-                path = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), move.getPosition());
+                path = ViaMovementTranslator.convert(player.getClientVersion(), move.getServerVersion(), trackedEntityType(move.getId()), move.getPosition());
                 pos = path.getEndPosition();
             } else if (move.getServerVersion().isNewerThanOrEquals(ServerVersion.V_26_3)) {
                 pos = ViaMovementTranslator.modernToLegacy(move.getPosition()).getEndPosition();
@@ -212,8 +218,6 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 pos = move.getValues().getPosition();
             }
 
-            // TODO this isn't technically correct
-            // If the position sync is to a pos > 4096 from the entity pos, client does some special stuff without interpolation
             handleMoveEntity(event, move.getId(), pos.getX(), pos.getY(), pos.getZ(), move.getYRot(), move.getXRot(), false, true, null, path);
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_ROTATION) { // Affects interpolation
             WrapperPlayServerEntityRotation move = new WrapperPlayServerEntityRotation(event);
@@ -551,6 +555,11 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 relative == null ? RelativeFlag.NONE : relative, false));
     }
 
+    private @Nullable EntityType trackedEntityType(int entityId) {
+        TrackerData data = player.compensatedEntities.getTrackedEntity(entityId);
+        return data == null ? null : data.getEntityType();
+    }
+
     private void handleMoveEntity(PacketSendEvent event, int entityId, double deltaX, double deltaY, double deltaZ, Float yaw, Float pitch, boolean isRelative, boolean hasPos, @Nullable VecDelta delta, @Nullable PositionPath path) {
         TrackerData data = player.compensatedEntities.getTrackedEntity(entityId);
         if (data == null) return;
@@ -616,7 +625,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
         int lastTrans = player.lastTransactionSent.get();
 
-        boolean positionSync = event.getPacketType() == PacketType.Play.Server.ENTITY_POSITION_SYNC;
+        // ViaVersion turns the teleports of older servers into position syncs
+        boolean positionSync = event.getPacketType() == PacketType.Play.Server.ENTITY_POSITION_SYNC
+                || event.getPacketType() == PacketType.Play.Server.ENTITY_TELEPORT && PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_21_2);
         EntityMovementTransaction task = new EntityMovementTransaction(player, entityId, path, yaw, pitch, isRelative, hasPos, deltaX, deltaY, deltaZ, positionSync, lastTrans);
         player.latencyUtils.addRealTimeTask(lastTrans, task);
         player.latencyUtils.addRealTimeTask(lastTrans + 1, task);

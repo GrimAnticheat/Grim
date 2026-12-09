@@ -1,28 +1,11 @@
-import versioning.BuildConfig
-
 plugins {
     `maven-publish`
     grim.`base-conventions`
 }
 
 repositories {
-    val localOverride = if (BuildConfig.mavenLocalOverride) mavenLocal() else null
-
     // Grim API & PacketEvents
-    val grimPublicReleases = maven("https://maven.grim.ac/public/releases") {
-        mavenContent { releasesOnly() }
-    }
-    val grimPublicSnapshots = maven("https://maven.grim.ac/public/snapshots") {
-        mavenContent { snapshotsOnly() }
-    }
-    val grimLegacySnapshots = maven("https://repo.grim.ac/snapshots")
-    exclusiveContent {
-        forRepositories(*listOfNotNull(localOverride, grimPublicReleases, grimPublicSnapshots, grimLegacySnapshots).toTypedArray())
-        filter {
-            includeGroup("ac.grim.grimac")
-            includeGroup("com.github.retrooper")
-        }
-    }
+    grimPublicArtifacts()
 
     // ViaVersion
     exclusive("https://repo.viaversion.com", { mavenContent { releasesOnly() } }) {

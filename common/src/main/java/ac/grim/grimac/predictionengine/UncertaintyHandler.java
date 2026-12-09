@@ -8,9 +8,7 @@ import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.lists.EvictingQueue;
-import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
-import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
@@ -62,6 +60,7 @@ public class UncertaintyHandler {
     public boolean isOrWasNearGlitchyBlock = false;
     // Give horizontal lenience if the previous movement was 0.03 because their velocity is unknown
     public boolean lastMovementWasZeroPointZeroThree = false;
+    public boolean couldHaveHiddenStuckReset = false;
     // Give horizontal lenience if the last movement reset velocity because 0.03 becomes unknown then
     public boolean lastMovementWasUnknown003VectorReset = false;
     // Handles 0.03 vertical false where actual velocity is greater than predicted because of previous lenience
@@ -72,10 +71,10 @@ public class UncertaintyHandler {
     public final EvictingQueue<Integer> riptideEntities = new EvictingQueue<>(3);
     // Fishing rod pulling is another method of adding to a player's velocity
     public final List<Integer> fishingRodPulls = new ArrayList<>();
-    public SimpleCollisionBox fireworksBox = null;
     public SimpleCollisionBox fishingRodPullBox = null;
     public boolean shouldSimulateStuckSpeed = false;
     public int stuckSpeedMultiplierMask = StuckSpeed.NONE.getIndex();
+    public int minimumStuckSpeedMultiplierMask = StuckSpeed.NONE.getIndex();
 
     public final LastInstance lastFlyingTicks;
     public final LastInstance lastFlyingStatusChange;
@@ -142,7 +141,6 @@ public class UncertaintyHandler {
 
     public void tickFireworksBox() {
         fishingRodPullBox = fishingRodPulls.isEmpty() ? null : new SimpleCollisionBox();
-        fireworksBox = null;
 
         for (int owner : fishingRodPulls) {
             PacketEntity entity = player.compensatedEntities.getEntity(owner);
@@ -173,43 +171,14 @@ public class UncertaintyHandler {
         }
 
         fishingRodPulls.clear();
+    }
 
-        int maxFireworks = player.fireworks.getMaxFireworksAppliedPossible() * 2;
-        if (maxFireworks <= 0 || (!player.isGliding && !player.wasGliding)) {
-            return;
-        }
+    public boolean isCertainlyStuck(VectorData data) {
+        return player.isForceStuckSpeed() && !player.inVehicle() && minimumStuckSpeedMultiplierMask != StuckSpeed.NONE.getIndex() && data.stuckSpeedMultiplier != StuckSpeed.NONE;
+    }
 
-        fireworksBox = new SimpleCollisionBox();
-
-        Vector3dm currentLook = ReachUtils.getLook(player, player.yaw, player.pitch);
-        Vector3dm lastLook = ReachUtils.getLook(player, player.lastYaw, player.lastPitch);
-
-        double antiTickSkipping = player.isPointThree() ? 0 : 0.05; // With 0.03, let that handle tick skipping
-
-        double minX = Math.min(-antiTickSkipping, currentLook.getX()) + Math.min(-antiTickSkipping, lastLook.getX());
-        double minY = Math.min(-antiTickSkipping, currentLook.getY()) + Math.min(-antiTickSkipping, lastLook.getY());
-        double minZ = Math.min(-antiTickSkipping, currentLook.getZ()) + Math.min(-antiTickSkipping, lastLook.getZ());
-        double maxX = Math.max(antiTickSkipping, currentLook.getX()) + Math.max(antiTickSkipping, lastLook.getX());
-        double maxY = Math.max(antiTickSkipping, currentLook.getY()) + Math.max(antiTickSkipping, lastLook.getY());
-        double maxZ = Math.max(antiTickSkipping, currentLook.getZ()) + Math.max(antiTickSkipping, lastLook.getZ());
-
-        minX *= 1.7;
-        minY *= 1.7;
-        minZ *= 1.7;
-        maxX *= 1.7;
-        maxY *= 1.7;
-        maxZ *= 1.7;
-
-        minX = Math.max(-1.7, minX);
-        minY = Math.max(-1.7, minY);
-        minZ = Math.max(-1.7, minZ);
-        maxX = Math.min(1.7, maxX);
-        maxY = Math.min(1.7, maxY);
-        maxZ = Math.min(1.7, maxZ);
-
-        // The maximum movement impact a firework can have is 1.7 blocks/tick
-        // This scales with the look vector linearly
-        fireworksBox = new SimpleCollisionBox(minX, minY, minZ, maxX, maxY, maxZ);
+    public boolean isCertainlyStuckVertically(VectorData data) {
+        return isCertainlyStuck(data) && data.stuckSpeedMultiplier.getY() < 1 && !player.pointThreeEstimator.controlsVerticalMovement() && player.pointThreeEstimator.canPredictNextVerticalMovement();
     }
 
     public double getOffsetHorizontal(VectorData data) {
@@ -247,6 +216,11 @@ public class UncertaintyHandler {
             pointThree = (0.99 * (threshold * 2)) + threshold;
         }
 
+        // Stuck speed resets velocity every tick, so only the hidden position change is unknown
+        if (explicit003 && isCertainlyStuck(data)) {
+            pointThree = Math.min(pointThree, threshold);
+        }
+
         return pointThree;
     }
 
@@ -260,7 +234,10 @@ public class UncertaintyHandler {
 
     public double getVerticalOffset(VectorData data) {
         // We don't know if the player was pressing jump or not
-        if (player.uncertaintyHandler.wasSteppingOnBouncyBlock && (player.wasTouchingWater || player.wasTouchingLava))
+        // In water and lava the jump key adds 0.04 even in the air. On the tick the player lands on a bouncy block both
+        // movements end on the block, but the bounce carries the difference into the next tick. That tick starts on the
+        // block (isSteppingOnBouncyBlock), however far above it the landing tick started.
+        if (influencedByBouncyBlock() && (player.wasTouchingWater || player.wasTouchingLava))
             return 0.06;
 
         // Not worth my time to fix this because checking flying generally sucks - if player was flying in last 2 ticks
@@ -325,15 +302,14 @@ public class UncertaintyHandler {
         // This bounding box can be infinitely large without crashing the server.
         // This works by the proof that if you collide with an object, you will stop near the object
         SimpleCollisionBox expandedBB = player.boundingBox.copy().expand(1);
-        return isSteppingNearShulker || regularHardCollision(expandedBB) || striderCollision(expandedBB) || boatCollision(expandedBB);
+        // Entities in our own vehicle stack move with us and can't be collided with (vanilla's isPassengerOfSameVehicle)
+        PacketEntity root = player.compensatedEntities.self.getRootVehicle();
+        return isSteppingNearShulker || regularHardCollision(expandedBB, root) || striderCollision(expandedBB, root) || boatCollision(expandedBB, root);
     }
 
-    private boolean regularHardCollision(SimpleCollisionBox expandedBB) {
-        final PacketEntity riding = player.compensatedEntities.self.getRiding();
+    private boolean regularHardCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            // Passengers of our own vehicle move with it and can't be collided with, don't give them lenience
-            if ((entity.isBoat || entity.getType() == EntityTypes.SHULKER || entity.isHappyGhast) && entity != riding
-                    && (riding == null || !riding.hasPassenger(entity))
+            if ((entity.isBoat || entity.getType() == EntityTypes.SHULKER || entity.isHappyGhast) && entity.getRootVehicle() != root
                     && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
                 return true;
             }
@@ -342,27 +318,27 @@ public class UncertaintyHandler {
         return false;
     }
 
-    private boolean striderCollision(SimpleCollisionBox expandedBB) {
+    private boolean striderCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         // Stiders can walk on top of other striders
-        if (player.compensatedEntities.self.getRiding() instanceof PacketEntityStrider) {
-            for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-                if (entity.getType() == EntityTypes.STRIDER && entity != player.compensatedEntities.self.getRiding()
-                        && !entity.hasPassenger(entity) && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
-                    return true;
-                }
+        if (!(player.compensatedEntities.self.getRiding() instanceof PacketEntityStrider)) return false;
+
+        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            if (entity.getType() == EntityTypes.STRIDER && entity.getRootVehicle() != root
+                    && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
+                return true;
             }
         }
 
         return false;
     }
 
-    private boolean boatCollision(SimpleCollisionBox expandedBB) {
+    private boolean boatCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
         // Boats can collide with quite literally anything
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
         if (riding == null || !riding.isBoat) return false;
 
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if (entity != riding && entity.isPushable() && !riding.hasPassenger(entity)
+            if (entity.isPushable() && entity.getRootVehicle() != root
                     && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
                 return true;
             }

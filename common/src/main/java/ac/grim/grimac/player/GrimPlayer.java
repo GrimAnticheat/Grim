@@ -36,6 +36,7 @@ import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHappyGhast;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityNautilus;
 import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
+import ac.grim.grimac.utils.data.tags.SyncedTag;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.enums.Pose;
@@ -69,6 +70,8 @@ import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionType;
+import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluid;
+import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluids;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
@@ -230,6 +233,7 @@ public class GrimPlayer implements GrimUser {
     // Keep track of basetick stuff
     public final @NotNull Vector3dm baseTickAddition = new Vector3dm();
     public final @NotNull Vector3dm baseTickWaterPushing = new Vector3dm();
+    public final @NotNull Vector3dm baseTickApplied = new Vector3dm();
     public @NotNull Vector3dm startTickClientVel = new Vector3dm();
     public @Nullable VelocityData firstBreadKB;
     public @Nullable VelocityData likelyKB;
@@ -258,6 +262,7 @@ public class GrimPlayer implements GrimUser {
     public boolean serverOpenedInventoryThisTick;
     // Whether this tick's movement intersected a nether portal block (see MultiActionsD)
     public boolean intersectedWithNetherPortal;
+    public boolean touchedWaterWhileMoving;
     // start config
     private boolean debugPacketCancel;
     private int spamThreshold = 100;
@@ -285,7 +290,7 @@ public class GrimPlayer implements GrimUser {
     public boolean wasLastPredictionCompleteChecked;
     public boolean isJumping;
     public boolean lastJumping;
-    public final @NotNull EntityFluidInteraction fluidInteraction = new EntityFluidInteraction(this, FluidTag.WATER, FluidTag.LAVA);
+    public final @NotNull EntityFluidInteraction fluidInteraction;
     public boolean canFloatWhileRidden;
 
     public GrimPlayer(@NotNull User user) {
@@ -305,6 +310,7 @@ public class GrimPlayer implements GrimUser {
         this.checkManager = new CheckManager(this);
         this.punishmentManager = new PunishmentManager(this);
         this.tagManager = new SyncedTags(this); // must be after this.user = user
+        this.fluidInteraction = EntityFluidInteraction.create(this);
         this.movementCheckRunner = new MovementCheckRunner(this);
 
         this.uncertaintyHandler = new UncertaintyHandler(this); // must be after checkmanager
@@ -363,6 +369,9 @@ public class GrimPlayer implements GrimUser {
     public Set<VectorData> getPossibleVelocitiesMinusKnockback() {
         Set<VectorData> possibleMovements = new HashSet<>();
         possibleMovements.add(new VectorData(clientVelocity, VectorData.VectorType.Normal));
+        for (Vector3dm velocity : fireworks.possibleVelocities) {
+            possibleMovements.add(new VectorData(velocity, VectorData.VectorType.Firework));
+        }
 
         // A player cannot swim hop (> 0 y vel) and be on the ground
         // Fixes bug with underwater stepping movement being confused with swim hopping movement
@@ -376,6 +385,7 @@ public class GrimPlayer implements GrimUser {
                 PotentSulfurGeyser.launchEntityTicker(this, vector, false);
             }
 
+            vector.setY(vector.getY() + baseTickApplied.getY());
             possibleMovements.add(new VectorData(vector, VectorData.VectorType.Swimhop));
         }
 
@@ -387,7 +397,17 @@ public class GrimPlayer implements GrimUser {
         }
 
         if (lastWasClimbing != 0) {
-            possibleMovements.add(new VectorData(clientVelocity.clone().setY(lastWasClimbing + baseTickAddition.getY()), VectorData.VectorType.Climbable));
+            Vector3dm vector = clientVelocity.clone().setY(lastWasClimbing);
+            if (getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                Collisions.resolveBlockEffects(this, vector, true, finalMovementsThisTick);
+            }
+
+            if (getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_2)) {
+                PotentSulfurGeyser.launchEntityTicker(this, vector, false);
+            }
+
+            vector.setY(vector.getY() + baseTickApplied.getY());
+            possibleMovements.add(new VectorData(vector, VectorData.VectorType.Climbable));
         }
 
         // Knockback takes precedence over piston pushing in my testing
@@ -461,6 +481,7 @@ public class GrimPlayer implements GrimUser {
 
     public void baseTickAddVector(double x, double y, double z) {
         clientVelocity.add(x, y, z);
+        baseTickApplied.add(x, y, z);
     }
 
     public void trackBaseTickAddition(@NotNull Vector3dm vector) {
@@ -1150,6 +1171,22 @@ public class GrimPlayer implements GrimUser {
     public double getFluidHeight(FluidTag fluidTag) {
         if (getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_21_11)) return this.fluidHeight.getDouble(fluidTag);
         return this.fluidInteraction.getFluidHeight(fluidTag);
+    }
+
+    public double getFluidJumpHeight(FluidTag travelFluid) {
+        if (getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            return this.fluidInteraction.getMaxFluidHeight();
+        }
+
+        return getFluidHeight(travelFluid);
+    }
+
+    public boolean isInFluid(SyncedTag<Fluid> tag) {
+        if (getClientVersion().isOlderThan(ClientVersion.V_26_3)) {
+            return (tag.contains(Fluids.WATER) && wasTouchingWater) || (tag.contains(Fluids.LAVA) && wasTouchingLava);
+        }
+
+        return this.fluidInteraction.getFluidHeight(tag) > 0;
     }
 
     public boolean isEyeInFluid(FluidTag fluidTag) {

@@ -126,6 +126,7 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         player.uncertaintyHandler.lastTeleportTicks.reset();
+        player.fireworks.possibleVelocities.clear();
 
         // Teleports OVERRIDE explosions and knockback
         player.checkManager.getExplosionHandler().forceExempt();
@@ -159,10 +160,14 @@ public class MovementCheckRunner extends GrimProcessor {
             // 0.05 - Mojang's magic value that they use to calculate precision of sneaking
             // They move the position back by 0.05 blocks repeatedly until they are above ground
             // So by going forwards 0.05 blocks, we can determine if the player was influenced by this
-            double posX = Math.max(0.05, GrimMath.clamp(player.actualMovement.getX(), -16, 16) + 0.05);
-            double posZ = Math.max(0.05, GrimMath.clamp(player.actualMovement.getZ(), -16, 16) + 0.05);
-            double negX = Math.min(-0.05, GrimMath.clamp(player.actualMovement.getX(), -16, 16) - 0.05);
-            double negZ = Math.min(-0.05, GrimMath.clamp(player.actualMovement.getZ(), -16, 16) - 0.05);
+
+            // actualMovement is still last tick's here, the edge cuts this tick's movement
+            double movedX = GrimMath.clamp(player.x - player.lastX, -16, 16);
+            double movedZ = GrimMath.clamp(player.z - player.lastZ, -16, 16);
+            double posX = Math.max(0.05, movedX + 0.05);
+            double posZ = Math.max(0.05, movedZ + 0.05);
+            double negX = Math.min(-0.05, movedX - 0.05);
+            double negZ = Math.min(-0.05, movedZ - 0.05);
 
             Vector3dm NE = Collisions.maybeBackOffFromEdge(new Vector3dm(posX, 0, negZ), player, true);
             Vector3dm NW = Collisions.maybeBackOffFromEdge(new Vector3dm(negX, 0, negZ), player, true);
@@ -477,6 +482,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.uncertaintyHandler.shouldSimulateStuckSpeed = hasDifferentStuckSpeeds || hasMultipleStuckSpeeds || lastStuckSpeedNotIncluded;
         player.uncertaintyHandler.stuckSpeedMultiplierMask = maxStuckSpeed;
+        player.uncertaintyHandler.minimumStuckSpeedMultiplierMask = minStuckSpeed;
 
         if (couldBeStuckSpeed) {
             player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
@@ -598,7 +604,8 @@ public class MovementCheckRunner extends GrimProcessor {
             boolean lavaBugFix = player.wasTouchingLava && player.predictedVelocity.isJump() &&
                     player.predictedVelocity.vector.getY() < 0.06 && player.predictedVelocity.vector.getY() > -0.02;
             // Player ignored the knockback or is delaying it a tick... bad!
-            if (!player.predictedVelocity.isKnockback() && !lavaBugFix && player.getSetbackTeleportUtil().getRequiredSetBack().getVelocity() != null) {
+            // A setback without velocity sends no velocity packet, so there is no knockback to take
+            if (!player.predictedVelocity.isKnockback() && !lavaBugFix && setbackVel != null && setbackVel.lengthSquared() > 0) {
                 // And then send it again!
                 player.getSetbackTeleportUtil().executeForceResync();
             }
@@ -607,7 +614,13 @@ public class MovementCheckRunner extends GrimProcessor {
         // Let's hope this doesn't desync :)
         if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
 
-        if (player.skippedTickInActualMovement || !wasChecked)
+        // A tick hidden right before knockback lands is folded into the knockback's move. getOffsetHorizontal gives a
+        // knockback vector the movement threshold of room for that (newVectorPointThree), so it still wins the
+        // prediction and nothing else marks that a tick may have been skipped
+        boolean hiddenBeforeKnockback = wasChecked && player.couldSkipTick
+                && player.predictedVelocity.isKnockback() && !player.predictedVelocity.isSetbackKb(player);
+
+        if (player.skippedTickInActualMovement || !wasChecked || hiddenBeforeKnockback)
             player.uncertaintyHandler.lastPointThree.reset();
 
         // We shouldn't attempt to send this prediction analysis into checks if we didn't predict anything
@@ -664,6 +677,7 @@ public class MovementCheckRunner extends GrimProcessor {
                 ((player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && player.pointThreeEstimator.controlsVerticalMovement())
                         || !player.pointThreeEstimator.canPredictNextVerticalMovement() || !player.pointThreeEstimator.isWasAlwaysCertain());
 
+        player.uncertaintyHandler.couldHaveHiddenStuckReset = !player.inVehicle() && player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && stuckSpeed.getIndex() != player.predictedVelocity.stuckSpeedMultiplier.getIndex();
         player.uncertaintyHandler.lastPacketWasGroundPacket = player.uncertaintyHandler.onGroundUncertain;
         player.uncertaintyHandler.onGroundUncertain = false;
 
