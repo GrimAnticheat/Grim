@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SpectateManager implements StartableInitable, ReloadableInitable {
 
     private final Map<UUID, PreviousState> spectatingPlayers = new ConcurrentHashMap<>();
+    private final Map<UUID, PreviousState> pendingRestores = new ConcurrentHashMap<>();
     private final Set<UUID> hiddenPlayers = ConcurrentHashMap.newKeySet();
     private final Set<String> allowedWorlds = ConcurrentHashMap.newKeySet();
 
@@ -40,7 +41,7 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
     }
 
     public boolean isSpectating(UUID uuid) {
-        return spectatingPlayers.containsKey(uuid);
+        return spectatingPlayers.containsKey(uuid) || pendingRestores.containsKey(uuid);
     }
 
     public boolean shouldHidePlayer(GrimPlayer receiver, WrapperPlayServerPlayerInfo.PlayerData playerData) {
@@ -57,8 +58,10 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
     }
 
     public boolean enable(PlatformPlayer platformPlayer) {
-        if (spectatingPlayers.containsKey(platformPlayer.getUniqueId())) return false;
-        spectatingPlayers.put(platformPlayer.getUniqueId(), new PreviousState(platformPlayer.getGameMode(), platformPlayer.getLocation()));
+        UUID uuid = platformPlayer.getUniqueId();
+        if (spectatingPlayers.containsKey(uuid)) return false;
+        PreviousState pending = pendingRestores.remove(uuid);
+        spectatingPlayers.put(uuid, pending != null ? pending : new PreviousState(platformPlayer.getGameMode(), platformPlayer.getLocation()));
         return true;
     }
 
@@ -66,26 +69,60 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
         hiddenPlayers.add(uuid);
     }
 
+    public void restorePending(@NotNull PlatformPlayer platformPlayer) {
+        UUID uuid = platformPlayer.getUniqueId();
+        PreviousState pendingState = pendingRestores.get(uuid);
+        if (pendingState == null) return;
+
+        GrimAPI.INSTANCE.getScheduler().getEntityScheduler().execute(
+                platformPlayer,
+                GrimAPI.INSTANCE.getGrimPlugin(),
+                () -> {
+                    if (!platformPlayer.isOnline()) return;
+                    if (!pendingRestores.remove(uuid, pendingState)) return;
+                    restoreState(pendingState, platformPlayer, true, () -> pendingRestores.putIfAbsent(uuid, pendingState));
+                },
+                null,
+                0
+        );
+    }
+
     public void onQuit(UUID uuid) {
         hiddenPlayers.remove(uuid);
-        handlePlayerStopSpectating(uuid);
+        PreviousState previousState = spectatingPlayers.remove(uuid);
+        if (previousState != null) {
+            pendingRestores.put(uuid, previousState);
+        }
     }
 
     // only call this synchronously
     public void disable(@NotNull PlatformPlayer platformPlayer, boolean teleportBack) {
-        PreviousState previousState = spectatingPlayers.get(platformPlayer.getUniqueId());
+        UUID uuid = platformPlayer.getUniqueId();
+        PreviousState previousState = spectatingPlayers.get(uuid);
+        if (previousState == null) {
+            previousState = pendingRestores.get(uuid);
+        }
         if (previousState != null) {
-            if (teleportBack && previousState.location.isWorldLoaded()) {
-                platformPlayer.teleportAsync(previousState.location).thenAccept(bool -> {
-                    if (bool) {
+            restoreState(previousState, platformPlayer, teleportBack, () ->
+                    platformPlayer.sendMessage(Component.text("Teleport failed, please try again.", NamedTextColor.RED)));
+        }
+    }
+
+    private void restoreState(PreviousState previousState, PlatformPlayer platformPlayer, boolean teleportBack, Runnable onTeleportFailure) {
+        if (teleportBack && previousState.location.isWorldLoaded()) {
+            platformPlayer.teleportAsync(previousState.location).thenAccept(bool -> {
+                if (bool) {
+                    if (platformPlayer.isOnline()) {
                         onDisable(previousState, platformPlayer);
                     } else {
-                        platformPlayer.sendMessage(Component.text("Teleport failed, please try again.", NamedTextColor.RED));
+                        onTeleportFailure.run();
                     }
-                });
-            } else {
-                onDisable(previousState, platformPlayer);
-            }
+                } else {
+                    onTeleportFailure.run();
+                }
+            });
+        } else {
+            onDisable(previousState, platformPlayer);
         }
     }
 
@@ -96,6 +133,7 @@ public class SpectateManager implements StartableInitable, ReloadableInitable {
 
     public void handlePlayerStopSpectating(UUID uuid) {
         spectatingPlayers.remove(uuid);
+        pendingRestores.remove(uuid);
     }
 
     private record PreviousState(GameMode gameMode, Location location) {}
