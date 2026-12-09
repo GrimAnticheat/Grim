@@ -25,6 +25,8 @@ import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.chunk.BaseChunk;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
+import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.settings.PacketEventsSettings;
 import com.github.retrooper.packetevents.util.LogManager;
 import org.junit.jupiter.api.AfterAll;
@@ -78,7 +80,7 @@ class BlockGeometryTest {
         SimpleCollisionBox[] parts = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
         int count = data.writeMovementBoxes(null, CLIENT, cauldron, parts);
         assertTrue(count > 1);
-        VanillaShape shape = BlockGeometry.forClient(CLIENT).collision(CLIENT, cauldron);
+        VanillaShape shape = BlockGeometry.forClient(CLIENT).collision(cauldron);
         int x = 29999980, y = -24, z = -29999980;
         List<SimpleCollisionBox> translated = new ArrayList<>();
         shape.appendBoxes(translated, x, y, z);
@@ -131,31 +133,70 @@ class BlockGeometryTest {
 
     @Test
     void cauldronRayKeepsOutlinePositionAndUsesCloserInteractionFace() throws ReflectiveOperationException {
-        WrappedBlockState cauldron = WrappedBlockState.getDefaultState(CLIENT, StateTypes.CAULDRON);
-        WrappedBlockState air = WrappedBlockState.getDefaultState(CLIENT, StateTypes.AIR);
-        CompensatedWorld world = mock(CompensatedWorld.class);
-        when(world.getBlock(anyInt(), anyInt(), anyInt())).thenReturn(air);
-        when(world.getBlock(0, 0, 0)).thenReturn(cauldron);
-        GrimPlayer player = mock(GrimPlayer.class);
-        when(player.getClientVersion()).thenReturn(CLIENT);
-        CompensatedEntities entities = mock(CompensatedEntities.class);
-        entities.self = mock(PacketEntitySelf.class);
-        when(entities.self.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE)).thenReturn(5.0);
-        setPlayerField(player, "compensatedWorld", world);
-        setPlayerField(player, "compensatedEntities", entities);
-        setPlayerField(player, "trigHandler", new TrigHandler(player));
-        player.x = .125;
-        player.y = 2;
-        player.z = .5;
-        player.yaw = -90;
-        player.pitch = (float) Math.toDegrees(Math.atan(2));
-
-        HitData hit = WorldRayTrace.getNearestBlockHitResult(player, null, false, false, false);
+        HitData hit = castRay(StateTypes.CAULDRON, .125, 2, .5, -90, (float) Math.toDegrees(Math.atan(2)), 5);
         assertNotNull(hit);
         assertEquals(BlockFace.UP, hit.closestDirection());
         assertEquals(.875, hit.blockHitLocation().getX(), 1e-6);
         assertEquals(.5, hit.blockHitLocation().getY(), .001);
         assertEquals(.5, hit.blockHitLocation().getZ(), .001);
+    }
+
+    @Test
+    void cauldronRayStartingInsideInteractionShape() throws ReflectiveOperationException {
+        HitData hit = castRay(StateTypes.CAULDRON, .84, .75, .5, -90, (float) Math.toDegrees(Math.atan(2)), 5);
+        assertNotNull(hit);
+        assertEquals(BlockFace.UP, hit.closestDirection());
+        assertEquals(.875, hit.blockHitLocation().getX(), 1e-6);
+        assertEquals(.68, hit.blockHitLocation().getY(), .001);
+    }
+
+    @Test
+    void stoneRayStartingInsideOrOnItsBoundary() throws ReflectiveOperationException {
+        HitData inside = castRay(StateTypes.STONE, .5, .5, .5, 0, 0, 4);
+        assertEquals(BlockFace.NORTH, inside.closestDirection());
+        assertEquals(.504, inside.blockHitLocation().getZ(), 1e-7);
+        HitData entering = castRay(StateTypes.STONE, .5, .5, 0, 0, 0, 4);
+        assertEquals(BlockFace.NORTH, entering.closestDirection());
+        assertEquals(.004, entering.blockHitLocation().getZ(), 1e-7);
+        assertNull(castRay(StateTypes.STONE, .5, .5, 1, 0, 0, 4));
+        assertNull(castRay(StateTypes.STONE, .5, .5, .5, 0, 0, .0001));
+        assertNull(castRay(StateTypes.STONE, .5, .5, .5, 0, 0, 0));
+    }
+
+    @Test
+    void rayEntryAndInsideTiesUseDifferentAxisOrders() {
+        VanillaShape stone = new VanillaShape(new SimpleCollisionBox(0, 0, 0));
+        Vector3d start = new Vector3d(.5, .5, .5);
+        // Unequal double components become equal in the client's float direction comparison.
+        Vector3d end = new Vector3d(1.50000001, 1.5, 1.5);
+        assertEquals(BlockFace.DOWN, stone.clip(CLIENT, start, end, 0, 0, 0).second());
+        assertEquals(BlockFace.UP, stone.clip(ClientVersion.V_1_13_2, start, end, 0, 0, 0).second());
+        assertEquals(BlockFace.WEST, stone.clip(CLIENT, new Vector3d(-1, -1, -1), start, 0, 0, 0).second());
+        assertNull(stone.clip(CLIENT, new Vector3d(-1, .5, .5), new Vector3d(0, .5, .5), 0, 0, 0));
+    }
+
+    private static HitData castRay(StateType type, double x, double y, double z, float yaw, float pitch, double distance)
+            throws ReflectiveOperationException {
+        WrappedBlockState state = WrappedBlockState.getDefaultState(CLIENT, type);
+        WrappedBlockState air = WrappedBlockState.getDefaultState(CLIENT, StateTypes.AIR);
+        CompensatedWorld world = mock(CompensatedWorld.class);
+        when(world.getBlock(anyInt(), anyInt(), anyInt())).thenReturn(air);
+        when(world.getBlock(0, 0, 0)).thenReturn(state);
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        CompensatedEntities entities = mock(CompensatedEntities.class);
+        entities.self = mock(PacketEntitySelf.class);
+        when(entities.self.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE)).thenReturn(distance);
+        setPlayerField(player, "compensatedWorld", world);
+        setPlayerField(player, "compensatedEntities", entities);
+        setPlayerField(player, "trigHandler", new TrigHandler(player));
+        player.x = x;
+        player.y = y;
+        player.z = z;
+        player.yaw = yaw;
+        player.pitch = pitch;
+
+        return WorldRayTrace.getNearestBlockHitResult(player, null, false, false, false);
     }
 
     private static void setPlayerField(GrimPlayer player, String name, Object value) throws ReflectiveOperationException {
@@ -189,10 +230,22 @@ class BlockGeometryTest {
         try (DataInputStream in = new DataInputStream(getClass().getResourceAsStream("/block-geometry/vanilla-shapes-java.bgeo"))) {
             BlockGeometry geometry = BlockGeometry.read(in, version.getProtocolVersion());
             WrappedBlockState stone = WrappedBlockState.getDefaultState(version, StateTypes.STONE);
-            assertTrue(geometry.collision(version, stone).at(0, 0, 0).isFullBlock());
+            assertTrue(geometry.collision(stone).at(0, 0, 0).isFullBlock());
+            // These states carry contextual sentinels in the archive and must reach Grim's player-dependent builders.
+            assertNull(geometry.collision(WrappedBlockState.getDefaultState(version, StateTypes.LILY_PAD)));
+            assertNull(geometry.outline(WrappedBlockState.getDefaultState(version, StateTypes.BREWING_STAND)));
             WrappedBlockState unknown = mock(WrappedBlockState.class);
             when(unknown.getGlobalId()).thenReturn(Integer.MAX_VALUE);
-            assertNull(geometry.collision(version, unknown));
+            assertNull(geometry.collision(unknown));
+        }
+    }
+
+    @Test
+    void legacyFarmlandKeepsItsPlayerHeightFallback() throws Exception {
+        ClientVersion version = ClientVersion.V_1_10;
+        try (DataInputStream in = new DataInputStream(getClass().getResourceAsStream("/block-geometry/vanilla-shapes-java.bgeo"))) {
+            assertNull(BlockGeometry.read(in, version.getProtocolVersion())
+                    .collision(WrappedBlockState.getDefaultState(version, StateTypes.FARMLAND)));
         }
     }
 

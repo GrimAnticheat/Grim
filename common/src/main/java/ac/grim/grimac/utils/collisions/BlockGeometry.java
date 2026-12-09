@@ -5,7 +5,6 @@ import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
-import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedInputStream;
@@ -43,14 +42,10 @@ public final class BlockGeometry {
 
     static @Nullable VanillaShape movement(ClientVersion client, WrappedBlockState block) {
         BlockGeometry table = forClient(client);
-        return table == null ? null : table.collision(client, block);
+        return table == null ? null : table.collision(block);
     }
 
-    public @Nullable VanillaShape collision(ClientVersion client, WrappedBlockState block) {
-        // These two Grim predictions depend on player state even for a static vanilla shape.
-        if (client.isOlderThanOrEquals(ClientVersion.V_1_12_2)
-                && (block.getType() == StateTypes.LILY_PAD
-                || (client == ClientVersion.V_1_10 && block.getType() == StateTypes.FARMLAND))) return null;
+    public @Nullable VanillaShape collision(WrappedBlockState block) {
         int id = block.getGlobalId();
         return id >= 0 && id < stateIds.length ? entries[stateIds[id]].collision : null;
     }
@@ -60,7 +55,7 @@ public final class BlockGeometry {
         return id >= 0 && id < stateIds.length && entries[stateIds[id]].exceedsCube;
     }
 
-    @Nullable VanillaShape outline(WrappedBlockState block) {
+    public @Nullable VanillaShape outline(WrappedBlockState block) {
         int id = block.getGlobalId();
         return id >= 0 && id < stateIds.length ? entries[stateIds[id]].outline : null;
     }
