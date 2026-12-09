@@ -130,7 +130,7 @@ public class PredictionEngine {
             }
 
             if (clientVelAfterInput.isKnockback()) {
-                player.checkManager.getKnockbackHandler().handlePredictionAnalysis(Math.sqrt(player.uncertaintyHandler.reduceOffset(resultAccuracy)));
+                player.checkManager.getKnockbackHandler().handlePredictionAnalysis(Math.sqrt(player.uncertaintyHandler.reduceOffset(resultAccuracy)), clientVelAfterInput.isFirstBreadKb());
             }
 
             if (clientVelAfterInput.isExplosion()) {
