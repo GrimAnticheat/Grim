@@ -72,6 +72,8 @@ import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionType;
 import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluid;
 import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluids;
+import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
@@ -1142,6 +1144,20 @@ public class GrimPlayer implements GrimUser {
             this.viaUserConnection = Via.getManager().getConnectionManager().getConnectedClient(uuid);
         }
         return this.viaUserConnection;
+    }
+
+    /** Block type the client mines. Global state IDs are relative to a protocol's palette. */
+    public StateType getClientMiningBlockType(WrappedBlockState state) {
+        StateType type = state.getType();
+        ClientVersion version = getClientVersion();
+        if (type.isAir() || version.isNewerThanOrEquals(PacketEvents.getAPI().getServerManager().getVersion().toClientVersion())) {
+            return type;
+        }
+        if (!ViaVersionUtil.isAvailable || getViaUserConnection() == null) {
+            // With translation on a proxy, only types represented in the client registry are known.
+            return WrappedBlockState.getDefaultState(version, type).getType();
+        }
+        return WrappedBlockState.getByGlobalId(version, getViaTranslatedClientBlockID(state.getGlobalId())).getType();
     }
 
     public int getViaTranslatedClientBlockID(int blockStateId) {
