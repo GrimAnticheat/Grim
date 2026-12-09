@@ -72,11 +72,17 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     testImplementation("org.mockito:mockito-core:5.14.2")
-    testRuntimeOnly(libs.packetevents.api)
+    testImplementation(libs.packetevents.api)
+    testRuntimeOnly(libs.viaversion)
     testRuntimeOnly(libs.netty)
     testRuntimeOnly(libs.grim.internal.shims)
     testRuntimeOnly("com.google.guava:guava:31.0.1-jre")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    // PacketEvents reads its item-component registry when the mining tests equip a tool.
+    testImplementation(libs.packetevents.netty.common)
+    testRuntimeOnly("net.kyori:adventure-nbt:${libs.versions.adventure.asProvider().get()}")
+    testRuntimeOnly("net.kyori:adventure-text-serializer-gson:${libs.versions.adventure.asProvider().get()}")
 }
 
 tasks.test {
