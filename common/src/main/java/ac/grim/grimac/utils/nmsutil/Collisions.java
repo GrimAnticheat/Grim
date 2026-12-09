@@ -9,7 +9,9 @@ import ac.grim.grimac.predictionengine.blockeffects.impl.BlockEffectsResolverV1_
 import ac.grim.grimac.predictionengine.blockeffects.impl.BlockEffectsResolverV1_21_5;
 import ac.grim.grimac.predictionengine.blockeffects.impl.BlockEffectsResolverV1_21_6;
 import ac.grim.grimac.utils.chunks.Column;
+import ac.grim.grimac.utils.collisions.BlockGeometry;
 import ac.grim.grimac.utils.collisions.CollisionData;
+import ac.grim.grimac.utils.collisions.VanillaShape;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
@@ -256,6 +258,8 @@ public final class Collisions {
 
     // This is mostly taken from Tuinity collisions
     public static boolean getCollisionBoxes(GrimPlayer player, SimpleCollisionBox wantedBB, List<SimpleCollisionBox> listOfBlocks, boolean onlyCheckCollide) {
+        final ClientVersion client = player.getClientVersion();
+        final BlockGeometry geometry = BlockGeometry.forClient(client);
         SimpleCollisionBox expandedBB = wantedBB.copy();
 
         boolean collided = addWorldBorder(player, wantedBB, listOfBlocks, onlyCheckCollide);
@@ -325,9 +329,19 @@ public final class Collisions {
                                     ((z == minBlockZ || z == maxBlockZ) ? 1 : 0);
 
                             final StateType type = data.getType();
-                            if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type))
+                            if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type)
+                                    || (geometry != null && geometry.exceedsCube(data)))
                                     && (edgeCount != 2 || type == StateTypes.PISTON_HEAD)) {
-                                final CollisionBox collisionBox = CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z);
+                                VanillaShape shape = geometry == null ? null : geometry.collision(data);
+                                if (shape != null) {
+                                    if (!onlyCheckCollide) {
+                                        shape.appendBoxes(listOfBlocks, x, y, z);
+                                    } else if (shape.isCollided(wantedBB, x, y, z)) {
+                                        return true;
+                                    }
+                                    continue;
+                                }
+                                final CollisionBox collisionBox = CollisionData.getData(type).fetch(player, client, data, x, y, z).offset(x, y, z);
                                 // Don't add to a list if we only care if the player intersects with the block
                                 if (!onlyCheckCollide) {
                                     collisionBox.downCast(listOfBlocks);
@@ -805,6 +819,8 @@ public final class Collisions {
 
     // Thanks Tuinity
     public static void forEachCollisionBox(@NotNull GrimPlayer player, @NotNull SimpleCollisionBox checkBox, @NotNull BlockAndPositionConsumer searchingFor) {
+        final ClientVersion client = player.getClientVersion();
+        final BlockGeometry geometry = BlockGeometry.forClient(client);
         int minBlockX = (int) Math.floor(checkBox.minX - COLLISION_EPSILON) - 1;
         int maxBlockX = (int) Math.floor(checkBox.maxX + COLLISION_EPSILON) + 1;
         int minBlockY = (int) Math.floor(checkBox.minY - COLLISION_EPSILON) - 1;
@@ -867,11 +883,14 @@ public final class Collisions {
                                     ((z == minBlockZ || z == maxBlockZ) ? 1 : 0);
 
                             final StateType type = data.getType();
-                            if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type))
+                            if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type)
+                                    || (geometry != null && geometry.exceedsCube(data)))
                                     && (edgeCount != 2 || type == StateTypes.PISTON_HEAD)) {
-                                final CollisionBox collisionBox = CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z);
-
-                                if (collisionBox.isIntersected(checkBox)) {
+                                VanillaShape shape = geometry == null ? null : geometry.collision(data);
+                                boolean intersects = shape != null ? shape.isIntersected(checkBox, x, y, z)
+                                        : CollisionData.getData(type).fetch(player, client, data, x, y, z)
+                                                .offset(x, y, z).isIntersected(checkBox);
+                                if (intersects) {
                                     searchingFor.accept(data, x, y, z);
                                 }
                             }

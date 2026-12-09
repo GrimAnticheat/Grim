@@ -34,7 +34,19 @@ repositories {
 }
 
 
+val blockGeometry = configurations.create("blockGeometry") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+tasks.processResources {
+    from(zipTree(blockGeometry.elements.map { it.single().asFile })) {
+        include("block-geometry/vanilla-shapes-java.bgeo", "block-geometry/provenance.json")
+    }
+}
+
 dependencies {
+    blockGeometry(libs.block.geometry)
     // compileOnly, not api: each platform bundles PE via its own JiJ/shade path,
     // so api() here would nest packetevents-api a second time (~4.2MB) in the jars.
     compileOnly(libs.packetevents.api)
@@ -72,14 +84,28 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
     testImplementation("org.mockito:mockito-core:5.14.2")
-    testRuntimeOnly(libs.packetevents.api)
+    testImplementation(libs.packetevents.api)
+    testRuntimeOnly(libs.viaversion)
     testRuntimeOnly(libs.netty)
     testRuntimeOnly(libs.grim.internal.shims)
     testRuntimeOnly("com.google.guava:guava:31.0.1-jre")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// CompensatedWorld and PacketEvents bind their block palettes to the first server in a JVM.
+val geometryFixture = "ac/grim/grimac/utils/collisions/BlockGeometryTest.class"
+val blockGeometryTest = tasks.register<Test>("blockGeometryTest") {
+    group = "verification"
+    description = "Tests Java block geometry with an isolated PacketEvents server palette."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    include(geometryFixture)
+}
+
 tasks.test {
+    dependsOn(blockGeometryTest)
+    exclude(geometryFixture)
     useJUnitPlatform()
     // The live-write regression resolves Grim's version without a server loader.
     systemProperty("GrimPlatformOverride", "bukkit")

@@ -725,11 +725,16 @@ public enum HitboxData implements HitBoxFactory {
     }
 
     public static CollisionBox getBlockHitbox(GrimPlayer player, StateType heldItem, ClientVersion version, WrappedBlockState block, boolean isTargetBlock, int x, int y, int z) {
+        BlockGeometry geometry = BlockGeometry.forClient(version);
+        if (geometry != null) {
+            VanillaShape outline = geometry.outline(block);
+            if (outline != null) return outline.at(x, y, z);
+        }
         HitboxData data = getData(block.getType());
 
         if (data == null) {
             // Fall back to collision boxes
-            return CollisionData.getRawData(block.getType()).getMovementCollisionBox(player, version, block, x, y, z);
+            return CollisionData.getRawData(block.getType()).fetch(player, version, block, x, y, z).offset(x, y, z);
         }
 
         return data.fetch(player, heldItem, version, block, isTargetBlock, x, y, z).offset(x, y, z);
