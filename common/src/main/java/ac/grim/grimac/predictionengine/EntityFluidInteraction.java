@@ -2,11 +2,7 @@ package ac.grim.grimac.predictionengine;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.chunks.Column;
-import ac.grim.grimac.utils.collisions.CollisionData;
-import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
-import ac.grim.grimac.utils.data.ShulkerData;
-import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.data.tags.SyncedTag;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
@@ -18,39 +14,44 @@ import ac.grim.grimac.utils.nmsutil.Materials;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
-import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.chunk.BaseChunk;
 import com.github.retrooper.packetevents.protocol.world.chunk.impl.v_1_18.Chunk_v1_18;
 import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluid;
-import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluids;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
-import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
-import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
-import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import lombok.Getter;
 
 import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.OptionalDouble;
 
+// < 26.3: height, eyes and current are tracked per fluid tag
 public class EntityFluidInteraction {
-    private final GrimPlayer player;
-    private final EnumMap<FluidTag, EntityFluidInteraction.Tracker> trackerByFluid = new EnumMap<>(FluidTag.class);
-    private final Map<Fluid, Tracker> fluidTrackers = new HashMap<>();
-    private final Map<FluidTag, CurrentAccumulator> currentAccumulators = new LinkedHashMap<>();
+
+    private static final boolean HAS_FLUID_COUNT = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_1);
+
+    protected final GrimPlayer player;
+    protected final EnumMap<FluidTag, Tracker> tagTrackers = new EnumMap<>(FluidTag.class);
 
     public EntityFluidInteraction(final GrimPlayer player, final FluidTag... fluids) {
         this.player = player;
         for (FluidTag tagKey : fluids) {
-            this.trackerByFluid.put(tagKey, new EntityFluidInteraction.Tracker());
-            this.currentAccumulators.put(tagKey, new CurrentAccumulator());
+            this.tagTrackers.put(tagKey, new Tracker(null));
         }
     }
 
+    public static EntityFluidInteraction create(final GrimPlayer player) {
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            return new EntityFluidInteractionV26_4(player, FluidTag.WATER, FluidTag.LAVA);
+        }
+
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
+            return new EntityFluidInteractionV26_3(player, FluidTag.WATER, FluidTag.LAVA);
+        }
+
+        return new EntityFluidInteraction(player, FluidTag.WATER, FluidTag.LAVA);
+    }
+
     public void update(final GrimPlayer player, final boolean ignoreCurrent) {
-        this.trackerByFluid.values().forEach(EntityFluidInteraction.Tracker::reset);
-        this.fluidTrackers.values().removeIf(Tracker::reset);
-        this.currentAccumulators.values().forEach(CurrentAccumulator::reset);
+        this.resetTrackers();
 
         SimpleCollisionBox aabb = player.boundingBox.copy().expand(-0.001);
 
@@ -68,7 +69,7 @@ public class EntityFluidInteraction {
         double aabbMinY = player.boundingBox.minY;
 
         int playerX = GrimMath.floor(player.lastX);
-        double playerEyeY = player.lastY + player.getEyeHeight() - 0.1111111119389534D;
+        double playerEyeY = player.lastY + player.getEyeHeight();
         int playerZ = GrimMath.floor(player.lastZ);
 
         for (int x = minX; x <= maxX; x++) {
@@ -87,86 +88,46 @@ public class EntityFluidInteraction {
                     WrappedBlockState block = player.compensatedWorld.getBlock(x, y, z);
                     FluidTag newFluid = Materials.isWater(player.getClientVersion(), block) ? FluidTag.WATER : FluidTag.LAVA;
 
-                    Tracker tracker;
-                    CurrentAccumulator accumulator = null;
-                    if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-                        Fluid fluidType = newFluid == FluidTag.WATER
-                                ? (Materials.isWaterSource(player.getClientVersion(), block) ? Fluids.WATER : Fluids.FLOWING_WATER)
-                                : (block.getLevel() == 0 ? Fluids.LAVA : Fluids.FLOWING_LAVA);
+                    Tracker tracker = this.getTracker(newFluid, x, y, z);
+                    if (tracker == null) continue;
 
-                        tracker = this.fluidTrackers.computeIfAbsent(fluidType, ignored -> new Tracker());
-                        if (!ignoreCurrent) {
-                            for (Map.Entry<FluidTag, CurrentAccumulator> entry : this.currentAccumulators.entrySet()) {
-                                if (getTag(entry.getKey()).contains(fluidType)) {
-                                    accumulator = entry.getValue();
-                                    break;
-                                }
-                            }
-                        }
-                    } else {
-                        tracker = this.getTrackerFor(newFluid);
-                        if (!ignoreCurrent) accumulator = this.currentAccumulators.get(newFluid);
+                    if (x == playerX && z == playerZ && playerEyeY >= (double) y) {
+                        tracker.eyesInside |= playerEyeY <= this.getFluidTopForCamera(block, newFluid, x, y, z, fluidHeightToWorld);
                     }
 
-                    if (tracker != null) {
-                        if (x == playerX && z == playerZ && playerEyeY >= (double) y) {
-                            tracker.eyesInside |= playerEyeY <= getFluidTopForCamera(player, block, newFluid, x, y, z, fluidHeightToWorld);
-                        }
+                    tracker.height = Math.max(fluidHeightToWorld - aabbMinY, tracker.height);
+                    if (ignoreCurrent) continue;
 
-                        tracker.height = Math.max(fluidHeightToWorld - aabbMinY, tracker.height);
-                        if (accumulator != null) {
-                            Vector3dm current = FluidTypeFlowing.getFlow(player, x, y, z);
-                            accumulator.height = Math.max(tracker.height, accumulator.height);
-                            if (accumulator.height < 0.4) {
-                                current = current.multiply(accumulator.height);
-                            }
+                    Tracker currentTracker = this.getCurrentTracker(tracker);
+                    if (currentTracker == null) continue;
 
-                            accumulator.accumulateCurrent(current);
-                        }
+                    CurrentAccumulator accumulator = currentTracker.getOrCreateCurrent();
+                    Vector3dm current = FluidTypeFlowing.getFlow(player, x, y, z);
+                    accumulator.height = Math.max(tracker.height, accumulator.height);
+                    if (accumulator.height < 0.4) {
+                        current = current.multiply(accumulator.height);
                     }
+
+                    accumulator.accumulateCurrent(current);
                 }
             }
         }
     }
 
-    private static final boolean HAS_FLUID_COUNT = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_1);
+    protected void resetTrackers() {
+        this.tagTrackers.values().forEach(Tracker::reset);
+    }
 
-    private static double getFluidTopForCamera(GrimPlayer player, WrappedBlockState block, FluidTag fluid, int x, int y, int z, double fluidTop) {
-        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)
-                && (fluid == FluidTag.WATER ? Materials.isWaterSource(player.getClientVersion(), block) : block.getLevel() == 0)
-                && hasSolidBottom(player, x, y + 1, z)) {
-            return y + 1.0;
-        }
+    protected Tracker getTracker(final FluidTag tag, final int x, final int y, final int z) {
+        return this.tagTrackers.get(tag);
+    }
 
+    protected Tracker getCurrentTracker(final Tracker tracker) {
+        return tracker;
+    }
+
+    protected double getFluidTopForCamera(final WrappedBlockState block, final FluidTag fluid, final int x, final int y, final int z, final double fluidTop) {
         return fluidTop;
-    }
-
-    private static boolean hasSolidBottom(GrimPlayer player, int x, int y, int z) {
-        WrappedBlockState state = player.compensatedWorld.getBlock(x, y, z);
-        StateType type = state.getType();
-
-        if (BlockTags.LEAVES.contains(type) || type == StateTypes.CHORUS_FLOWER || type == StateTypes.SCAFFOLDING) return false;
-        if (type == StateTypes.SNOW) return true;
-
-        if (Materials.isShulker(type)) {
-            for (ShulkerData shulker : player.compensatedWorld.openShulkerBoxes) {
-                if (shulker.blockPos != null && shulker.blockPos.x == x && shulker.blockPos.y == y && shulker.blockPos.z == z) {
-                    return state.getFacing() == BlockFace.UP;
-                }
-            }
-            return true;
-        }
-
-        SimpleCollisionBox[] boxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
-        int count = CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state).downCast(boxes);
-        for (int i = 0; i < count; i++) {
-            SimpleCollisionBox box = boxes[i];
-            if (box.minY == 0.0 && box.minX == 0.0 && box.minZ == 0.0 && box.maxX == 1.0 && box.maxZ == 1.0) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static boolean hasFluidAndLoaded(final CompensatedWorld level, final int x0, final int y0, final int z0, final int x1, final int y1, final int z1) {
@@ -203,20 +164,25 @@ public class EntityFluidInteraction {
         return hasFluidAndLoaded;
     }
 
-    private EntityFluidInteraction.Tracker getTrackerFor(final FluidTag fluid) {
-        return this.trackerByFluid.get(fluid);
+    public void applyCurrents(final GrimPlayer entity, final boolean fastFlow) {
+        if (this.isInFluid(FluidTag.WATER)) {
+            this.applyCurrentTo(FluidTag.WATER, entity, FluidProperties.WATER.flowScale(fastFlow));
+        }
+
+        if (this.isInFluid(FluidTag.LAVA)) {
+            this.applyCurrentTo(FluidTag.LAVA, entity, FluidProperties.LAVA.flowScale(fastFlow));
+        }
     }
 
-    public void applyCurrentTo(final FluidTag fluid, final GrimPlayer entity, final double scale) {
-        CurrentAccumulator accumulator = this.currentAccumulators.get(fluid);
-        if (accumulator != null) {
-            accumulator.applyCurrentTo(entity, scale);
+    private void applyCurrentTo(final FluidTag fluid, final GrimPlayer entity, final double scale) {
+        Tracker tracker = this.tagTrackers.get(fluid);
+        if (tracker != null && tracker.current != null) {
+            tracker.current.applyCurrentTo(entity, scale);
         }
     }
 
     public double getFluidHeight(final FluidTag fluid) {
-        if (this.player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) return getFluidHeight(getTag(fluid));
-        EntityFluidInteraction.Tracker tracker = this.trackerByFluid.get(fluid);
+        Tracker tracker = this.tagTrackers.get(fluid);
         return tracker != null ? tracker.height : 0.0;
     }
 
@@ -225,43 +191,60 @@ public class EntityFluidInteraction {
     }
 
     public boolean isEyeInFluid(final FluidTag fluid) {
-        if (this.player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) return isEyeInFluid(getTag(fluid));
-        EntityFluidInteraction.Tracker tracker = this.trackerByFluid.get(fluid);
+        Tracker tracker = this.tagTrackers.get(fluid);
         return tracker != null && tracker.eyesInside;
     }
 
-    private SyncedTag<Fluid> getTag(FluidTag fluid) {
-        return this.player.tagManager.fluid(fluid == FluidTag.WATER ? SyncedTags.WATER : SyncedTags.LAVA);
+    public double getFluidHeight(final SyncedTag<Fluid> tag) {
+        return 0.0;
     }
 
-    public double getFluidHeight(SyncedTag<Fluid> tag) {
-        double height = 0.0;
-        for (Map.Entry<Fluid, Tracker> entry : this.fluidTrackers.entrySet()) {
-            if (tag.contains(entry.getKey())) height = Math.max(height, entry.getValue().height);
-        }
-        return height;
-    }
-
-    public boolean isEyeInFluid(SyncedTag<Fluid> tag) {
-        for (Map.Entry<Fluid, Tracker> entry : this.fluidTrackers.entrySet()) {
-            if (entry.getValue().eyesInside && tag.contains(entry.getKey())) return true;
-        }
+    public boolean isEyeInFluid(final SyncedTag<Fluid> tag) {
         return false;
     }
 
-    private static class Tracker {
+    public double getMaxFluidHeight() {
+        return 0.0;
+    }
+
+    public float getFallDistanceMultiplier() {
+        return 1.0F;
+    }
+
+    public OptionalDouble getDrag() {
+        return OptionalDouble.empty();
+    }
+
+    @Getter
+    protected static class Tracker {
+        private final Fluid fluidType;
         private double height;
         private boolean eyesInside;
+        private CurrentAccumulator current;
+
+        public Tracker(final Fluid fluidType) {
+            this.fluidType = fluidType;
+        }
 
         public boolean reset() {
             boolean inactive = this.height == 0.0 && !this.eyesInside;
             this.height = 0.0;
             this.eyesInside = false;
+            if (this.current != null) {
+                this.current.reset();
+            }
             return inactive;
+        }
+
+        public CurrentAccumulator getOrCreateCurrent() {
+            if (this.current == null) {
+                this.current = new CurrentAccumulator();
+            }
+            return this.current;
         }
     }
 
-    private static class CurrentAccumulator {
+    protected static class CurrentAccumulator {
         private double height;
         private Vector3dm accumulatedCurrent = new Vector3dm();
         private int currentCount;
@@ -277,25 +260,27 @@ public class EntityFluidInteraction {
             this.currentCount++;
         }
 
+        public Vector3dm getImpulse(final GrimPlayer player, final double scale) {
+            if (this.currentCount == 0 || this.accumulatedCurrent.lengthSquared() < 1.0E-5F) return null;
+
+            Vector3dm current = player.inVehicle()
+                    ? VectorUtils.normalize(ClientVersion.V_26_1, this.accumulatedCurrent)
+                    : this.accumulatedCurrent.clone().multiply(1.0 / this.currentCount);
+            return current.multiply(scale);
+        }
+
         public void applyCurrentTo(final GrimPlayer player, final double scale) {
-            if (this.currentCount != 0 && !(this.accumulatedCurrent.lengthSquared() < 1.0E-5F)) {
-                Vector3dm current;
-                if (player.inVehicle()) {
-                    current = VectorUtils.normalize(ClientVersion.V_26_1, this.accumulatedCurrent);
-                } else {
-                    current = this.accumulatedCurrent.multiply(1.0 / this.currentCount);
-                }
+            Vector3dm current = this.getImpulse(player, scale);
+            if (current == null) return;
 
-                current = current.multiply(scale);
-                // Store the vector before handling 0.003, so knockback can use it
-                // However, do this after the multiplier, so that we don't have to recompute it
-                player.baseTickAddWaterPushing(current);
-                if (Math.abs(player.clientVelocity.getX()) < 0.003 && Math.abs(player.clientVelocity.getZ()) < 0.003 && current.length() < 0.0045000000000000005) {
-                    current = VectorUtils.normalize(ClientVersion.V_26_1, current).multiply(0.0045000000000000005);
-                }
-
-                player.baseTickAddVector(current);
+            // Store the vector before handling 0.003, so knockback can use it
+            // However, do this after the multiplier, so that we don't have to recompute it
+            player.baseTickAddWaterPushing(current);
+            if (Math.abs(player.clientVelocity.getX()) < 0.003 && Math.abs(player.clientVelocity.getZ()) < 0.003 && current.length() < 0.0045000000000000005) {
+                current = VectorUtils.normalize(ClientVersion.V_26_1, current).multiply(0.0045000000000000005);
             }
+
+            player.baseTickAddVector(current);
         }
     }
 }

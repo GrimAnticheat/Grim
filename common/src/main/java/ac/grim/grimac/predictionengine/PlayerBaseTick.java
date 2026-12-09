@@ -4,6 +4,8 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.data.tags.SyncedTag;
+import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.enums.Pose;
 import ac.grim.grimac.utils.latency.CompensatedEntities;
@@ -20,6 +22,7 @@ import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.attributes.EnvironmentAttributes;
+import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluid;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
@@ -64,8 +67,8 @@ public final class PlayerBaseTick {
         }
         updateSwimming(player);
 
-        // If in lava, fall distance is multiplied by 0.5
-        if (player.wasTouchingLava)
+        // If in lava, fall distance is multiplied by 0.5, 26.4 does this after moving
+        if (player.wasTouchingLava && player.getClientVersion().isOlderThan(ClientVersion.V_26_4))
             player.fallDistance *= 0.5;
 
         // You cannot crouch while flying, only shift - could be specific to 1.14?
@@ -117,7 +120,10 @@ public final class PlayerBaseTick {
         player.wasEyeInWater = player.fluidOnEyes == FluidTag.WATER;
         player.fluidOnEyes = null;
 
-        double d0 = player.lastY + player.getEyeHeight() - 0.1111111119389534D;
+        double d0 = player.lastY + player.getEyeHeight();
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_20_5)) {
+            d0 -= 0.1111111119389534D;
+        }
 
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
         if (riding != null && riding.isBoat && !player.vehicleData.boatUnderwater && player.boundingBox.maxY >= d0 && player.boundingBox.minY <= d0) {
@@ -274,14 +280,23 @@ public final class PlayerBaseTick {
             player.isSwimming = false;
         } else if (player.inVehicle()) {
             player.isSwimming = false;
-        } else if (player.isSwimming) {
-            player.isSwimming = player.lastSprinting && player.wasTouchingWater;
         } else {
-            // Requirement added in 1.17 to fix player glitching between two swimming states
-            // while swimming with feet in air and eyes in water
-            boolean feetInWater = player.getClientVersion().isOlderThan(ClientVersion.V_1_17)
-                    || player.compensatedWorld.getWaterFluidLevelAt(player.lastX, player.lastY, player.lastZ) > 0;
-            player.isSwimming = player.lastSprinting && player.wasEyeInWater && player.wasTouchingWater && feetInWater;
+            SyncedTag<Fluid> swimmable = player.tagManager.fluid(SyncedTags.SWIMMABLE);
+            boolean inSwimmable = player.isInFluid(swimmable);
+            if (player.isSwimming) {
+                player.isSwimming = player.lastSprinting && inSwimmable;
+            } else {
+                // Requirement added in 1.17 to fix player glitching between two swimming states
+                // while swimming with feet in air and eyes in water
+                boolean feetInSwimmable = player.getClientVersion().isOlderThan(ClientVersion.V_1_17)
+                        || swimmable.contains(player.compensatedWorld.getFluidAt(GrimMath.floor(player.lastX), GrimMath.floor(player.lastY), GrimMath.floor(player.lastZ)));
+
+                // 26.4 checks the eyes after this tick's fluid update, older versions use the previous tick
+                boolean underSwimmable = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)
+                        ? player.fluidInteraction.isEyeInFluid(swimmable)
+                        : player.wasEyeInWater && inSwimmable;
+                player.isSwimming = player.lastSprinting && underSwimmable && feetInSwimmable;
+            }
         }
     }
 
@@ -550,19 +565,16 @@ public final class PlayerBaseTick {
         player.wasWasTouchingWater = player.wasTouchingWater;
         player.wasTouchingWater = inWater;
         player.wasTouchingLava = inLava;
+        // 26.4 scales the fall distance by the fluids after moving instead
+        if (inWater && player.getClientVersion().isOlderThan(ClientVersion.V_26_4)) {
+            player.fallDistance = 0;
+        }
+
         if (player.isPushedByFluid()) {
-            if (inWater) {
-                player.fluidInteraction.applyCurrentTo(FluidTag.WATER, player, 0.014);
-            }
-
-            if (inLava) {
-                final boolean fastLava = SERVER_SUPPORT_ENVIRONMENT_ATTRIBUTES
-                        ? player.dimensionType.getAttributes().getOrDefault(EnvironmentAttributes.GAMEPLAY_FAST_LAVA)
-                        : player.dimensionType.isUltraWarm();
-
-                final double scale = fastLava ? 0.007 : 0.0023333333333333335;
-                player.fluidInteraction.applyCurrentTo(FluidTag.LAVA, player, scale);
-            }
+            final boolean fastLava = SERVER_SUPPORT_ENVIRONMENT_ATTRIBUTES
+                    ? player.dimensionType.getAttributes().getOrDefault(EnvironmentAttributes.GAMEPLAY_FAST_LAVA)
+                    : player.dimensionType.isUltraWarm();
+            player.fluidInteraction.applyCurrents(player, fastLava);
         }
 
         return inWater || inLava;

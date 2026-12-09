@@ -25,6 +25,7 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
     private double upperBoundSkippedThrough;
     private int acknowledgedTransaction = Integer.MIN_VALUE;
     private boolean hasUncertainty;
+    private boolean rotationUncertain;
 
     public SteppedEntityInterpolation(int interpolationInterval, SimpleCollisionBox position) {
         if (interpolationInterval <= 0) {
@@ -56,16 +57,28 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
             SteppedInterpolationUtils.copyBounds(positionBounds, segmentStartBounds);
         }
 
-        if (positionSync && path != null && applyDistantSnap(targetPosition, targetYaw, targetPitch, transaction)) {
+        // Only teleport packets carry an absolute position without being a position sync
+        boolean teleport = !relative && !positionSync && path != null;
+        if ((positionSync || teleport) && path != null && applyDistantSnap(path, teleport, targetPosition, targetYaw, targetPitch, transaction)) {
             return;
         }
 
-        boolean sameTargetPosition = hasPendingSteps && targetPosition.equals(state.targetPosition);
         SimpleCollisionBox previousTargetBounds = hasPendingSteps ? lastStep().positionBounds() : positionBounds;
+        // After a snap we may not know the client's target, so it can be anywhere the last step may end
+        boolean sameTargetPosition = hasPendingSteps && (state.pathTarget == null ? SteppedInterpolationUtils.minDistanceSquared(previousTargetBounds, targetPosition) == 0 : targetPosition.equals(state.pathTarget));
 
-        if (hasUncertainty && path instanceof SteppedPositionPath steppedPath && !SteppedInterpolationUtils.isPoint(previousTargetBounds)) {
+        if (path instanceof SteppedPositionPath steppedPath && (state.pathTarget == null || hasUncertainty && !SteppedInterpolationUtils.isPoint(previousTargetBounds))) {
+            enableProgressBounds();
             appendPathWithUncertainTarget(steppedPath, previousTargetBounds, targetPosition, targetYaw, targetPitch, transaction);
             return;
+        }
+
+        if (rotationUncertain && yaw != null) {
+            rotationUncertain = false;
+            // We can't tell whether this is the rotation the client is already turning to
+            if (sameTargetPosition) {
+                enableProgressBounds();
+            }
         }
 
         boolean mayIgnoreUpdate = (hasUncertainty && (sameTargetPosition || path == null)) || (sameTargetPosition && state.targetYaw == targetYaw && state.targetPitch == targetPitch);
@@ -149,6 +162,7 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
 
         clearPath();
         hasUncertainty = !SteppedInterpolationUtils.isPoint(position);
+        rotationUncertain = false;
         acknowledgedTransaction = Integer.MIN_VALUE;
     }
 
@@ -157,15 +171,19 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
         return positionBounds.copy();
     }
 
-    private boolean applyDistantSnap(Vector3d targetPosition, float targetYaw, float targetPitch, int transaction) {
+    private boolean applyDistantSnap(PositionPath path, boolean teleport, Vector3d targetPosition, float targetYaw, float targetPitch, int transaction) {
         SimpleCollisionBox previousBounds = positionBounds.copy();
         for (int stepIndex = state.currentStepIndex; stepIndex < state.steps.size(); stepIndex++) {
             previousBounds.encompass(state.steps.get(stepIndex).positionBounds());
         }
 
-        if (SteppedInterpolationUtils.maxDistanceSquared(previousBounds, targetPosition) <= SNAP_DISTANCE_SQUARED) {
+        // A position sync measures from the entity, a teleport from where it is interpolating to
+        SimpleCollisionBox snapOrigin = teleport && state.hasSteps() ? lastStep().positionBounds() : previousBounds;
+        if (SteppedInterpolationUtils.maxDistanceSquared(snapOrigin, targetPosition) <= SNAP_DISTANCE_SQUARED) {
             return false;
         }
+
+        boolean mustSnap = SteppedInterpolationUtils.minDistanceSquared(snapOrigin, targetPosition) > SNAP_DISTANCE_SQUARED;
 
         enableProgressBounds();
 
@@ -194,7 +212,31 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
 
         SimpleCollisionBox targetBounds = state.hasSteps() ? lastStep().positionBounds().copy() : SteppedInterpolationUtils.pointBounds(targetPosition);
         targetBounds.encompass(targetPosition.x, targetPosition.y, targetPosition.z);
-        appendOptionalStep(targetPosition, targetYaw, targetPitch, interpolationInterval, targetBounds, transaction);
+
+        boolean idle = !state.hasSteps();
+        Vector3d previousPathTarget = state.pathTarget;
+        if (mustSnap && idle) {
+            // An idle entity is simply placed at the new position
+            appendOptionalStep(targetPosition, targetYaw, targetPitch, 0, targetBounds, transaction);
+        } else if (!mustSnap && path instanceof SteppedPositionPath steppedPath) {
+            // The entity may still be close enough to follow the path instead of snapping
+            SimpleCollisionBox pathBounds = targetBounds.copy();
+            int pathDuration = 0;
+            for (SteppedPositionPath.Step step : steppedPath.getSteps()) {
+                pathBounds.encompass(step.x(), step.y(), step.z());
+                pathDuration += step.tickOffset();
+            }
+
+            appendOptionalStep(targetPosition, targetYaw, targetPitch, Math.max(interpolationInterval, pathDuration), pathBounds, transaction);
+            appendOptionalStep(targetPosition, targetYaw, targetPitch, 0, targetBounds, transaction);
+        } else {
+            appendOptionalStep(targetPosition, targetYaw, targetPitch, interpolationInterval, targetBounds, transaction);
+        }
+
+        // A snap leaves an idle client's old target in place, and may or may not move an active one
+        state.pathTarget = mustSnap && idle ? previousPathTarget : null;
+        // The snap also turns the entity, and an active interpolation adds that turn to its target rotation
+        rotationUncertain = !idle;
 
         positionBounds.encompass(targetPosition.x, targetPosition.y, targetPosition.z);
         return true;
