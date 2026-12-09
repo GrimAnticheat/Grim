@@ -134,9 +134,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
                 VelocityData velocityData = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
 
-                if (firstBreadOnlyKnockback != null) { // Don't require kb twice
-                    velocityData.offset = data.offset;
-                }
+                // Don't require kb twice: if it was met as first bread, this is the offset it was met with
+                velocityData.offset = data.offset;
 
                 lastKnockbackKnownTaken.add(velocityData);
 
@@ -204,6 +203,15 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             // 100% known kb was taken
             if (player.likelyKB != null) {
                 player.likelyKB.offset = Math.min(player.likelyKB.offset, offset);
+            }
+        }
+
+        // Knockback met as first bread stays queued unless its vector was the one picked. A knockback of about zero is
+        // met by the tick it hides in, which picks another vector, and the tick after is already past it
+        if (player.firstBreadKB != null && player.firstBreadKB.offset <= offsetToFlag) {
+            VelocityData queued = firstBreadMap.peek();
+            if (queued != null && queued.transaction == player.firstBreadKB.transaction) {
+                queued.offset = player.firstBreadKB.offset;
             }
         }
 
