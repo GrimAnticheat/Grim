@@ -154,9 +154,11 @@ public class PacketEntitySelf extends PacketEntity {
 
     @Override
     public void addPotionEffect(PotionType effect, int amplifier) {
-        if (effect == PotionTypes.MINING_FATIGUE && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3)) {
-            // MobEffectInstance clamps the signed legacy amplifier before the client uses it.
-            amplifier = GrimMath.clamp(amplifier, 0, 255);
+        if (effect == PotionTypes.MINING_FATIGUE || effect == PotionTypes.HASTE || effect == PotionTypes.CONDUIT_POWER) {
+            // MobEffectInstance clamps VarInts since 1.20.5. Older clients receive signed bytes.
+            amplifier = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5)
+                    ? GrimMath.clamp(amplifier, 0, 255)
+                    : GrimMath.clamp(amplifier, Byte.MIN_VALUE, Byte.MAX_VALUE);
         }
         if (effect == PotionTypes.BLINDNESS && !hasPotionEffect(PotionTypes.BLINDNESS)) {
             player.checkManager.get(SprintD.class).startedSprintingBeforeBlind = player.isSprinting;
