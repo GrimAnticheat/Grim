@@ -52,10 +52,7 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.GhostBlockDetector;
 import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.utils.anticheat.update.*;
-import ac.grim.grimac.utils.latency.CompensatedCameraEntity;
-import ac.grim.grimac.utils.latency.CompensatedCooldown;
-import ac.grim.grimac.utils.latency.CompensatedFireworks;
-import ac.grim.grimac.utils.latency.CompensatedInventory;
+import ac.grim.grimac.utils.latency.*;
 import ac.grim.grimac.utils.team.TeamHandler;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -94,6 +91,7 @@ public class CheckManager implements BasicReloadable {
                 // processors that must run before checks
                 .put(PacketOrderProcessor.class, player.packetOrderProcessor)
                 .put(AimProcessor.class, new AimProcessor(player))
+                .put(CompensatedTickingState.class, player.tickingState)
 
                 // other non-check processors
                 .put(GhostBlockDetector.class, new GhostBlockDetector(player))

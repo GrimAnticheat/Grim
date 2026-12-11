@@ -29,7 +29,7 @@ public class TimerLimit extends Timer {
             }
 
             // Reset the violation by 1 movement
-            timerBalanceRealTime -= 50e6;
+            timerBalanceRealTime -= player.tickingState.getMaxNanosPerTick();
         }
 
         limitFallBehind();
