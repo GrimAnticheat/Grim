@@ -6,7 +6,6 @@ import ac.grim.grimac.api.event.events.GrimTeleportEvent;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.impl.badpackets.BadPacketsN;
 import ac.grim.grimac.checks.type.PostPredictionListener;
-import ac.grim.grimac.events.packets.PositionPerTickGuard;
 import ac.grim.grimac.platform.api.entity.GrimEntity;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
@@ -31,6 +30,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClientTickEnd;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerPosition;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
@@ -303,7 +303,12 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             // This must be done after setting the sent teleport, otherwise we lose velocity data
             requiredSetBack = data;
             // Send after tracking to fix race condition
-            PositionPerTickGuard.sendSetbackPosition(player, new WrapperPlayClientPlayerPosition(new Vector3d(position.getX(), y, position.getZ()), data.isOnGround()), teleportId);
+            // 26.3+ kicks for a second position before CLIENT_TICK_END, so give the injected one its own client tick
+            final Object channel = player.user.getChannel();
+            final boolean ownTick = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_3);
+            if (ownTick) PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientClientTickEnd());
+            PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientPlayerPosition(new Vector3d(position.getX(), y, position.getZ()), data.isOnGround()));
+            if (ownTick) PacketEvents.getAPI().getProtocolManager().receivePacketSilently(channel, new WrapperPlayClientClientTickEnd());
             PacketEvents.getAPI().getProtocolManager().sendPacketSilently(player.user.getChannel(), new WrapperPlayServerPlayerPositionAndLook(position.getX(), position.getY(), position.getZ(), 0, 0, data.getTeleportData().getFlags().getMask(), teleportId, false));
             // Dual fire: packet-level signal for anticheat compat (GrimTeleportEvent),
             // semantic signal for admin/observability consumers (GrimPlayerSetbackEvent).

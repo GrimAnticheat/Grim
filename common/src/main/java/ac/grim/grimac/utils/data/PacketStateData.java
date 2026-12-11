@@ -3,7 +3,6 @@ package ac.grim.grimac.utils.data;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.util.Vector3d;
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerPosition;
 import lombok.Getter;
 
 // This is to keep all the packet data out of the main player class
@@ -42,12 +41,6 @@ public class PacketStateData {
 
     // If true, the player's rotation was forced to the horse's rotation only on 1.13-
     public boolean horseInteractCausedForcedRotation = false;
-
-    // 26.3+ position-per-tick state, see PositionPerTickGuard
-    public boolean serverReceivedPositionThisTick = false;
-    public WrapperPlayClientPlayerPosition pendingSetbackPosition = null;
-    public int pendingSetbackTeleportId = 0;
-    public int positionsCancelledThisTick = 0;
 
     public void setSlowedByUsingItem(boolean slowedByUsingItem) {
         slowedByUsingItemSlot = slowedByUsingItem ? lastSlotSelected : Integer.MIN_VALUE;
