@@ -33,6 +33,9 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     private VelocityData firstBreadOnlyKnockback = null;
     @Getter
     private boolean knockbackPointThree = false;
+    // What the first bread knockback itself was met with this tick. Its offset is also lowered by the vector of the
+    // knockback before it, and that one being met says nothing about this one
+    private double firstBreadMet = Integer.MAX_VALUE;
 
     private double offsetToFlag;
     private double maxAdv, immediate, ceiling, multiplier;
@@ -134,9 +137,8 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             } else if (data.transaction < transactionID) { // This kb has 100% arrived to the player
                 VelocityData velocityData = new VelocityData(data.entityID, data.transaction, data.isSetback, data.vector);
 
-                if (firstBreadOnlyKnockback != null) { // Don't require kb twice
-                    velocityData.offset = data.offset;
-                }
+                // Don't require kb twice: if it was met as first bread, this is the offset it was met with
+                velocityData.offset = data.offset;
 
                 lastKnockbackKnownTaken.add(velocityData);
 
@@ -165,7 +167,11 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
         knockbackPointThree = knockbackPointThree || isPointThree;
     }
 
-    public void handlePredictionAnalysis(double offset) {
+    public void handlePredictionAnalysis(double offset, boolean firstBread) {
+        if (firstBread) {
+            firstBreadMet = Math.min(firstBreadMet, offset);
+        }
+
         if (player.firstBreadKB != null) {
             player.firstBreadKB.offset = Math.min(player.firstBreadKB.offset, offset);
         }
@@ -178,6 +184,9 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         double offset = predictionComplete.getOffset();
+        double firstBreadMet = this.firstBreadMet;
+        this.firstBreadMet = Integer.MAX_VALUE;
+
         if (!predictionComplete.isChecked() || predictionComplete.getData().isTeleport()) {
             forceExempt();
             return;
@@ -204,6 +213,21 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
             // 100% known kb was taken
             if (player.likelyKB != null) {
                 player.likelyKB.offset = Math.min(player.likelyKB.offset, offset);
+            }
+        }
+
+        // A knockback small enough to hide in a tick is met by that tick. With no other knockback this tick, the one
+        // hiding is the first bread one
+        if (wasZero && player.likelyKB == null) {
+            firstBreadMet = Math.min(firstBreadMet, offset);
+        }
+
+        // Knockback met as first bread stays queued unless its vector was the one picked. A knockback of about zero is
+        // met by the tick it hides in, which picks another vector, and the tick after is already past it
+        if (player.firstBreadKB != null && firstBreadMet <= offsetToFlag) {
+            VelocityData queued = firstBreadMap.peek();
+            if (queued != null && queued.transaction == player.firstBreadKB.transaction) {
+                queued.offset = firstBreadMet;
             }
         }
 

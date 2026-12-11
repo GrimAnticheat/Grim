@@ -489,6 +489,14 @@ public class PointThreeEstimator {
         return maxYTraveled;
     }
 
+    // How far the ticks hidden before a new velocity can have sunk in stuck speed. Each starts from zero velocity and
+    // moves by scaled gravity, and the tick that takes the total over the threshold is sent
+    public double getHiddenStuckSink(VectorData vector) {
+        double perTick = iterateGravity(player, 0) * vector.stuckSpeedMultiplier.getY();
+        if (perTick >= 0) return 0;
+        return perTick * Math.floor(player.getMovementThreshold() / -perTick);
+    }
+
     private double iterateGravity(GrimPlayer player, double y) {
         final OptionalInt levitation = player.compensatedEntities.getPotionLevelForPlayer(PotionTypes.LEVITATION);
         if (levitation.isPresent()) {
