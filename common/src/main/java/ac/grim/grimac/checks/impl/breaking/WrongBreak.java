@@ -98,7 +98,8 @@ public class WrongBreak extends Check implements BlockBreakListener {
         if (blockBreak.action == DiggingAction.FINISHED_DIGGING) {
             final Vector3i pos = blockBreak.position;
 
-            // A cancel/resume or a modern instant break can leave the client's previous mining position intact.
+            // when a player looks away from the mined block, they send a cancel, and if they look at it again, they don't send another start. (thanks mojang!)
+            // A modern instant break can also leave the previous mining position intact.
             if (isExpectedFinish(pos)) {
                 rememberedTarget = pos;
                 lastBlock = pos;

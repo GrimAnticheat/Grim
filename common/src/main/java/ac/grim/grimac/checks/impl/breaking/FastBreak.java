@@ -39,9 +39,12 @@ public class FastBreak extends Check implements BlockBreakListener, PacketReceiv
     }
 
     private record Target(Vector3i position, int serverStateId, StateType clientType) {}
+    // The block the player is currently breaking
     private Target target;
     private boolean awaitingSwing;
-    // Maximum damage sampled for the current attempt, including changes in tool or ground status.
+    // The maximum amount of damage the player deals to the block
+    //
+    // Includes changes in tool or ground status during the current attempt.
     double maximumBlockDamage;
     // The last time a finish digging packet was sent, to enforce 0.3-second delay after non-instabreak
     long lastFinishBreak = 0;
@@ -60,15 +63,17 @@ public class FastBreak extends Check implements BlockBreakListener, PacketReceiv
         if (blockBreak.action == DiggingAction.START_DIGGING) {
             long now = System.currentTimeMillis();
             StateType type = player.getClientMiningBlockType(blockBreak.block);
+            // Exempt all blocks that do not exist in the player version
             if (type.isAir() || EXEMPT_STATES.contains(type)) {
                 clearTarget();
                 return;
             }
 
-            // From 1.14.4 onward an instant break leaves the client's previous mining position intact.
+            // FIXME: getBlockDamage might not return the correct value if the player switched slots before this
             double damage = BlockBreakSpeed.getBlockDamage(player, player.inventory.getHeldItem(), type);
+            // From 1.14.4 onward an instant break leaves the client's previous mining position intact.
             if (damage < 1) {
-                startBreak = now - (target == null ? 50 : 0);
+                startBreak = now - (target == null ? 50 : 0); // ???
                 target = new Target(blockBreak.position, blockBreak.block.getGlobalId(), type);
                 awaitingSwing = false;
                 maximumBlockDamage = damage;
@@ -117,6 +122,7 @@ public class FastBreak extends Check implements BlockBreakListener, PacketReceiv
         maximumBlockDamage = 0;
         // Since 1.14.4 a restored block at the same position can be mined again without another START.
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14_4)) {
+            // also set start time because the breaking netcode is fucked on 1.14.4+
             startBreak = lastFinishBreak;
             awaitingSwing = false;
         } else {

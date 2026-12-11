@@ -1150,6 +1150,8 @@ public class GrimPlayer implements GrimUser {
     public StateType getClientMiningBlockType(WrappedBlockState state) {
         StateType type = state.getType();
         ClientVersion version = getClientVersion();
+        // If client is older than the server, fetch block client actually sees from via
+        // otherwise just return the server-side block (since if client is >= server version the block is guaranteed to exist in client version)
         if (type.isAir() || version.isNewerThanOrEquals(PacketEvents.getAPI().getServerManager().getVersion().toClientVersion())) {
             return type;
         }
@@ -1157,6 +1159,9 @@ public class GrimPlayer implements GrimUser {
             // With translation on a proxy, only types represented in the client registry are known.
             return WrappedBlockState.getDefaultState(version, type).getType();
         }
+        // TODO this lazy loads PacketEvents mappings for older versions for clients on versions older than the servers, increasing memory usage
+        //  * its the only thing we use non-native mappings for behind ViaVersion
+        //  * can we translate back "up" to server version and run check against server version to avoid loading older registries?
         return WrappedBlockState.getByGlobalId(version, getViaTranslatedClientBlockID(state.getGlobalId())).getType();
     }
 
