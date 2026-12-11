@@ -2,6 +2,7 @@ package ac.grim.grimac.manager;
 
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
+import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.math.GrimMath;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
@@ -11,8 +12,9 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import org.jetbrains.annotations.NotNull;
 
-public class AttackCooldownHandler extends GrimProcessor implements PacketReceiveListener {
+public class AttackCooldownHandler extends GrimProcessor implements PreViaPacketReceiveListener, PacketReceiveListener {
     private int ticksSinceLastSwing;
     private ItemStack stack = ItemStack.EMPTY;
     // Since we don't know when the client ticks, we call updateHeldItem() when the held item changes,
@@ -26,7 +28,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PacketReceiv
     }
 
     @Override
-    public void onPacketReceive(final PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (isAnimation(event.getPacketType())) {
             // FIXME: should only run when the click misses
             reset();
@@ -39,7 +41,10 @@ public class AttackCooldownHandler extends GrimProcessor implements PacketReceiv
                 reset();
             }
         }
+    }
 
+    @Override
+    public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         if (isTickPacket(event.getPacketType())) {
             if (!stackChanged) {
                 ++ticksSinceLastSwing;

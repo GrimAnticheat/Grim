@@ -2,10 +2,7 @@ package ac.grim.grimac.checks.impl.badpackets;
 
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.type.BlockBreakListener;
-import ac.grim.grimac.checks.type.BlockPlaceCheck;
-import ac.grim.grimac.checks.type.BlockPlaceListener;
-import ac.grim.grimac.checks.type.PacketReceiveListener;
+import ac.grim.grimac.checks.type.*;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.BlockBreak;
 import ac.grim.grimac.utils.anticheat.update.BlockPlace;
@@ -15,9 +12,10 @@ import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "BadPacketsH", stableKey = "grim.badpackets.unexpected_sequence", description = "Sent unexpected sequence id", experimental = true)
-public class BadPacketsH extends BlockPlaceCheck implements PacketReceiveListener, BlockPlaceListener, BlockBreakListener {
+public class BadPacketsH extends BlockPlaceCheck implements PreViaPacketReceiveListener, BlockPlaceListener, BlockBreakListener {
     private static final Verbose V = Verbose.of("expected={sint}, id={sint}");
 
     private int lastSequence;
@@ -33,7 +31,7 @@ public class BadPacketsH extends BlockPlaceCheck implements PacketReceiveListene
     }
 
     @Override
-    public void onPacketReceive(PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.USE_ITEM
                 && shouldCancel(new WrapperPlayClientUseItem(event).getSequence())) {
             event.setCancelled(true);
@@ -42,14 +40,14 @@ public class BadPacketsH extends BlockPlaceCheck implements PacketReceiveListene
     }
 
     @Override
-    public void onBlockPlace(BlockPlace place) {
+    public void onBlockPlace(@NotNull BlockPlace place) {
         if (shouldCancel(place.sequence) && shouldCancel()) {
             place.resync();
         }
     }
 
     @Override
-    public void onBlockBreak(BlockBreak blockBreak) {
+    public void onBlockBreak(@NotNull BlockBreak blockBreak) {
         switch (blockBreak.action) {
             case START_DIGGING, FINISHED_DIGGING -> {
                 if (shouldCancel(blockBreak.sequence)) {

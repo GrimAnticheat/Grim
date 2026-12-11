@@ -30,7 +30,7 @@ public class ChatC extends Check implements PreViaPacketReceiveListener {
     private @Nullable Predicate<String> exemptRegex;
 
     @Override
-    public void onPreViaPacketReceive(PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.CHAT_MESSAGE) {
             check(new WrapperPlayClientChatMessage(event).getMessage(), event);
         }
