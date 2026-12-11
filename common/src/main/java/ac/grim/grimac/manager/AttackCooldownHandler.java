@@ -2,27 +2,45 @@ package ac.grim.grimac.manager;
 
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
+import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.math.GrimMath;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 
-public class AttackCooldownHandler extends GrimProcessor implements PacketReceiveListener {
-    private int ticksSinceLastSwing;
+public class AttackCooldownHandler extends GrimProcessor implements PreViaPacketReceiveListener, PacketReceiveListener {
+    // Resets on every swing and held item change, so it runs low, which is what the attack slowdown needs
+    private int minTicksSinceLastSwing;
+    // The client's own count (Player#attackStrengthTicker) as far as its packets show it. It only resets where the client
+    // surely does: an attack (PacketPlayerAttack), a stab, a new player that has loaded. The client also resets after a miss, when it lets go
+    // of a half mined block and when its main hand changes item, which no packet tells us for sure, so this is never
+    // below the client's. It counts tick ends, so before 1.21.2 and until the first reset it stays at
+    // Integer.MAX_VALUE: the client could have any charge
+    private int maxTicksSinceLastSwing = Integer.MAX_VALUE;
     private ItemStack stack = ItemStack.EMPTY;
     // Since we don't know when the client ticks, we call updateHeldItem() when the held item changes,
-    // but that means ticksSinceLastSwing is incremented after it gets reset. This is wrong, so we
-    // compensate for that by not incrementing ticksSinceLastSwing if updateHeldItem() was called
+    // but that means minTicksSinceLastSwing is incremented after it gets reset. This is wrong, so we
+    // compensate for that by not incrementing minTicksSinceLastSwing if updateHeldItem() was called
     // (and the held item changed) before the tick packet.
     private boolean stackChanged;
 
     public AttackCooldownHandler(GrimPlayer player) {
         super(player);
+    }
+
+    @Override
+    public void onPreViaPacketReceive(final PacketReceiveEvent event) {
+        // Before via, where a 1.21.2+ client's tick ends reach us on an older server too
+        if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTickPreVia()
+                && maxTicksSinceLastSwing != Integer.MAX_VALUE) {
+            ++maxTicksSinceLastSwing;
+        }
     }
 
     @Override
@@ -37,20 +55,37 @@ public class AttackCooldownHandler extends GrimProcessor implements PacketReceiv
             if (packet.getAction() == DiggingAction.CANCELLED_DIGGING && packet.getBlockFace() == BlockFace.DOWN) {
                 // FIXME: this could also be triggered by switching targets while looking at the bottom face of a block
                 reset();
+            } else if (packet.getAction() == DiggingAction.STAB) {
+                // The client sets its charge to 0 right after it sends a stab (Player#onAttack), and on 26.x no swing
+                // goes with the stab. FastStab reads the charge for this stab before here, in its pre prediction listener
+                reset();
+                resetMaximum();
             }
         }
 
         if (isTickPacket(event.getPacketType())) {
             if (!stackChanged) {
-                ++ticksSinceLastSwing;
+                ++minTicksSinceLastSwing;
             }
             updateHeldItem(true);
             stackChanged = false;
         }
+
+        // A new LocalPlayer starts at 0 and doesn't tick until it has loaded, so both counts start over. Only 1.21.4+
+        // clients send this once they have, on older ones skipping it only keeps the maximum higher
+        if (event.getPacketType() == PacketType.Play.Client.PLAYER_LOADED && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)) {
+            reset();
+            resetMaximum();
+        }
     }
 
     public void reset() {
-        ticksSinceLastSwing = 0;
+        minTicksSinceLastSwing = 0;
+    }
+
+    public void resetMaximum() {
+        // With no tick ends to count it back up with, it stays unknown
+        if (player.supportsEndTickPreVia()) maxTicksSinceLastSwing = 0;
     }
 
     // called on client tick and whenever the slot gets updated
@@ -66,7 +101,18 @@ public class AttackCooldownHandler extends GrimProcessor implements PacketReceiv
         stack = held;
     }
 
-    public float getMinimumProgress() {
-        return GrimMath.clamp(((float) ticksSinceLastSwing + 0.5F) / (float) (1d / player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED) * 20.0D), 0, 1);
+    /** Player#getAttackStrengthScale(partialTick) on the lowest count the client could have */
+    public float getMinimumProgress(float partialTick) {
+        return progress(minTicksSinceLastSwing, partialTick, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
+    }
+
+    /** Player#getAttackStrengthScale(partialTick) on the highest count the client could have */
+    public float getMaximumProgress(float partialTick) {
+        return progress(maxTicksSinceLastSwing, partialTick, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
+    }
+
+    /** Player#getAttackStrengthScale(partialTick), in the client's float math */
+    public static float progress(int ticks, float partialTick, double attackSpeed) {
+        return GrimMath.clamp((ticks + partialTick) / (float) (1d / attackSpeed * 20.0D), 0, 1);
     }
 }
