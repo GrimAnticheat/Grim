@@ -72,6 +72,8 @@ import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.dimension.DimensionType;
 import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluid;
 import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluids;
+import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
@@ -1142,6 +1144,25 @@ public class GrimPlayer implements GrimUser {
             this.viaUserConnection = Via.getManager().getConnectionManager().getConnectedClient(uuid);
         }
         return this.viaUserConnection;
+    }
+
+    /** Block type the client mines. Global state IDs are relative to a protocol's palette. */
+    public StateType getClientMiningBlockType(WrappedBlockState state) {
+        StateType type = state.getType();
+        ClientVersion version = getClientVersion();
+        // If client is older than the server, fetch block client actually sees from via
+        // otherwise just return the server-side block (since if client is >= server version the block is guaranteed to exist in client version)
+        if (type.isAir() || version.isNewerThanOrEquals(PacketEvents.getAPI().getServerManager().getVersion().toClientVersion())) {
+            return type;
+        }
+        if (!ViaVersionUtil.isAvailable || getViaUserConnection() == null) {
+            // With translation on a proxy, only types represented in the client registry are known.
+            return WrappedBlockState.getDefaultState(version, type).getType();
+        }
+        // TODO this lazy loads PacketEvents mappings for older versions for clients on versions older than the servers, increasing memory usage
+        //  * its the only thing we use non-native mappings for behind ViaVersion
+        //  * can we translate back "up" to server version and run check against server version to avoid loading older registries?
+        return WrappedBlockState.getByGlobalId(version, getViaTranslatedClientBlockID(state.getGlobalId())).getType();
     }
 
     public int getViaTranslatedClientBlockID(int blockStateId) {
