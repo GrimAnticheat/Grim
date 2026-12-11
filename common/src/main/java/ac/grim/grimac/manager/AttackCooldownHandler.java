@@ -71,9 +71,10 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
             stackChanged = false;
         }
 
-        // A new LocalPlayer starts at 0 and doesn't tick until it has loaded. Only 1.21.4+ clients send this once they
-        // have, on older ones skipping it only keeps the count higher
+        // A new LocalPlayer starts at 0 and doesn't tick until it has loaded, so both counts start over. Only 1.21.4+
+        // clients send this once they have, on older ones skipping it only keeps the maximum higher
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_LOADED && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)) {
+            reset();
             resetMaximum();
         }
     }
@@ -100,16 +101,14 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         stack = held;
     }
 
-    public float getMinimumProgress() {
-        return progress(minTicksSinceLastSwing, 0.5F, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
+    /** Player#getAttackStrengthScale(partialTick) on the lowest count the client could have */
+    public float getMinimumProgress(float partialTick) {
+        return progress(minTicksSinceLastSwing, partialTick, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
     }
 
-    /**
-     * What the client goes by when it decides if it may attack or stab: Minecraft#startAttack calls
-     * Player#cannotAttackWithItem(stack, 0), which adds that 0 to the ticks where the minimum's damage scale adds 0.5F
-     */
-    public float getMaximumProgress() {
-        return progress(maxTicksSinceLastSwing, 0, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
+    /** Player#getAttackStrengthScale(partialTick) on the highest count the client could have */
+    public float getMaximumProgress(float partialTick) {
+        return progress(maxTicksSinceLastSwing, partialTick, player.compensatedEntities.self.getAttributeValue(Attributes.ATTACK_SPEED));
     }
 
     /** Player#getAttackStrengthScale(partialTick), in the client's float math */

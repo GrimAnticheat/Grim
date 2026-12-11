@@ -105,8 +105,8 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
             final boolean hasNegativeKB = knockbackLevel < 0;
 
             final boolean isLegacyPlayer = player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8);
-            // assume cooldown is full on 1.8 servers
-            final boolean sufficientCooldownProgress = isLegacyPlayer || player.attackCooldown.getMinimumProgress() > 0.9F;
+            // assume cooldown is full on 1.8 servers. Player#attack reads getAttackStrengthScale(0.5F)
+            final boolean sufficientCooldownProgress = isLegacyPlayer || player.attackCooldown.getMinimumProgress(0.5F) > 0.9F;
 
             if (!isLegacyPlayer) {
                 knockbackLevel = Math.max(knockbackLevel, 0);

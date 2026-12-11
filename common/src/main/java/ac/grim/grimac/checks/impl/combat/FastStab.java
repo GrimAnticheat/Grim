@@ -46,7 +46,8 @@ public class FastStab extends Check implements PrePredictionPacketReceiveListene
         ItemMinimumAttackCharge minimum = player.inventory.getHeldItem().getComponentOr(ComponentTypes.MINIMUM_ATTACK_CHARGE, null);
         if (minimum == null) return;
 
-        float charge = player.attackCooldown.getMaximumProgress();
+        // Minecraft#startAttack only stabs if Player#cannotAttackWithItem(stack, 0) lets it, which adds that 0 to the ticks
+        float charge = player.attackCooldown.getMaximumProgress(0);
         if (charge < minimum.getValue() && flag(V.write(verbose()).f32(charge).f32(minimum.getValue())) && shouldModifyPackets()) {
             event.setCancelled(true);
             player.onPacketCancel();
