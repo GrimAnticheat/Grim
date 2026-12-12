@@ -120,7 +120,6 @@ public class CheckManager implements BasicReloadable {
                 .put(BadPacketsA.class, new BadPacketsA(player))
                 .put(BadPacketsB.class, new BadPacketsB(player))
                 .put(BadPacketsC.class, new BadPacketsC(player))
-                .put(BadPacketsD.class, new BadPacketsD(player))
                 .put(BadPacketsE.class, new BadPacketsE(player))
                 .put(BadPacketsF.class, new BadPacketsF(player))
                 .put(BadPacketsG.class, new BadPacketsG(player))
@@ -257,6 +256,9 @@ public class CheckManager implements BasicReloadable {
                 .put(Timer.class, new Timer(player))
                 .put(TimerLimit.class, new TimerLimit(player))
                 .put(VehicleTimer.class, new VehicleTimer(player))
+
+                // Let the bounds and timer checks handle their cancellations first.
+                .put(BadPacketsD.class, new BadPacketsD(player))
 
                 // vehicle
                 .put(VehicleA.class, new VehicleA(player))
