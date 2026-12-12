@@ -55,4 +55,10 @@ class PistonPushReactionTest {
         assertEquals(Reaction.BLOCK, PistonPushReaction.of(StateTypes.PISTON_HEAD));
         assertEquals(Reaction.NORMAL, PistonPushReaction.of(StateTypes.SLIME_BLOCK));
     }
+
+    // lily_pad starts a line too. Read as stone, a sticky piston pulls it in our copy of the world and never on the server
+    @Test
+    void aLilyPadIsNeverPulled() {
+        assertEquals(Reaction.DESTROY, PistonPushReaction.of(StateTypes.LILY_PAD));
+    }
 }
