@@ -80,7 +80,6 @@ public class UncertaintyHandler {
     public final LastInstance lastFlyingStatusChange;
     public final LastInstance lastUnderwaterFlyingHack;
     public final LastInstance lastStuckSpeedMultiplier;
-    public final LastInstance lastHardCollidingLerpingEntity;
     public final LastInstance lastThirtyMillionHardBorder;
     public final LastInstance lastTeleportTicks;
     public final LastInstance lastPointThree;
@@ -92,6 +91,7 @@ public class UncertaintyHandler {
     public final LastInstance lastVehicleSwitch;
     public double lastHorizontalOffset = 0;
     public double lastVerticalOffset = 0;
+    private boolean hardCollisionThisTick;
 
     public UncertaintyHandler(GrimPlayer player) {
         this.player = player;
@@ -99,7 +99,6 @@ public class UncertaintyHandler {
         this.lastFlyingStatusChange = new LastInstance(player);
         this.lastUnderwaterFlyingHack = new LastInstance(player);
         this.lastStuckSpeedMultiplier = new LastInstance(player);
-        this.lastHardCollidingLerpingEntity = new LastInstance(player);
         this.lastThirtyMillionHardBorder = new LastInstance(player);
         this.lastTeleportTicks = new LastInstance(player);
         this.lastPointThree = new LastInstance(player);
@@ -267,12 +266,11 @@ public class UncertaintyHandler {
     }
 
     public double reduceOffset(double offset) {
-        // Boats are too glitchy to check.
-        // Yes, they have caused an insane amount of uncertainty!
-        // Even 1 block offset reduction isn't enough... damn it mojang
-        if (player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3)) {
-            offset -= 1.2;
-        }
+        offset = reduceOffsetForHardCollision(
+                offset,
+                player.getMovementThreshold(),
+                hardCollisionThisTick
+        );
 
         if (player.uncertaintyHandler.isOrWasNearGlitchyBlock) {
             offset -= 0.25;
@@ -293,9 +291,16 @@ public class UncertaintyHandler {
         return Math.max(0, offset);
     }
 
+    static double reduceOffsetForHardCollision(double offset, double movementThreshold, boolean hadHardCollisionThisTick) {
+        if (hadHardCollisionThisTick) {
+            offset -= movementThreshold;
+        }
+        return Math.max(0, offset);
+    }
+
     public void checkForHardCollision() {
         // Look for boats the player could collide with
-        if (hasHardCollision()) player.uncertaintyHandler.lastHardCollidingLerpingEntity.reset();
+        hardCollisionThisTick = hasHardCollision();
     }
 
     private boolean hasHardCollision() {
