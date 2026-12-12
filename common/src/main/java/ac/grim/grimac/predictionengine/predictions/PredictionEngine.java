@@ -99,14 +99,26 @@ public class PredictionEngine {
 
         player.skippedTickInActualMovement = false;
 
+        // While the speed without the sprint bonus is tried too, keep the best result of each speed apart.
+        // When the two speeds are too close for any movement to tell them apart (ice, cobwebs), don't bother
+        final boolean sprintBonusFamilies = !Float.isNaN(player.frictionSpeedSlow)
+                && player.frictionSpeedPrimary - player.frictionSpeedSlow >= GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN;
+        final double sprintBonusClose = (GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN) * (GrimPlayer.SPRINT_BONUS_FIT + GrimPlayer.SPRINT_BONUS_MARGIN);
+        player.sprintBonusExactPrimary = player.sprintBonusExactSlow = Double.MAX_VALUE;
+        player.sprintBonusBoundPrimary = player.sprintBonusBoundSlow = Double.MAX_VALUE;
+
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
+            double theoreticalAccuracy = bestTheoreticalCollisionResult.distanceSquared(player.actualMovement);
             // Check if this vector could ever possible beat the last vector in terms of accuracy
             // This is quite a good optimization :)
-            if (bestTheoreticalCollisionResult.distanceSquared(player.actualMovement) > bestInput && !clientVelAfterInput.isKnockback() && !clientVelAfterInput.isExplosion()) {
+            // (a vector that could come close enough to matter for the sprint bonus gets its real result instead)
+            if (theoreticalAccuracy > bestInput && !clientVelAfterInput.isKnockback() && !clientVelAfterInput.isExplosion()
+                    && !(sprintBonusFamilies && theoreticalAccuracy < sprintBonusClose)) {
+                if (sprintBonusFamilies) recordSprintBonusFamily(player, clientVelAfterInput, theoreticalAccuracy, false);
                 continue;
             }
 
@@ -123,6 +135,7 @@ public class PredictionEngine {
             Vector3dm outputVel = clampMovementToHardBorder(player, output.second());
 
             double resultAccuracy = outputVel.distanceSquared(player.actualMovement);
+            if (sprintBonusFamilies) recordSprintBonusFamily(player, clientVelAfterInput, resultAccuracy, true);
 
             // Check if this possiblity is zero point zero three and is "close enough" to the player's actual movement
             if (clientVelAfterInput.isZeroPointZeroThree() && resultAccuracy < 0.001 * 0.001) {
@@ -178,7 +191,7 @@ public class PredictionEngine {
             }
 
             // Close enough, there's no reason to continue our predictions (if either kb or explosion will flag, continue searching)
-            if (bestInput < 1e-5 * 1e-5 && !player.checkManager.getKnockbackHandler().wouldFlag() && !player.checkManager.getExplosionHandler().wouldFlag()) {
+            if (bestInput < 1e-5 * 1e-5 && !sprintBonusFamilies && !player.checkManager.getKnockbackHandler().wouldFlag() && !player.checkManager.getExplosionHandler().wouldFlag()) {
                 break;
             }
         }
@@ -198,6 +211,18 @@ public class PredictionEngine {
         }
 
         return beforeCollisionMovement;
+    }
+
+    // The bound is the closest a vector could have come (skipped ones), the exact value what it did
+    private static void recordSprintBonusFamily(GrimPlayer player, VectorData data, double accuracy, boolean exact) {
+        if (data.isZeroPointZeroThree() || data.isKnockback() || data.isExplosion()) return;
+        if (data.isNoSprintBonus()) {
+            player.sprintBonusBoundSlow = Math.min(player.sprintBonusBoundSlow, accuracy);
+            if (exact) player.sprintBonusExactSlow = Math.min(player.sprintBonusExactSlow, accuracy);
+        } else {
+            player.sprintBonusBoundPrimary = Math.min(player.sprintBonusBoundPrimary, accuracy);
+            if (exact) player.sprintBonusExactPrimary = Math.min(player.sprintBonusExactPrimary, accuracy);
+        }
     }
 
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
@@ -295,6 +320,16 @@ public class PredictionEngine {
     public List<VectorData> applyInputsToVelocityPossibilities(GrimPlayer player, Set<VectorData> possibleVectors, float speed) {
         List<VectorData> returnVectors = new ArrayList<>();
         loopVectors(player, possibleVectors, speed, returnVectors, true);
+
+        // A speed update may have left the client without its sprint speed bonus: also try every input without it.
+        // Only ever the slower speed
+        if (!Float.isNaN(player.frictionSpeedSlow) && speed == player.frictionSpeedPrimary) {
+            List<VectorData> slower = new ArrayList<>();
+            loopVectors(player, possibleVectors, player.frictionSpeedSlow, slower, true);
+            for (VectorData data : slower) {
+                returnVectors.add(data.returnNewModified(VectorData.VectorType.NoSprintBonus));
+            }
+        }
         return returnVectors;
     }
 

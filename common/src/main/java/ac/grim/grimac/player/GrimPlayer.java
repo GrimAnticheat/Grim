@@ -102,6 +102,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -176,6 +177,20 @@ public class GrimPlayer implements GrimUser {
     // The client updates sprinting attribute at end of each tick
     // Don't false if the server update's the player's sprinting status
     public boolean lastSprintingForSpeed;
+    // https://github.com/GrimAnticheat/Grim/issues/838
+    // A speed update that takes the sprint speed bonus away from a sprinting player counts as applied once
+    // the client answers the transaction sent just before it, but a client tick can land between that answer and the
+    // packet. The client then re-sprints before the update wipes its bonus and is left at walking speed while we
+    // predict sprinting. Each window is the transaction in front of one of the player's own speed updates. Once a tick
+    // lands inside one, the engine also tries the speed without the bonus until a clean ground movement settles it.
+    // Never the other way around: this only ever accepts less speed than we predict
+    public final Deque<SprintBonusWindow> sprintBonusWindows = new ConcurrentLinkedDeque<>();
+    public boolean sprintBonusAmbiguous;
+    public boolean insideSprintBonusWindow;
+    public float sprintBonusSlowSpeed = Float.NaN;
+    public float frictionSpeedPrimary = Float.NaN;
+    public float frictionSpeedSlow = Float.NaN;
+    public double sprintBonusExactPrimary, sprintBonusExactSlow, sprintBonusBoundPrimary, sprintBonusBoundSlow;
     public boolean isFlying;
     public boolean canFly;
     public boolean wasFlying;
@@ -555,6 +570,63 @@ public class GrimPlayer implements GrimUser {
         didWeSendThatTrans.add(id);
     }
 
+    // From the send event of the player's own movement speed update, right after the transaction in front of it went
+    // out. A transaction right behind the packet, flushed so it travels with it: answered before the
+    // client's next movement, it shows the client had the update before that tick
+    public void trackSprintBonusWindow(PacketSendEvent event, boolean stripsBonus) {
+        SprintBonusWindow window = new SprintBonusWindow(lastTransactionSent.get(), stripsBonus);
+        sprintBonusWindows.add(window);
+        event.getTasksAfterSend().add(() -> {
+            sendTransaction();
+            int sent = lastTransactionSent.get();
+            // None went out (say the connection just left the play state): the limit closes the window instead
+            if (sent > window.transaction) window.closingTransaction = sent;
+            user.flushPackets();
+        });
+    }
+
+    // Before each movement. A window is open from the client's answer to the transaction in front of the update until
+    // its answer to the one behind it. If that one never goes out, the window closes anyway after a while
+    public void updateSprintBonusWindows() {
+        int answered = lastTransactionReceived.get();
+        insideSprintBonusWindow = false;
+        for (Iterator<SprintBonusWindow> it = sprintBonusWindows.iterator(); it.hasNext(); ) {
+            SprintBonusWindow window = it.next();
+            if (window.transaction > answered) break; // the client hasn't reached this update yet
+
+            if (answered < window.closingTransaction && answered - window.transaction <= SPRINT_BONUS_WINDOW_LIMIT) {
+                // The client answered the transaction in front of the update but not the one behind it, so it may or
+                // may not have handled the update before this tick
+                insideSprintBonusWindow = true;
+                window.tickInside = true;
+                if (window.stripsBonus) sprintBonusAmbiguous = true;
+                continue;
+            }
+
+            it.remove();
+            // The client has handled this update now. Only a tick in between, before an update that took the bonus
+            // away, can have left it without the bonus; otherwise its bonus is the server's, and so is ours
+            if (!insideSprintBonusWindow) sprintBonusAmbiguous = window.tickInside && window.stripsBonus;
+        }
+    }
+
+    // Transactions answered past a window's opening one before it closes even if its closing one never went out
+    private static final int SPRINT_BONUS_WINDOW_LIMIT = 40;
+    // A movement settles the sprint bonus when one speed fits this well and the other misses by this much
+    public static final double SPRINT_BONUS_FIT = 1e-3, SPRINT_BONUS_MARGIN = 0.01;
+
+    public static final class SprintBonusWindow {
+        private final int transaction;
+        private final boolean stripsBonus;
+        private boolean tickInside;
+        private int closingTransaction = Integer.MAX_VALUE;
+
+        private SprintBonusWindow(int transaction, boolean stripsBonus) {
+            this.transaction = transaction;
+            this.stripsBonus = stripsBonus;
+        }
+    }
+
     public double getEyeHeight() {
         return getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) ?
                 compensatedEntities.self.getAttributeValue(Attributes.SCALE) * pose.eyeHeight
@@ -867,6 +939,7 @@ public class GrimPlayer implements GrimUser {
             // 1.21.5 introduced this again! (only in dummy vehicles?)
             if (getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14)) {
                 compensatedEntities.hasSprintingAttributeEnabled = false;
+                sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on
             }
         });
     }
