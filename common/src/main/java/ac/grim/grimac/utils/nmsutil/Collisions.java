@@ -11,6 +11,7 @@ import ac.grim.grimac.predictionengine.blockeffects.impl.BlockEffectsResolverV1_
 import ac.grim.grimac.utils.chunks.Column;
 import ac.grim.grimac.utils.collisions.BlockGeometry;
 import ac.grim.grimac.utils.collisions.CollisionData;
+import ac.grim.grimac.utils.collisions.MovementCollisions;
 import ac.grim.grimac.utils.collisions.VanillaShape;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
@@ -35,9 +36,6 @@ import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
-import it.unimi.dsi.fastutil.floats.FloatArraySet;
-import it.unimi.dsi.fastutil.floats.FloatArrays;
-import it.unimi.dsi.fastutil.floats.FloatSet;
 import lombok.experimental.UtilityClass;
 import org.jetbrains.annotations.NotNull;
 
@@ -108,7 +106,7 @@ public final class Collisions {
             }
         }
 
-        List<SimpleCollisionBox> desiredMovementCollisionBoxes = new ArrayList<>();
+        MovementCollisions desiredMovementCollisionBoxes = new MovementCollisions();
         getCollisionBoxes(player, grabBoxesBB, desiredMovementCollisionBoxes, false);
 
         double bestInput = Double.MAX_VALUE;
@@ -140,9 +138,9 @@ public final class Collisions {
                         offsetByHorizAndStepBox = offsetByHorizAndStepBox.copy().expandToCoordinate(0.0, -1.0E-5F, 0.0);
                     }
 
-                    final List<SimpleCollisionBox> stepCollisions = new ArrayList<>();
+                    final MovementCollisions stepCollisions = new MovementCollisions();
                     getCollisionBoxes(player, offsetByHorizAndStepBox, stepCollisions, false);
-                    final float[] stepHeights = collectStepHeights(startingOffsetBox, stepCollisions, (float) stepUpHeight, (float) collisionResult.getY());
+                    final float[] stepHeights = stepCollisions.stepHeights(startingOffsetBox.minY, (float) stepUpHeight, (float) collisionResult.getY());
 
                     for (float stepHeight : stepHeights) {
                         Vector3dm vec3d2 = collideBoundingBoxLegacy(new Vector3dm(desiredX, stepHeight, desiredZ), startingOffsetBox, stepCollisions, order);
@@ -188,27 +186,6 @@ public final class Collisions {
 
         }
         return bestOrderResult;
-    }
-
-    private static float[] collectStepHeights(SimpleCollisionBox collisionBox, List<SimpleCollisionBox> collisions, float stepHeight, float collideY) {
-        final FloatSet floatSet = new FloatArraySet(4);
-
-        for (SimpleCollisionBox blockBox : collisions) {
-            for (double possibleStepY : blockBox.getYPointPositions()) {
-                float yDiff = (float) (possibleStepY - collisionBox.minY);
-                if (!(yDiff < 0.0F) && yDiff != collideY) {
-                    if (yDiff > stepHeight) {
-                        break;
-                    }
-
-                    floatSet.add(yDiff);
-                }
-            }
-        }
-
-        float[] fs = floatSet.toFloatArray();
-        FloatArrays.unstableSort(fs);
-        return fs;
     }
 
     public static boolean addWorldBorder(GrimPlayer player, SimpleCollisionBox wantedBB, List<SimpleCollisionBox> listOfBlocks, boolean onlyCheckCollide) {
@@ -258,12 +235,15 @@ public final class Collisions {
 
     // This is mostly taken from Tuinity collisions
     public static boolean getCollisionBoxes(GrimPlayer player, SimpleCollisionBox wantedBB, List<SimpleCollisionBox> listOfBlocks, boolean onlyCheckCollide) {
+        if (addWorldBorder(player, wantedBB, listOfBlocks, onlyCheckCollide) && onlyCheckCollide) return true;
+        return scanBlocks(player, wantedBB, onlyCheckCollide ? null : listOfBlocks, null);
+    }
+
+    // Consumers require strict intersection. The boolean collision query also counts touching faces.
+    private static boolean scanBlocks(GrimPlayer player, SimpleCollisionBox wantedBB,
+                                      List<SimpleCollisionBox> output, BlockAndPositionConsumer consumer) {
         final ClientVersion client = player.getClientVersion();
         final BlockGeometry geometry = BlockGeometry.forClient(client);
-
-        boolean collided = addWorldBorder(player, wantedBB, listOfBlocks, onlyCheckCollide);
-        if (onlyCheckCollide && collided) return true;
-
         int minBlockX = (int) Math.floor(wantedBB.minX - COLLISION_EPSILON) - 1;
         int maxBlockX = (int) Math.floor(wantedBB.maxX + COLLISION_EPSILON) + 1;
         int minBlockY = (int) Math.floor(wantedBB.minY - COLLISION_EPSILON) - 1;
@@ -317,37 +297,38 @@ public final class Collisions {
                             int x = currX | chunkXGlobalPos;
                             int z = currZ | chunkZGlobalPos;
 
-                            WrappedBlockState data = section.get(CompensatedWorld.blockVersion, x & 0xF, y & 0xF, z & 0xF, false);
-
+                            int id = section.getBlockId(currX, y & 15, currZ);
                             // Works on both legacy and modern!  Faster than checking for material types, most common case
-                            if (data.getGlobalId() == 0) continue;
+                            if (id == 0) continue;
 
                             // Thanks SpottedLeaf for this optimization, I took edgeCount from Tuinity
                             int edgeCount = ((x == minBlockX || x == maxBlockX) ? 1 : 0) +
                                     ((y == minBlockY || y == maxBlockY) ? 1 : 0) +
                                     ((z == minBlockZ || z == maxBlockZ) ? 1 : 0);
+                            if (edgeCount == 3) continue;
 
-                            final StateType type = data.getType();
-                            if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type)
-                                    || (geometry != null && geometry.exceedsCube(data)))
-                                    && (edgeCount != 2 || type == StateTypes.PISTON_HEAD)) {
-                                VanillaShape shape = geometry == null ? null : geometry.collision(data);
-                                if (shape != null) {
-                                    if (!onlyCheckCollide) {
-                                        shape.appendBoxes(listOfBlocks, x, y, z);
-                                    } else if (shape.isCollided(wantedBB, x, y, z)) {
-                                        return true;
+                            VanillaShape shape = geometry == null ? null : geometry.collision(id);
+                            if (shape != null) {
+                                if (shape.isEmpty() || (edgeCount > 0 && !geometry.exceedsCube(id))) continue;
+                                if (edgeCount == 2 && WrappedBlockState.getByGlobalId(CompensatedWorld.blockVersion, id, false).getType() != StateTypes.PISTON_HEAD) continue;
+                                if (output != null) shape.appendBoxes(output, x, y, z);
+                                else if (consumer != null) {
+                                    if (shape.isIntersected(wantedBB, x, y, z)) {
+                                        consumer.accept(WrappedBlockState.getByGlobalId(CompensatedWorld.blockVersion, id, false), x, y, z);
                                     }
-                                    continue;
-                                }
-                                final CollisionBox collisionBox = CollisionData.getData(type).fetch(player, client, data, x, y, z).offset(x, y, z);
-                                // Don't add to a list if we only care if the player intersects with the block
-                                if (!onlyCheckCollide) {
-                                    collisionBox.downCast(listOfBlocks);
-                                } else if (collisionBox.isCollided(wantedBB)) {
-                                    return true;
-                                }
+                                } else if (shape.isCollided(wantedBB, x, y, z)) return true;
+                                continue;
                             }
+
+                            WrappedBlockState data = WrappedBlockState.getByGlobalId(CompensatedWorld.blockVersion, id, false);
+                            StateType type = data.getType();
+                            if (edgeCount == 1 && !Materials.isShapeExceedsCube(type) && (geometry == null || !geometry.exceedsCube(id))) continue;
+                            if (edgeCount == 2 && type != StateTypes.PISTON_HEAD) continue;
+                            CollisionBox box = CollisionData.getMovementCollisionBox(player, client, data, x, y, z);
+                            if (output != null) box.downCast(output);
+                            else if (consumer != null) {
+                                if (box.isIntersected(wantedBB)) consumer.accept(data, x, y, z);
+                            } else if (box.isCollided(wantedBB)) return true;
                         }
                     }
                 }
@@ -357,8 +338,8 @@ public final class Collisions {
         return false;
     }
 
-    public static Vector3dm collideBoundingBoxLegacy(Vector3dm toCollide, SimpleCollisionBox
-            box, List<SimpleCollisionBox> desiredMovementCollisionBoxes, List<Axis> order) {
+    private static Vector3dm collideBoundingBoxLegacy(Vector3dm toCollide, SimpleCollisionBox box,
+                                                      MovementCollisions collisions, List<Axis> order) {
         double x = toCollide.getX();
         double y = toCollide.getY();
         double z = toCollide.getZ();
@@ -367,19 +348,13 @@ public final class Collisions {
 
         for (Axis axis : order) {
             if (axis == Axis.X) {
-                for (SimpleCollisionBox bb : desiredMovementCollisionBoxes) {
-                    x = bb.collideX(setBB, x);
-                }
+                x = collisions.collide(axis, setBB, x);
                 setBB.offset(x, 0.0D, 0.0D);
             } else if (axis == Axis.Y) {
-                for (SimpleCollisionBox bb : desiredMovementCollisionBoxes) {
-                    y = bb.collideY(setBB, y);
-                }
+                y = collisions.collide(axis, setBB, y);
                 setBB.offset(0.0D, y, 0.0D);
             } else if (axis == Axis.Z) {
-                for (SimpleCollisionBox bb : desiredMovementCollisionBoxes) {
-                    z = bb.collideZ(setBB, z);
-                }
+                z = collisions.collide(axis, setBB, z);
                 setBB.offset(0.0D, 0.0D, z);
             }
         }
@@ -818,86 +793,7 @@ public final class Collisions {
 
     // Thanks Tuinity
     public static void forEachCollisionBox(@NotNull GrimPlayer player, @NotNull SimpleCollisionBox checkBox, @NotNull BlockAndPositionConsumer searchingFor) {
-        final ClientVersion client = player.getClientVersion();
-        final BlockGeometry geometry = BlockGeometry.forClient(client);
-        int minBlockX = (int) Math.floor(checkBox.minX - COLLISION_EPSILON) - 1;
-        int maxBlockX = (int) Math.floor(checkBox.maxX + COLLISION_EPSILON) + 1;
-        int minBlockY = (int) Math.floor(checkBox.minY - COLLISION_EPSILON) - 1;
-        int maxBlockY = (int) Math.floor(checkBox.maxY + COLLISION_EPSILON) + 1;
-        int minBlockZ = (int) Math.floor(checkBox.minZ - COLLISION_EPSILON) - 1;
-        int maxBlockZ = (int) Math.floor(checkBox.maxZ + COLLISION_EPSILON) + 1;
-
-        final int minSection = player.compensatedWorld.getMinHeight() >> 4;
-        final int minBlock = minSection << 4;
-        final int maxBlock = player.compensatedWorld.getMaxHeight() - 1;
-
-        int minChunkX = minBlockX >> 4;
-        int maxChunkX = maxBlockX >> 4;
-
-        int minChunkZ = minBlockZ >> 4;
-        int maxChunkZ = maxBlockZ >> 4;
-
-        int minYIterate = Math.max(minBlock, minBlockY);
-        int maxYIterate = Math.min(maxBlock, maxBlockY);
-
-        for (int currChunkZ = minChunkZ; currChunkZ <= maxChunkZ; ++currChunkZ) {
-            int minZ = currChunkZ == minChunkZ ? minBlockZ & 15 : 0; // coordinate in chunk
-            int maxZ = currChunkZ == maxChunkZ ? maxBlockZ & 15 : 15; // coordinate in chunk
-
-            for (int currChunkX = minChunkX; currChunkX <= maxChunkX; ++currChunkX) {
-                int minX = currChunkX == minChunkX ? minBlockX & 15 : 0; // coordinate in chunk
-                int maxX = currChunkX == maxChunkX ? maxBlockX & 15 : 15; // coordinate in chunk
-
-                int chunkXGlobalPos = currChunkX << 4;
-                int chunkZGlobalPos = currChunkZ << 4;
-
-                Column chunk = player.compensatedWorld.getChunk(currChunkX, currChunkZ);
-
-                if (chunk == null) continue;
-                BaseChunk[] sections = chunk.chunks();
-
-                for (int y = minYIterate; y <= maxYIterate; ++y) {
-                    BaseChunk section = sections[(y >> 4) - minSection];
-
-                    if (section == null || (IS_FOURTEEN && section.isEmpty())) { // Check for empty on 1.13+ servers
-                        // empty
-                        // skip to next section
-                        y = (y & ~(15)) + 15; // increment by 15: iterator loop increments by the extra one
-                        continue;
-                    }
-
-                    for (int currZ = minZ; currZ <= maxZ; ++currZ) {
-                        for (int currX = minX; currX <= maxX; ++currX) {
-                            int x = currX | chunkXGlobalPos;
-                            int z = currZ | chunkZGlobalPos;
-
-                            WrappedBlockState data = section.get(CompensatedWorld.blockVersion, x & 0xF, y & 0xF, z & 0xF, false);
-
-                            // Works on both legacy and modern!  Faster than checking for material types, most common case
-                            if (data.getGlobalId() == 0) continue;
-
-                            // Thanks SpottedLeaf for this optimization, I took edgeCount from Tuinity
-                            int edgeCount = ((x == minBlockX || x == maxBlockX) ? 1 : 0) +
-                                    ((y == minBlockY || y == maxBlockY) ? 1 : 0) +
-                                    ((z == minBlockZ || z == maxBlockZ) ? 1 : 0);
-
-                            final StateType type = data.getType();
-                            if (edgeCount != 3 && (edgeCount != 1 || Materials.isShapeExceedsCube(type)
-                                    || (geometry != null && geometry.exceedsCube(data)))
-                                    && (edgeCount != 2 || type == StateTypes.PISTON_HEAD)) {
-                                VanillaShape shape = geometry == null ? null : geometry.collision(data);
-                                boolean intersects = shape != null ? shape.isIntersected(checkBox, x, y, z)
-                                        : CollisionData.getData(type).fetch(player, client, data, x, y, z)
-                                                .offset(x, y, z).isIntersected(checkBox);
-                                if (intersects) {
-                                    searchingFor.accept(data, x, y, z);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        scanBlocks(player, checkBox, null, searchingFor);
     }
 
     public static boolean onClimbable(GrimPlayer player, double x, double y, double z) {

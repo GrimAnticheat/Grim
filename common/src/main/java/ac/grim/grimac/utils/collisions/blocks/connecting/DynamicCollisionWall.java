@@ -193,6 +193,6 @@ public class DynamicCollisionWall extends DynamicConnecting implements Collision
 
     @Override
     public boolean checkCanConnect(GrimPlayer player, WrappedBlockState state, StateType one, StateType two, BlockFace direction) {
-        return BlockTags.WALLS.contains(one) || CollisionData.getData(one).getMovementCollisionBox(player, player.getClientVersion(), state, 0, 0, 0).isSideFullBlock(direction);
+        return BlockTags.WALLS.contains(one) || CollisionData.isSideFullBlock(player, state, direction);
     }
 }

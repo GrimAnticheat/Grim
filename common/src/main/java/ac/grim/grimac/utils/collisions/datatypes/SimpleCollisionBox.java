@@ -11,9 +11,7 @@ import com.github.retrooper.packetevents.protocol.world.Direction;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.google.common.collect.AbstractIterator;
-import it.unimi.dsi.fastutil.doubles.AbstractDoubleList;
-import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
-import it.unimi.dsi.fastutil.doubles.DoubleList;
+import it.unimi.dsi.fastutil.floats.FloatSet;
 
 import java.util.List;
 
@@ -351,13 +349,17 @@ public class SimpleCollisionBox implements CollisionBox {
      * is closer to {@code 0} then the calculated offset. Otherwise return the calculated offset.
      */
     public double collideX(SimpleCollisionBox other, double offsetX) {
-        if (offsetX != 0 && (other.minY - maxY) < -COLLISION_EPSILON && (other.maxY - minY) > COLLISION_EPSILON &&
-                (other.minZ - maxZ) < -COLLISION_EPSILON && (other.maxZ - minZ) > COLLISION_EPSILON) {
+        return collideX(other, offsetX, 0, 0, 0);
+    }
+
+    public double collideX(SimpleCollisionBox other, double offsetX, int x, int y, int z) {
+        if (offsetX != 0 && (other.minY - (y + maxY)) < -COLLISION_EPSILON && (other.maxY - (y + minY)) > COLLISION_EPSILON &&
+                (other.minZ - (z + maxZ)) < -COLLISION_EPSILON && (other.maxZ - (z + minZ)) > COLLISION_EPSILON) {
             if (offsetX >= 0.0) {
-                double max_move = minX - other.maxX; // < 0.0 if no strict collision
+                double max_move = (x + minX) - other.maxX; // < 0.0 if no strict collision
                 return max_move < -COLLISION_EPSILON ? offsetX : Math.min(max_move, offsetX);
             } else {
-                double max_move = maxX - other.minX; // > 0.0 if no strict collision
+                double max_move = (x + maxX) - other.minX; // > 0.0 if no strict collision
                 return max_move > COLLISION_EPSILON ? offsetX : Math.max(max_move, offsetX);
             }
         }
@@ -370,13 +372,17 @@ public class SimpleCollisionBox implements CollisionBox {
      * is closer to {@code 0} then the calculated offset. Otherwise return the calculated offset.
      */
     public double collideY(SimpleCollisionBox other, double offsetY) {
-        if (offsetY != 0 && (other.minX - maxX) < -COLLISION_EPSILON && (other.maxX - minX) > COLLISION_EPSILON &&
-                (other.minZ - maxZ) < -COLLISION_EPSILON && (other.maxZ - minZ) > COLLISION_EPSILON) {
+        return collideY(other, offsetY, 0, 0, 0);
+    }
+
+    public double collideY(SimpleCollisionBox other, double offsetY, int x, int y, int z) {
+        if (offsetY != 0 && (other.minX - (x + maxX)) < -COLLISION_EPSILON && (other.maxX - (x + minX)) > COLLISION_EPSILON &&
+                (other.minZ - (z + maxZ)) < -COLLISION_EPSILON && (other.maxZ - (z + minZ)) > COLLISION_EPSILON) {
             if (offsetY >= 0.0) {
-                double max_move = minY - other.maxY; // < 0.0 if no strict collision
+                double max_move = (y + minY) - other.maxY; // < 0.0 if no strict collision
                 return max_move < -COLLISION_EPSILON ? offsetY : Math.min(max_move, offsetY);
             } else {
-                double max_move = maxY - other.minY; // > 0.0 if no strict collision
+                double max_move = (y + maxY) - other.minY; // > 0.0 if no strict collision
                 return max_move > COLLISION_EPSILON ? offsetY : Math.max(max_move, offsetY);
             }
         }
@@ -389,13 +395,17 @@ public class SimpleCollisionBox implements CollisionBox {
      * is closer to {@code 0} then the calculated offset. Otherwise return the calculated offset.
      */
     public double collideZ(SimpleCollisionBox other, double offsetZ) {
-        if (offsetZ != 0 && (other.minX - maxX) < -COLLISION_EPSILON && (other.maxX - minX) > COLLISION_EPSILON &&
-                (other.minY - maxY) < -COLLISION_EPSILON && (other.maxY - minY) > COLLISION_EPSILON) {
+        return collideZ(other, offsetZ, 0, 0, 0);
+    }
+
+    public double collideZ(SimpleCollisionBox other, double offsetZ, int x, int y, int z) {
+        if (offsetZ != 0 && (other.minX - (x + maxX)) < -COLLISION_EPSILON && (other.maxX - (x + minX)) > COLLISION_EPSILON &&
+                (other.minY - (y + maxY)) < -COLLISION_EPSILON && (other.maxY - (y + minY)) > COLLISION_EPSILON) {
             if (offsetZ >= 0.0) {
-                double max_move = minZ - other.maxZ; // < 0.0 if no strict collision
+                double max_move = (z + minZ) - other.maxZ; // < 0.0 if no strict collision
                 return max_move < -COLLISION_EPSILON ? offsetZ : Math.min(max_move, offsetZ);
             } else {
-                double max_move = maxZ - other.minZ; // > 0.0 if no strict collision
+                double max_move = (z + maxZ) - other.minZ; // > 0.0 if no strict collision
                 return max_move > COLLISION_EPSILON ? offsetZ : Math.max(max_move, offsetZ);
             }
         }
@@ -486,37 +496,26 @@ public class SimpleCollisionBox implements CollisionBox {
         return new Vector3d(GrimMath.lerp(0.5, this.minX, this.maxX), GrimMath.lerp(0.5, this.minY, this.maxY), GrimMath.lerp(0.5, this.minZ, this.maxZ));
     }
 
-    public DoubleList getYPointPositions() {
-        return create(minX, minY, minZ, maxX, maxY, maxZ);
+    public void addStepHeights(FloatSet result, double feetY, float maxStep, float collideY, int x, int y, int z) {
+        double bottom = y + minY, top = y + maxY;
+        if ((x + maxX) - (x + minX) < COLLISION_EPSILON || top - bottom < COLLISION_EPSILON
+                || (z + maxZ) - (z + minZ) < COLLISION_EPSILON) return;
+
+        // Preserve the voxel grid at the origin. Off-grid shapes contribute only their endpoints.
+        int yBits = findBits(bottom, top);
+        if (yBits < 0 || findBits(x + minX, x + maxX) < 0 || findBits(z + minZ, z + maxZ) < 0) {
+            addStep(result, (float) (bottom - feetY), maxStep, collideY);
+            addStep(result, (float) (top - feetY), maxStep, collideY);
+            return;
+        }
+        int factor = 1 << yBits;
+        for (int i = 0; i <= factor; i++) {
+            addStep(result, (float) ((double) i / factor - feetY), maxStep, collideY);
+        }
     }
 
-    private DoubleList create(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        if (!(maxX - minX < COLLISION_EPSILON) && !(maxY - minY < COLLISION_EPSILON) && !(maxZ - minZ < COLLISION_EPSILON)) {
-            int xBits = findBits(minX, maxX);
-            int yBits = findBits(minY, maxY);
-            int zBits = findBits(minZ, maxZ);
-            if (xBits < 0 || yBits < 0 || zBits < 0) {
-                return DoubleArrayList.wrap(new double[]{minY, maxY});
-            } else if (xBits == 0 && yBits == 0 && zBits == 0) {
-                return DoubleArrayList.wrap(new double[]{0, 1});
-            } else {
-                int yFactor = 1 << yBits;
-
-                return new AbstractDoubleList() {
-                    @Override
-                    public double getDouble(int index) {
-                        return (double) index / (double) yFactor;
-                    }
-
-                    @Override
-                    public int size() {
-                        return yFactor + 1;
-                    }
-                };
-            }
-        } else {
-            return DoubleArrayList.of();
-        }
+    private static void addStep(FloatSet result, float step, float maxStep, float collideY) {
+        if (step >= 0 && step <= maxStep && step != collideY) result.add(step);
     }
 
     private int findBits(double min, double max) {

@@ -106,9 +106,7 @@ public class DynamicHitboxPane extends DynamicConnecting implements HitBoxFactor
         if (BlockTags.GLASS_PANES.contains(one) || one == StateTypes.IRON_BARS) {
             return true;
         } else {
-            return CollisionData.getData(one)
-                    .getMovementCollisionBox(player, player.getClientVersion(), state, 0, 0, 0)
-                    .isSideFullBlock(direction);
+            return CollisionData.isSideFullBlock(player, state, direction);
         }
     }
 }

@@ -13,73 +13,161 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
-/** Java BGEO v2.1. Retain the state palette for the server and share its shapes across players. */
+/** Java BGEO v2.1. All protocol palettes share one set of immutable shapes. */
 public final class BlockGeometry {
     private static final String RESOURCE = "/block-geometry/vanilla-shapes-java.bgeo";
     private static final int LARGE_COLLISION = 1 << 18;
-    private static final int OFFSET_COLLISION = 1 << 20;
-    private static final int OFFSET_OUTLINE = 1 << 21;
 
-    private record Entry(@Nullable VanillaShape collision, @Nullable VanillaShape outline, @Nullable VanillaShape interaction, boolean exceedsCube) {}
+    // BGEO v3 encodes runtime hooks as negative shape IDs, in this wire order.
+    enum Hook {
+        STATIC, SCAFFOLDING, POWDER_SNOW, LAVA, OFFSET, SHULKER, MOVING_PISTON, LILY_PAD, FARMLAND,
+        BREWING_STAND, FENCE, PANE, WALL, STAIRS, CHEST, DOOR_OR_CHORUS, REDSTONE, FENCE_GATE, VINE, LIGHT;
+
+        private static final Hook[] BY_ID = values();
+
+        static Hook decode(int id) throws IOException {
+            require(id > -BY_ID.length, "Unknown geometry hook");
+            return id < 0 ? BY_ID[-id] : STATIC;
+        }
+    }
+
+    record Entry(@Nullable VanillaShape collision, @Nullable VanillaShape outline, @Nullable VanillaShape interaction,
+                 Hook movementHook, Hook outlineHook, VanillaShape movementBase, VanillaShape outlineBase, int flags) {
+        boolean needsNeighbors() {
+            return switch (movementHook) {
+                case FENCE, PANE, WALL, STAIRS, CHEST, DOOR_OR_CHORUS -> true;
+                default -> false;
+            };
+        }
+    }
+
+    private record Archive(Entry[] entries, int[] protocols, short[][] palettes) {
+        private short[] palette(int protocol) {
+            if (protocol > protocols[protocols.length - 1]) return null;
+            int index = Arrays.binarySearch(protocols, protocol);
+            if (index < 0) index = -index - 2;
+            return index < 0 ? null : palettes[index];
+        }
+
+        BlockGeometry view(ClientVersion server, ClientVersion client) {
+            short[] source = palette(server.getProtocolVersion());
+            short[] target = palette(client.getProtocolVersion());
+            if (target == null || source == null) return null;
+            BlockStateTranslation translation = source == target ? null : new BlockStateTranslation(server, client, source.length);
+            short[] legacy = server.isOlderThan(ClientVersion.V_1_13) && client.isNewerThanOrEquals(ClientVersion.V_1_13) ? source : null;
+            return new BlockGeometry(entries, target, translation, legacy);
+        }
+    }
 
     private final Entry[] entries;
     private final short[] stateIds;
+    private final @Nullable BlockStateTranslation translation;
+    private final short @Nullable [] legacy;
 
-    private BlockGeometry(Entry[] entries, short[] stateIds) {
+    private BlockGeometry(Entry[] entries, short[] stateIds, @Nullable BlockStateTranslation translation, short @Nullable [] legacy) {
         this.entries = entries;
         this.stateIds = stateIds;
+        this.translation = translation;
+        this.legacy = legacy;
     }
 
-    private static class ServerTable {
-        private static final BlockGeometry INSTANCE = load(CompensatedWorld.blockVersion.getProtocolVersion());
+    private static class Tables {
+        static final Archive ARCHIVE = load();
+        static final ClientVersion SERVER = CompensatedWorld.blockVersion;
+        static final BlockGeometry NATIVE = ARCHIVE.view(SERVER, SERVER);
+        static final AtomicReferenceArray<BlockGeometry> CLIENTS = new AtomicReferenceArray<>(ClientVersion.values().length);
     }
 
     public static @Nullable BlockGeometry forClient(ClientVersion client) {
-        // CompensatedWorld's state IDs precede ViaVersion's per-client transformations.
-        return client == CompensatedWorld.blockVersion ? ServerTable.INSTANCE : null;
+        if (client == Tables.SERVER) return Tables.NATIVE;
+        BlockGeometry geometry = Tables.CLIENTS.get(client.ordinal());
+        if (geometry == null) {
+            geometry = Tables.ARCHIVE.view(Tables.SERVER, client);
+            if (!Tables.CLIENTS.compareAndSet(client.ordinal(), null, geometry)) {
+                return Tables.CLIENTS.get(client.ordinal());
+            }
+        }
+        return geometry;
+    }
+
+    static @Nullable Entry lookup(ClientVersion client, WrappedBlockState block) {
+        BlockGeometry table = forClient(client);
+        return table == null ? null : table.entry(block.getGlobalId());
+    }
+
+    private int clientId(int id) {
+        return translation == null ? id : translation.translate(id);
+    }
+
+    @Nullable Entry entry(int id) {
+        // Pre-flattening worlds do not store the connection properties of fences, doors, stairs, etc.
+        if (legacy != null && id >= 0 && id < legacy.length) {
+            Entry source = entries[legacy[id]];
+            if (source.needsNeighbors()) return source;
+        }
+        int mapped = clientId(id);
+        return mapped >= 0 && mapped < stateIds.length ? entries[stateIds[mapped]] : null;
+    }
+
+    static WrappedBlockState clientState(ClientVersion version, WrappedBlockState block) {
+        BlockGeometry table = forClient(version);
+        if (table == null || table.translation == null) return block;
+        int id = table.clientId(block.getGlobalId());
+        return id < 0 ? block : WrappedBlockState.getByGlobalId(version, id, false);
     }
 
     public static @Nullable VanillaShape movement(ClientVersion client, WrappedBlockState block) {
-        BlockGeometry table = forClient(client);
-        return table == null ? null : table.collision(block);
+        Entry entry = lookup(client, block);
+        return entry == null ? null : entry.collision;
     }
 
     static @Nullable VanillaShape outline(ClientVersion client, WrappedBlockState block) {
-        BlockGeometry table = forClient(client);
-        return table == null ? null : table.outline(block);
+        Entry entry = lookup(client, block);
+        return entry == null ? null : entry.outline;
+    }
+
+    public @Nullable VanillaShape collision(int id) {
+        Entry entry = entry(id);
+        return entry == null ? null : entry.collision;
     }
 
     public @Nullable VanillaShape collision(WrappedBlockState block) {
-        int id = block.getGlobalId();
-        return id >= 0 && id < stateIds.length ? entries[stateIds[id]].collision : null;
+        return collision(block.getGlobalId());
     }
 
-    public boolean exceedsCube(WrappedBlockState block) {
-        int id = block.getGlobalId();
-        return id >= 0 && id < stateIds.length && entries[stateIds[id]].exceedsCube;
+    public boolean exceedsCube(int id) {
+        Entry entry = entry(id);
+        return entry != null && (entry.flags & LARGE_COLLISION) != 0;
     }
 
     public @Nullable VanillaShape outline(WrappedBlockState block) {
-        int id = block.getGlobalId();
-        return id >= 0 && id < stateIds.length ? entries[stateIds[id]].outline : null;
+        Entry entry = entry(block.getGlobalId());
+        return entry == null ? null : entry.outline;
     }
 
     public @Nullable VanillaShape interaction(WrappedBlockState block) {
-        int id = block.getGlobalId();
-        return id >= 0 && id < stateIds.length ? entries[stateIds[id]].interaction : null;
+        Entry entry = entry(block.getGlobalId());
+        return entry == null ? null : entry.interaction;
     }
 
-    private static @Nullable BlockGeometry load(int protocol) {
+    private static Archive load() {
         try (InputStream resource = BlockGeometry.class.getResourceAsStream(RESOURCE)) {
             if (resource == null) throw new IOException("Missing " + RESOURCE);
-            return read(new DataInputStream(new BufferedInputStream(resource)), protocol);
+            return readArchive(new DataInputStream(new BufferedInputStream(resource)));
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read bundled Java block geometry", e);
         }
     }
 
     static @Nullable BlockGeometry read(DataInputStream in, int protocol) throws IOException {
+        Archive archive = readArchive(in);
+        short[] palette = archive.palette(protocol);
+        return palette == null ? null : new BlockGeometry(archive.entries, palette, null, null);
+    }
+
+    private static Archive readArchive(DataInputStream in) throws IOException {
         require(in.readInt() == 0x42474532 && in.readUnsignedShort() == 3, "Unsupported Java block geometry");
         int count = in.readUnsignedShort();
         require(count > 0 && count <= 127, "Invalid era count");
@@ -97,20 +185,20 @@ public final class BlockGeometry {
             require(flagsIndex < flags.length, "Invalid geometry flags index");
             int outline = (present & 1) == 0 ? collision : in.readShort();
             int interaction = (present & 2) == 0 ? 0 : in.readShort();
-            // The two remaining optional IDs are the base shapes for contextual hooks.
-            in.skipNBytes(2L * Integer.bitCount(present >>> 2));
-            require(collision < shapes.length && outline < shapes.length && interaction >= 0 && interaction < shapes.length,
-                    "Invalid shape index");
-            int flag = flags[flagsIndex];
-            entries[i] = new Entry(collision < 0 || (flag & OFFSET_COLLISION) != 0 ? null : shapes[collision],
-                    outline < 0 || (flag & OFFSET_OUTLINE) != 0 ? null : shapes[outline],
-                    interaction == 0 ? null : shapes[interaction], (flag & LARGE_COLLISION) != 0);
+            int movementBase = (present & 4) == 0 ? 0 : in.readUnsignedShort();
+            int outlineBase = (present & 8) == 0 ? 0 : in.readUnsignedShort();
+            require(collision < shapes.length && outline < shapes.length
+                    && interaction >= 0 && interaction < shapes.length && movementBase < shapes.length
+                    && outlineBase < shapes.length, "Invalid shape index");
+            entries[i] = new Entry(collision < 0 ? null : shapes[collision], outline < 0 ? null : shapes[outline],
+                    interaction == 0 ? null : shapes[interaction], Hook.decode(collision), Hook.decode(outline),
+                    shapes[movementBase], shapes[outlineBase], flags[flagsIndex]);
         }
 
+        int[] protocols = new int[count];
         short[][] eras = new short[count][];
         int previous = -1;
         int total = 0;
-        short[] selected = null;
         for (int i = 0; i < count; i++) {
             int firstProtocol = in.readInt();
             int states = in.readInt();
@@ -119,11 +207,11 @@ public final class BlockGeometry {
             total += states;
             require(total <= 2_000_000, "Too many block states");
             eras[i] = readStates(in, states, base < 0 ? null : eras[base], entries.length);
-            if (firstProtocol <= protocol) selected = eras[i];
+            protocols[i] = firstProtocol;
             previous = firstProtocol;
         }
         require(in.read() == -1, "Trailing geometry data");
-        return selected == null || protocol > previous ? null : new BlockGeometry(entries, selected);
+        return new Archive(entries, protocols, eras);
     }
 
     private static VanillaShape[] readShapes(DataInputStream in) throws IOException {

@@ -2,7 +2,6 @@ package ac.grim.grimac.utils.nmsutil;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.CollisionData;
-import ac.grim.grimac.utils.collisions.blocks.DoorHandler;
 import ac.grim.grimac.utils.collisions.blocks.DynamicStair;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
@@ -219,12 +218,8 @@ public class FluidTypeFlowing {
             } else if (BlockTags.TRAPDOORS.contains(type)) {
                 return data.getFacing().getOppositeFace() == direction && data.isOpen();
             } else if (BlockTags.DOORS.contains(type)) {
-                CollisionData collisionData = CollisionData.getData(type);
-
-                if (collisionData.dynamic instanceof DoorHandler) {
-                    BlockFace dir = ((DoorHandler) collisionData.dynamic).fetchDirection(player, player.getClientVersion(), data, x, y, z);
-                    return dir.getOppositeFace() == direction;
-                }
+                BlockFace dir = CollisionData.DOOR.fetchDirection(player, player.getClientVersion(), data, x, y, z);
+                return dir.getOppositeFace() == direction;
             }
 
             // Explicitly a full block, therefore it has a full face

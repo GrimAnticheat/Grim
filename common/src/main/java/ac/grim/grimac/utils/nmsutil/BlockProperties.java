@@ -358,7 +358,7 @@ public class BlockProperties {
         if (shape != null) return shape.height();
 
         SimpleCollisionBox[] movementCollisionBoxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
-        int size = CollisionData.getData(type).fetch(player, version, block, 0, 0, 0).downCast(movementCollisionBoxes);
+        int size = CollisionData.getMovementCollisionBox(player, version, block, 0, 0, 0).downCast(movementCollisionBoxes);
 
         double height = 0D;
         for (int i = 0; i < size; i++) {

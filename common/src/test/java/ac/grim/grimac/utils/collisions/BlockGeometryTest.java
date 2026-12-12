@@ -8,7 +8,6 @@ import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.chunks.Column;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
-import ac.grim.grimac.utils.collisions.datatypes.DynamicCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.HitData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
@@ -74,7 +73,7 @@ class BlockGeometryTest {
     @Test
     void movementAndOutlineUseSeparateShapes() {
         WrappedBlockState torch = WrappedBlockState.getDefaultState(CLIENT, StateTypes.TORCH);
-        CollisionBox movement = CollisionData.getData(torch.getType()).getMovementCollisionBox(null, CLIENT, torch);
+        CollisionBox movement = CollisionData.getMovementCollisionBox(null, CLIENT, torch, 0, 0, 0);
         assertTrue(movement.isNull());
         SimpleCollisionBox outline = assertInstanceOf(SimpleCollisionBox.class,
                 HitboxData.getBlockHitbox(null, null, CLIENT, torch, true, -12, 4, 8));
@@ -86,9 +85,8 @@ class BlockGeometryTest {
     @Test
     void compoundBoxesAreIndependentAndPreserveWorldSpaceContactRules() {
         WrappedBlockState cauldron = WrappedBlockState.getDefaultState(CLIENT, StateTypes.CAULDRON);
-        CollisionData data = CollisionData.getData(cauldron.getType());
         SimpleCollisionBox[] parts = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
-        int count = data.writeMovementBoxes(null, CLIENT, cauldron, parts);
+        int count = CollisionData.writeMovementBoxes(null, CLIENT, cauldron, parts);
         assertTrue(count > 1);
         VanillaShape shape = BlockGeometry.forClient(CLIENT).collision(cauldron);
         int x = 29999980, y = -24, z = -29999980;
@@ -105,17 +103,15 @@ class BlockGeometryTest {
         assertTrue(shape.isCollided(rim, x, y, z));
         assertFalse(shape.isIntersected(rim, x, y, z));
         parts[0].offset(100, 100, 100);
-        assertEquals(count, data.writeMovementBoxes(null, CLIENT, cauldron, parts));
+        assertEquals(count, CollisionData.writeMovementBoxes(null, CLIENT, cauldron, parts));
         assertEquals(x + parts[0].minX, translated.get(0).minX);
     }
 
     @Test
     void chunkScanCollectsBoxesAndDistinguishesContactFromIntersection() throws ReflectiveOperationException {
         WrappedBlockState slab = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE_SLAB);
-        WrappedBlockState air = WrappedBlockState.getDefaultState(CLIENT, StateTypes.AIR);
         BaseChunk section = mock(BaseChunk.class);
-        when(section.get(eq(CLIENT), anyInt(), anyInt(), anyInt(), eq(false))).thenReturn(air);
-        when(section.get(CLIENT, 3, 5, 7, false)).thenReturn(slab);
+        when(section.getBlockId(3, 5, 7)).thenReturn(slab.getGlobalId());
         CompensatedWorld world = mock(CompensatedWorld.class);
         when(world.getMaxHeight()).thenReturn(16);
         when(world.getChunk(0, 0)).thenReturn(new Column(0, 0, new BaseChunk[]{section}, new long[1], 0));
@@ -139,6 +135,7 @@ class BlockGeometryTest {
         query.offset(0, -0.01, 0);
         Collisions.forEachCollisionBox(player, query, (state, x, y, z) -> hits.add(state));
         assertEquals(List.of(slab), hits);
+        verify(section, never()).get(any(), anyInt(), anyInt(), anyInt(), anyBoolean());
     }
 
     @Test
@@ -150,7 +147,7 @@ class BlockGeometryTest {
         for (StateType type : List.of(StateTypes.STONE, StateTypes.TORCH, StateTypes.CAULDRON,
                 StateTypes.STONE_SLAB, StateTypes.OAK_FENCE)) {
             WrappedBlockState state = WrappedBlockState.getDefaultState(CLIENT, type);
-            CollisionBox box = CollisionData.getData(type).getMovementCollisionBox(player, CLIENT, state, x, y, z);
+            CollisionBox box = CollisionData.getMovementCollisionBox(player, CLIENT, state, x, y, z);
             assertEquals(box.isFullBlock(), CollisionData.isFullBlock(player, state, x, y, z));
             assertEquals(box.isNull(), CollisionData.isEmpty(player, state, x, y, z));
             assertEquals(box.isIntersected(query), CollisionData.intersects(player, state, x, y, z, query));
@@ -199,7 +196,7 @@ class BlockGeometryTest {
         assertTrue(place.isFaceRigid(BlockFace.UP));
         assertFalse(place.isFullFace(BlockFace.DOWN));
         SimpleCollisionBox[] copy = new SimpleCollisionBox[1];
-        assertEquals(1, CollisionData.getData(slab.getType()).writeMovementBoxes(player, CLIENT, slab, copy));
+        assertEquals(1, CollisionData.writeMovementBoxes(player, CLIENT, slab, copy));
         assertEquals(.5, copy[0].maxY);
     }
 
@@ -304,13 +301,95 @@ class BlockGeometryTest {
     }
 
     @Test
-    void contextualBlocksAndTranslatedClientsKeepTheirBuilders() {
+    void translatedClientsUseTheirOwnPaletteAndContextualHooks() {
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_10);
+        WrappedBlockState farmland = WrappedBlockState.getDefaultState(CLIENT, StateTypes.FARMLAND);
+        assertEquals(1, BlockProperties.getBlockCollisionHeight(player, farmland));
+        player.y = 5.9375;
+        assertEquals(.9375, BlockProperties.getBlockCollisionHeight(player, farmland));
+        WrappedBlockState torch = WrappedBlockState.getDefaultState(CLIENT, StateTypes.TORCH);
+        assertTrue(CollisionData.isEmpty(player, torch, 0, 0, 0));
+
         WrappedBlockState snow = WrappedBlockState.getDefaultState(CLIENT, StateTypes.POWDER_SNOW);
-        assertInstanceOf(DynamicCollisionBox.class, CollisionData.getData(snow.getType())
-                .getMovementCollisionBox(null, CLIENT, snow, 2, 4, 6));
-        assertNull(BlockGeometry.forClient(ClientVersion.V_1_8));
-        assertInstanceOf(DynamicCollisionBox.class, CollisionData.getData(StateTypes.FARMLAND)
-                .getMovementCollisionBox(null, ClientVersion.V_1_10, WrappedBlockState.getDefaultState(CLIENT, StateTypes.FARMLAND)));
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        player.fallDistance = 3;
+        assertEquals(.9, BlockProperties.getBlockCollisionHeight(player, snow));
+    }
+
+    @Test
+    void movementSweepMatchesWorldBoxesOnEachAxis() {
+        MovementCollisions sweep = new MovementCollisions();
+        List<SimpleCollisionBox> copies = new ArrayList<>();
+        int x = 29999980, y = -24, z = -29999980;
+        for (StateType type : List.of(StateTypes.CAULDRON, StateTypes.STONE_SLAB, StateTypes.OAK_STAIRS)) {
+            VanillaShape shape = BlockGeometry.movement(CLIENT, WrappedBlockState.getDefaultState(CLIENT, type));
+            shape.appendBoxes(sweep, x, y, z);
+            shape.appendBoxes(copies, x, y, z);
+        }
+        assertEquals(copies.size(), sweep.size());
+        for (double delta : new double[]{-1.0, -.125, 0.0, .125, 1.0}) {
+            for (double offset : new double[]{-.5, -1.0E-7, 0, .125, .5, 1.0, 1.0000001}) {
+                SimpleCollisionBox query = new SimpleCollisionBox(x + offset, y + offset, z + offset).expand(-.25);
+                double dx = delta, dy = delta, dz = delta;
+                for (SimpleCollisionBox box : copies) {
+                    dx = box.collideX(query, dx);
+                    dy = box.collideY(query, dy);
+                    dz = box.collideZ(query, dz);
+                }
+                assertEquals(dx, sweep.collide(Collisions.Axis.X, query, delta));
+                assertEquals(dy, sweep.collide(Collisions.Axis.Y, query, delta));
+                assertEquals(dz, sweep.collide(Collisions.Axis.Z, query, delta));
+            }
+        }
+    }
+
+    @Test
+    void movementSweepKeepsWorldBordersAndStepHeightsInOrder() {
+        MovementCollisions sweep = new MovementCollisions();
+        VanillaShape slab = BlockGeometry.movement(CLIENT, WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE_SLAB));
+        SimpleCollisionBox moving = new SimpleCollisionBox(-7, 81, 8);
+        sweep.add(new SimpleCollisionBox(-5, 0, 0, -5, 100, 100, false));
+        slab.appendBoxes(sweep, -7, 80, 8);
+        slab.appendBoxes(sweep, -7, 81, 9);
+        assertEquals(1, sweep.collide(Collisions.Axis.X, moving, 2));
+        assertEquals(-.5, sweep.collide(Collisions.Axis.Y, moving, -1));
+        assertEquals(0, sweep.collide(Collisions.Axis.Z, moving, 1));
+        assertArrayEquals(new float[]{.5F}, sweep.stepHeights(81, .6F, 0));
+        assertEquals(80.5, sweep.get(1).maxY);
+        sweep.get(1).offset(50, 50, 50);
+        assertEquals(-.5, sweep.collide(Collisions.Axis.Y, moving, -1));
+    }
+
+    @Test
+    void clientPaletteUsesClientStateIdsAndFaceMasks() {
+        WrappedBlockState cauldron = WrappedBlockState.getDefaultState(CLIENT, StateTypes.CAULDRON);
+        ClientVersion older = ClientVersion.V_1_21_11;
+        WrappedBlockState translated = BlockGeometry.clientState(older, cauldron);
+        assertEquals(WrappedBlockState.getDefaultState(older, StateTypes.CAULDRON).getGlobalId(), translated.getGlobalId());
+        assertNotEquals(cauldron.getGlobalId(), translated.getGlobalId());
+        assertSame(BlockGeometry.movement(older, cauldron), BlockGeometry.forClient(older).collision(cauldron.getGlobalId()));
+
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        WrappedBlockState slab = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE_SLAB);
+        assertTrue(CollisionData.isSideFullBlock(player, slab, BlockFace.UP));
+        assertFalse(CollisionData.isSideFullBlock(player, slab, BlockFace.DOWN));
+        assertFalse(CollisionData.isSideFullBlock(player, slab, BlockFace.EAST));
+    }
+
+    @Test
+    void offsetOutlinesAndHeldLight() {
+        WrappedBlockState light = WrappedBlockState.getDefaultState(CLIENT, StateTypes.LIGHT);
+        assertTrue(HitboxData.getBlockHitbox(null, null, CLIENT, light, false, 1, 2, 3).isNull());
+        assertTrue(HitboxData.getBlockHitbox(null, StateTypes.LIGHT, CLIENT, light, true, 1, 2, 3).isFullBlock());
+        WrappedBlockState bamboo = WrappedBlockState.getDefaultState(CLIENT, StateTypes.BAMBOO);
+        SimpleCollisionBox a = (SimpleCollisionBox) CollisionData.getMovementCollisionBox(null, CLIENT, bamboo, 10, 4, 9);
+        SimpleCollisionBox b = (SimpleCollisionBox) CollisionData.getMovementCollisionBox(null, CLIENT, bamboo, 10, 20, 9);
+        assertEquals(a.minX, b.minX);
+        assertEquals(a.minZ, b.minZ);
+        assertEquals(16, b.minY - a.minY);
+        assertNotEquals(10 + 6.5 / 16, a.minX);
     }
 
     @Test

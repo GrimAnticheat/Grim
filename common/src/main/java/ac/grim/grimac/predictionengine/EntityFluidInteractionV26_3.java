@@ -86,7 +86,7 @@ public class EntityFluidInteractionV26_3 extends EntityFluidInteraction {
         if (shape != null) return shape.hasFullBottom();
 
         SimpleCollisionBox[] boxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
-        int count = CollisionData.getData(type).fetch(this.player, version, state, 0, 0, 0).downCast(boxes);
+        int count = CollisionData.getMovementCollisionBox(this.player, version, state, 0, 0, 0).downCast(boxes);
         for (int i = 0; i < count; i++) {
             SimpleCollisionBox box = boxes[i];
             if (box.minY == 0.0 && box.minX == 0.0 && box.minZ == 0.0 && box.maxX == 1.0 && box.maxZ == 1.0) {

@@ -4,7 +4,6 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
 import ac.grim.grimac.utils.collisions.AxisSelect;
 import ac.grim.grimac.utils.collisions.CollisionData;
-import ac.grim.grimac.utils.collisions.blocks.DoorHandler;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
@@ -235,7 +234,7 @@ public class BlockPlace {
     }
 
     private int writeMovementBoxes(WrappedBlockState state) {
-        return CollisionData.getData(state.getType()).writeMovementBoxes(player, player.getClientVersion(), state, collisions);
+        return CollisionData.writeMovementBoxes(player, player.getClientVersion(), state, collisions);
     }
 
     public boolean isFullFace(BlockFace relative) {
@@ -274,14 +273,8 @@ public class BlockPlace {
                     (state.getHalf() == Half.TOP && !state.isOpen() && face == BlockFace.UP) ||
                     (state.getHalf() == Half.BOTTOM && !state.isOpen() && face == BlockFace.DOWN);
         } else if (BlockTags.DOORS.contains(blockMaterial)) { // You can place blocks that need solid faces on doors
-            CollisionData data = CollisionData.getData(blockMaterial);
-
-            if (data.dynamic instanceof DoorHandler doorHandler) {
-                return doorHandler.fetchDirection(
-                        player, player.getClientVersion(), state,
-                        position.x, position.y, position.z
-                ).getOppositeFace() == face;
-            }
+            return CollisionData.DOOR.fetchDirection(player, player.getClientVersion(), state,
+                    position.x, position.y, position.z).getOppositeFace() == face;
         }
 
         // Center, rigid and empty checks have already populated the scratch boxes for this face.
@@ -530,7 +523,7 @@ public class BlockPlace {
 
     public void set(Vector3i position, WrappedBlockState state) {
         // Hack for scaffolding to be the correct bounding box
-        CollisionBox box = CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, position.getX(), position.getY(), position.getZ());
+        CollisionBox box = CollisionData.getMovementCollisionBox(player, player.getClientVersion(), state, position.getX(), position.getY(), position.getZ());
 
 
         // Note scaffolding is a special case because it can never intersect with the player's bounding box,

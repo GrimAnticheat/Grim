@@ -5,6 +5,7 @@ import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.NoCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.Pair;
+import ac.grim.grimac.utils.math.GrimMath;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.util.Vector3d;
@@ -42,13 +43,34 @@ public final class VanillaShape {
         return boxes.length == 0;
     }
 
-    CollisionBox at(int x, int y, int z) {
+    boolean covers(BlockFace face) {
+        return (faceMask & (1 << face.ordinal())) != 0;
+    }
+
+    CollisionBox offsetAt(int flags, int x, int y, int z) {
+        int profile = (flags >>> 22) & 3;
+        double limit = profile == 2 ? .125 : .25;
+        long seed = GrimMath.hashCode(x, 0, z);
+        double dx = GrimMath.clamp(((seed & 15) / 15.0F - .5) * .5, -limit, limit);
+        double dz = GrimMath.clamp(((seed >> 8 & 15) / 15.0F - .5) * .5, -limit, limit);
+        double dy = 0;
+        if (profile == 3) {
+            double scale = switch (flags >>> 24 & 3) {
+                case 1 -> .1F;
+                case 2 -> .2D;
+                default -> .2F;
+            };
+            dy = ((seed >> 4 & 15) / 15.0F - 1.0) * scale;
+        }
+        // Vanilla offsets the local shape before moving it into world space.
+        return at(dx, dy, dz).offset(x, y, z);
+    }
+
+    CollisionBox at(double x, double y, double z) {
         if (boxes.length == 0) return NoCollisionBox.INSTANCE;
         if (boxes.length == 1) return boxes[0].copy().offset(x, y, z);
         ComplexCollisionBox result = new ComplexCollisionBox(boxes.length);
-        for (SimpleCollisionBox box : boxes) {
-            result.add(box.copy().offset(x, y, z));
-        }
+        for (SimpleCollisionBox box : boxes) result.add(box.copy().offset(x, y, z));
         return result;
     }
 
@@ -116,8 +138,10 @@ public final class VanillaShape {
     }
 
     public void appendBoxes(List<SimpleCollisionBox> result, int x, int y, int z) {
-        for (SimpleCollisionBox box : boxes) {
-            result.add(box.copy().offset(x, y, z));
+        if (result instanceof MovementCollisions sweep) {
+            sweep.add(boxes, x, y, z);
+        } else {
+            for (SimpleCollisionBox box : boxes) result.add(box.copy().offset(x, y, z));
         }
     }
 
