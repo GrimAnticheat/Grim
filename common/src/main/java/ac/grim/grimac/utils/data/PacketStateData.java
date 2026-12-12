@@ -23,6 +23,8 @@ public class PacketStateData {
     // Never 1 for a client that sends no tick end
     public int tickEndsSinceBaseTick = 2;
     public int slowedByUsingItemTransaction = Integer.MIN_VALUE;
+    // The ping the server's last gliding change was applied on. It went out in front of that packet
+    public int glidingChangeTransaction = Integer.MIN_VALUE;
     public boolean receivedSteerVehicle = false;
     // This works on 1.8 only
     public boolean didLastLastMovementIncludePosition = false;
