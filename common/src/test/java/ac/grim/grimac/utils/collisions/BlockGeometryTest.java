@@ -2,19 +2,24 @@ package ac.grim.grimac.utils.collisions;
 
 import ac.grim.grimac.events.packets.PacketWorldBorder;
 import ac.grim.grimac.manager.CheckManager;
+import ac.grim.grimac.manager.SetbackTeleportUtil;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.EntityFluidInteractionV26_4;
+import ac.grim.grimac.predictionengine.PointThreeEstimator;
+import ac.grim.grimac.predictionengine.UncertaintyHandler;
 import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.chunks.Column;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.HitData;
+import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.latency.CompensatedEntities;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
 import ac.grim.grimac.utils.math.TrigHandler;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.WorldRayTrace;
@@ -345,6 +350,52 @@ class BlockGeometryTest {
     }
 
     @Test
+    void nestedGroundProbePreservesTheOuterStepAndResult() throws ReflectiveOperationException {
+        BaseChunk section = mock(BaseChunk.class);
+        int stone = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE).getGlobalId();
+        int slab = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE_SLAB).getGlobalId();
+        when(section.getBlockId(6, 4, 6)).thenReturn(stone);
+        when(section.getBlockId(7, 5, 6)).thenReturn(slab);
+        CompensatedWorld world = mock(CompensatedWorld.class);
+        when(world.getMaxHeight()).thenReturn(16);
+        when(world.getChunk(0, 0)).thenReturn(new Column(0, 0, new BaseChunk[]{section}, new long[1], 0));
+        CheckManager checks = mock(CheckManager.class);
+        PacketWorldBorder border = mock(PacketWorldBorder.class);
+        when(checks.get(PacketWorldBorder.class)).thenReturn(border);
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        when(player.getMaxUpStep()).thenReturn(.6F);
+        SetbackTeleportUtil setback = mock(SetbackTeleportUtil.class);
+        when(player.getSetbackTeleportUtil()).thenReturn(setback);
+        setPlayerField(player, "compensatedWorld", world);
+        setPlayerField(player, "checkManager", checks);
+        setPlayerField(player, "uncertaintyHandler", mock(UncertaintyHandler.class));
+        PointThreeEstimator estimator = mock(PointThreeEstimator.class);
+        setPlayerField(player, "pointThreeEstimator", estimator);
+        player.boundingBox = new SimpleCollisionBox(6.2, 5, 6.2, 6.8, 6.8, 6.8);
+        player.actualMovement = new Vector3dm(.37, .5, .11);
+        player.lastOnGround = true;
+
+        // A ground probe during the axis search must not reset its caller's collision buffer.
+        VectorData skipped = new VectorData(new Vector3dm(), VectorData.VectorType.ZeroPointZeroThree);
+        when(estimator.closeEnoughToGroundToStepWithPointThree(skipped, -.08)).thenAnswer(call -> {
+            assertEquals(0, Collisions.collide(player, 0, -.2, 0).getY());
+            return true;
+        });
+        Vector3dm stepped = Collisions.collide(player, .37, -.08, .11, -.08, skipped);
+        verify(estimator, atLeastOnce()).closeEnoughToGroundToStepWithPointThree(skipped, -.08);
+        assertTrue(player.uncertaintyHandler.isStepMovement);
+        assertEquals(.5, stepped.getY());
+        assertEquals(.37, stepped.getX());
+
+        when(section.getBlockId(6, 4, 6)).thenReturn(0);
+        when(section.getBlockId(7, 5, 6)).thenReturn(0);
+        assertEquals(-.2, Collisions.collide(player, 0, -.2, 0).getY());
+        assertEquals(-.08, Collisions.collide(player, .37, -.08, .11).getY());
+        assertEquals(.5, stepped.getY());
+    }
+
+    @Test
     void movementSweepKeepsWorldBordersAndStepHeightsInOrder() {
         MovementCollisions sweep = new MovementCollisions();
         VanillaShape slab = BlockGeometry.movement(CLIENT, WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE_SLAB));
@@ -355,10 +406,17 @@ class BlockGeometryTest {
         assertEquals(1, sweep.collide(Collisions.Axis.X, moving, 2));
         assertEquals(-.5, sweep.collide(Collisions.Axis.Y, moving, -1));
         assertEquals(0, sweep.collide(Collisions.Axis.Z, moving, 1));
-        assertArrayEquals(new float[]{.5F}, sweep.stepHeights(81, .6F, 0));
+        assertEquals(1, sweep.collectStepHeights(81, .6F, 0));
+        assertEquals(.5F, sweep.stepHeight(0));
         assertEquals(80.5, sweep.get(1).maxY);
         sweep.get(1).offset(50, 50, 50);
         assertEquals(-.5, sweep.collide(Collisions.Axis.Y, moving, -1));
+        sweep.reset();
+        assertTrue(sweep.isEmpty());
+        assertEquals(0, sweep.collectStepHeights(81, .6F, 0));
+        assertEquals(-1, sweep.collide(Collisions.Axis.Y, moving, -1));
+        sweep.add(new SimpleCollisionBox(-7, 80, 8));
+        assertEquals(0, sweep.collide(Collisions.Axis.Y, moving, -1));
     }
 
     @Test

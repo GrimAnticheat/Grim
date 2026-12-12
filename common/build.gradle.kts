@@ -106,6 +106,7 @@ val blockGeometryTest = tasks.register<Test>("blockGeometryTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
     include(geometryFixture)
+    systemProperty("GrimPlatformOverride", "bukkit")
 }
 
 tasks.test {

@@ -12,6 +12,8 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
@@ -19,6 +21,9 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 public final class BlockGeometry {
     private static final String RESOURCE = "/block-geometry/vanilla-shapes-java.bgeo";
     private static final int LARGE_COLLISION = 1 << 18;
+    private static final short UNRESOLVED = -1;
+    private static final short UNKNOWN = -2;
+    private static final VarHandle TRANSLATED_INDEX = MethodHandles.arrayElementVarHandle(short[].class);
 
     // BGEO v3 encodes runtime hooks as negative shape IDs, in this wire order.
     enum Hook {
@@ -33,8 +38,12 @@ public final class BlockGeometry {
         }
     }
 
-    record Entry(@Nullable VanillaShape collision, @Nullable VanillaShape outline, @Nullable VanillaShape interaction,
-                 Hook movementHook, Hook outlineHook, VanillaShape movementBase, VanillaShape outlineBase, int flags) {
+    public record Entry(@Nullable VanillaShape collision, @Nullable VanillaShape outline, @Nullable VanillaShape interaction,
+                        Hook movementHook, Hook outlineHook, VanillaShape movementBase, VanillaShape outlineBase, int flags) {
+        public boolean exceedsCube() {
+            return (flags & LARGE_COLLISION) != 0;
+        }
+
         boolean needsNeighbors() {
             return switch (movementHook) {
                 case FENCE, PANE, WALL, STAIRS, CHEST, DOOR_OR_CHORUS -> true;
@@ -64,32 +73,45 @@ public final class BlockGeometry {
     private final Entry[] entries;
     private final short[] stateIds;
     private final @Nullable BlockStateTranslation translation;
-    private final short @Nullable [] legacy;
+    private final short @Nullable [] translated;
 
     private BlockGeometry(Entry[] entries, short[] stateIds, @Nullable BlockStateTranslation translation, short @Nullable [] legacy) {
         this.entries = entries;
         this.stateIds = stateIds;
         this.translation = translation;
-        this.legacy = legacy;
+        if (translation == null) {
+            this.translated = null;
+        } else {
+            this.translated = new short[translation.size()];
+            Arrays.fill(translated, UNRESOLVED);
+            // Older worlds do not store the connection properties of fences, doors, stairs, etc.
+            if (legacy != null) {
+                for (int id = 0; id < legacy.length; id++) {
+                    if (entries[legacy[id]].needsNeighbors()) translated[id] = legacy[id];
+                }
+            }
+        }
     }
 
-    private static class Tables {
+    private static final class Tables {
         static final Archive ARCHIVE = load();
         static final ClientVersion SERVER = CompensatedWorld.blockVersion;
+        static final BlockGeometry MISSING = new BlockGeometry(ARCHIVE.entries, new short[0], null, null);
         static final BlockGeometry NATIVE = ARCHIVE.view(SERVER, SERVER);
         static final AtomicReferenceArray<BlockGeometry> CLIENTS = new AtomicReferenceArray<>(ClientVersion.values().length);
     }
 
     public static @Nullable BlockGeometry forClient(ClientVersion client) {
         if (client == Tables.SERVER) return Tables.NATIVE;
-        BlockGeometry geometry = Tables.CLIENTS.get(client.ordinal());
-        if (geometry == null) {
-            geometry = Tables.ARCHIVE.view(Tables.SERVER, client);
-            if (!Tables.CLIENTS.compareAndSet(client.ordinal(), null, geometry)) {
-                return Tables.CLIENTS.get(client.ordinal());
-            }
+        int index = client.ordinal();
+        while (true) {
+            BlockGeometry geometry = Tables.CLIENTS.get(index);
+            if (geometry == Tables.MISSING) return null;
+            if (geometry != null && (geometry.translation == null || !geometry.translation.needsRefresh())) return geometry;
+            // Do not keep provisional mappings if a client arrives before Via finishes loading.
+            BlockGeometry ready = Tables.ARCHIVE.view(Tables.SERVER, client);
+            if (Tables.CLIENTS.compareAndSet(index, geometry, ready == null ? Tables.MISSING : ready)) return ready;
         }
-        return geometry;
     }
 
     static @Nullable Entry lookup(ClientVersion client, WrappedBlockState block) {
@@ -97,35 +119,29 @@ public final class BlockGeometry {
         return table == null ? null : table.entry(block.getGlobalId());
     }
 
-    private int clientId(int id) {
-        return translation == null ? id : translation.translate(id);
-    }
-
-    @Nullable Entry entry(int id) {
-        // Pre-flattening worlds do not store the connection properties of fences, doors, stairs, etc.
-        if (legacy != null && id >= 0 && id < legacy.length) {
-            Entry source = entries[legacy[id]];
-            if (source.needsNeighbors()) return source;
+    public @Nullable Entry entry(int id) {
+        if (translated == null) return id >= 0 && id < stateIds.length ? entries[stateIds[id]] : null;
+        if (id < 0 || id >= translated.length) return null;
+        // Only a scalar index is published here. The immutable entries already belong to this view.
+        short index = (short) TRANSLATED_INDEX.getOpaque(translated, id);
+        if (index == UNRESOLVED) {
+            int mapped = translation.translate(id);
+            index = mapped >= 0 && mapped < stateIds.length ? stateIds[mapped] : UNKNOWN;
+            TRANSLATED_INDEX.setOpaque(translated, id, index);
         }
-        int mapped = clientId(id);
-        return mapped >= 0 && mapped < stateIds.length ? entries[stateIds[mapped]] : null;
+        return index == UNKNOWN ? null : entries[index];
     }
 
     static WrappedBlockState clientState(ClientVersion version, WrappedBlockState block) {
         BlockGeometry table = forClient(version);
         if (table == null || table.translation == null) return block;
-        int id = table.clientId(block.getGlobalId());
+        int id = table.translation.translate(block.getGlobalId());
         return id < 0 ? block : WrappedBlockState.getByGlobalId(version, id, false);
     }
 
     public static @Nullable VanillaShape movement(ClientVersion client, WrappedBlockState block) {
         Entry entry = lookup(client, block);
         return entry == null ? null : entry.collision;
-    }
-
-    static @Nullable VanillaShape outline(ClientVersion client, WrappedBlockState block) {
-        Entry entry = lookup(client, block);
-        return entry == null ? null : entry.outline;
     }
 
     public @Nullable VanillaShape collision(int id) {
@@ -135,11 +151,6 @@ public final class BlockGeometry {
 
     public @Nullable VanillaShape collision(WrappedBlockState block) {
         return collision(block.getGlobalId());
-    }
-
-    public boolean exceedsCube(int id) {
-        Entry entry = entry(id);
-        return entry != null && (entry.flags & LARGE_COLLISION) != 0;
     }
 
     public @Nullable VanillaShape outline(WrappedBlockState block) {

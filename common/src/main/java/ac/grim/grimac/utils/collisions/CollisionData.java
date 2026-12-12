@@ -20,6 +20,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import org.jetbrains.annotations.Nullable;
 
 /** Static shapes come from the client palette. Only contextual shapes need a world or entity lookup. */
 public final class CollisionData {
@@ -39,41 +40,47 @@ public final class CollisionData {
 
     public static boolean isFullBlock(GrimPlayer player, WrappedBlockState block, int x, int y, int z) {
         ClientVersion version = player.getClientVersion();
-        VanillaShape shape = BlockGeometry.movement(version, block);
-        return shape != null ? shape.isFullBlock() : fallback(player, version, block, x, y, z).isFullBlock();
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape shape = entry == null ? null : entry.collision();
+        return shape != null ? shape.isFullBlock() : contextual(player, version, block, x, y, z, entry).isFullBlock();
     }
 
     public static boolean isEmpty(GrimPlayer player, WrappedBlockState block, int x, int y, int z) {
         ClientVersion version = player.getClientVersion();
-        VanillaShape shape = BlockGeometry.movement(version, block);
-        return shape != null ? shape.isEmpty() : fallback(player, version, block, x, y, z).isNull();
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape shape = entry == null ? null : entry.collision();
+        return shape != null ? shape.isEmpty() : contextual(player, version, block, x, y, z, entry).isNull();
     }
 
     public static boolean intersects(GrimPlayer player, WrappedBlockState block, int x, int y, int z, SimpleCollisionBox query) {
         ClientVersion version = player.getClientVersion();
-        VanillaShape shape = BlockGeometry.movement(version, block);
-        return shape != null ? shape.isIntersected(query, x, y, z) : fallback(player, version, block, x, y, z).isIntersected(query);
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape shape = entry == null ? null : entry.collision();
+        return shape != null ? shape.isIntersected(query, x, y, z) : contextual(player, version, block, x, y, z, entry).isIntersected(query);
     }
 
     public static boolean isSideFullBlock(GrimPlayer player, WrappedBlockState block, BlockFace direction) {
         ClientVersion version = player.getClientVersion();
-        VanillaShape shape = BlockGeometry.movement(version, block);
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape shape = entry == null ? null : entry.collision();
         return shape != null ? shape.covers(direction.getOppositeFace())
-                : fallback(player, version, block, 0, 0, 0).isSideFullBlock(direction);
+                : contextual(player, version, block, 0, 0, 0, entry).isSideFullBlock(direction);
     }
 
     public static CollisionBox getMovementCollisionBox(GrimPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z) {
-        VanillaShape shape = BlockGeometry.movement(version, block);
-        return shape != null ? shape.at(x, y, z) : fallback(player, version, block, x, y, z);
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape shape = entry == null ? null : entry.collision();
+        return shape != null ? shape.at(x, y, z) : contextual(player, version, block, x, y, z, entry);
     }
 
     public static int writeMovementBoxes(GrimPlayer player, ClientVersion version, WrappedBlockState block, SimpleCollisionBox[] output) {
-        VanillaShape shape = BlockGeometry.movement(version, block);
-        return shape != null ? shape.writeBoxes(output) : fallback(player, version, block, 0, 0, 0).downCast(output);
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape shape = entry == null ? null : entry.collision();
+        return shape != null ? shape.writeBoxes(output) : contextual(player, version, block, 0, 0, 0, entry).downCast(output);
     }
 
-    private static CollisionBox fallback(GrimPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z) {
-        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+    public static CollisionBox contextual(GrimPlayer player, ClientVersion version, WrappedBlockState block,
+                                          int x, int y, int z, @Nullable BlockGeometry.Entry entry) {
         if (entry == null) return block.getType().isSolid() ? new SimpleCollisionBox(x, y, z) : NoCollisionBox.INSTANCE;
         VanillaShape base = entry.movementBase();
         switch (entry.movementHook()) {

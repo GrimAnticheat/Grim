@@ -22,12 +22,22 @@ final class BlockStateTranslation {
     private final ClientVersion client;
     private final AtomicIntegerArray ids;
     private final @Nullable IntUnaryOperator map;
+    private final boolean waitingForVia;
 
     BlockStateTranslation(ClientVersion server, ClientVersion client, int size) {
         this.server = server;
         this.client = client;
         this.ids = new AtomicIntegerArray(size);
-        this.map = ViaVersionUtil.isAvailable ? ViaPath.create(server, client) : null;
+        this.waitingForVia = ViaVersionUtil.isAvailable && !ViaPath.ready();
+        this.map = ViaVersionUtil.isAvailable && !waitingForVia ? ViaPath.create(server, client) : null;
+    }
+
+    boolean needsRefresh() {
+        return waitingForVia && ViaPath.ready();
+    }
+
+    int size() {
+        return ids.length();
     }
 
     int translate(int id) {
@@ -76,8 +86,11 @@ final class BlockStateTranslation {
 
     // Keep optional Via classes out of the linkage path on standalone servers.
     private static final class ViaPath {
+        static boolean ready() {
+            return Via.isLoaded() && Via.getManager().getProtocolManager().hasLoadedMappings();
+        }
+
         static @Nullable IntUnaryOperator create(ClientVersion server, ClientVersion client) {
-            if (!Via.isLoaded()) return null;
             List<ProtocolPathEntry> path = Via.getManager().getProtocolManager().getProtocolPath(
                     ProtocolVersion.getProtocol(client.getProtocolVersion()), ProtocolVersion.getProtocol(server.getProtocolVersion()));
             if (path == null) return null;

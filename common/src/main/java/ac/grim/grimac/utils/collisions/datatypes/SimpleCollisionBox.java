@@ -287,6 +287,17 @@ public class SimpleCollisionBox implements CollisionBox {
                 && other.maxZ > this.minZ && other.minZ < this.maxZ;
     }
 
+    public SimpleCollisionBox setFrom(SimpleCollisionBox other) {
+        minX = other.minX;
+        minY = other.minY;
+        minZ = other.minZ;
+        maxX = other.maxX;
+        maxY = other.maxY;
+        maxZ = other.maxZ;
+        isFullBlock = other.isFullBlock;
+        return this;
+    }
+
     public SimpleCollisionBox copy() {
         return new SimpleCollisionBox(minX, minY, minZ, maxX, maxY, maxZ, isFullBlock);
     }

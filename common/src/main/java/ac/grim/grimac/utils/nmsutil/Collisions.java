@@ -23,7 +23,6 @@ import ac.grim.grimac.utils.functions.BlockAndPositionPredicate;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
-import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -40,7 +39,6 @@ import lombok.experimental.UtilityClass;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 @UtilityClass
@@ -48,18 +46,24 @@ public final class Collisions {
     public static final double COLLISION_EPSILON = 1.0E-7;
 
     private static final boolean IS_FOURTEEN = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_14); // Optimization for chunks with empty block count
-    private static final List<List<Axis>> allAxisCombinations = Arrays.asList(
-            Arrays.asList(Axis.Y, Axis.X, Axis.Z),
-            Arrays.asList(Axis.Y, Axis.Z, Axis.X),
+    private static final Axis[][] ORDERS = {
+            {Axis.Y, Axis.X, Axis.Z}, {Axis.Y, Axis.Z, Axis.X},
+            {Axis.X, Axis.Y, Axis.Z}, {Axis.X, Axis.Z, Axis.Y},
+            {Axis.Z, Axis.X, Axis.Y}, {Axis.Z, Axis.Y, Axis.X}
+    };
 
-            Arrays.asList(Axis.X, Axis.Y, Axis.Z),
-            Arrays.asList(Axis.X, Axis.Z, Axis.Y),
+    private static final ThreadLocal<Sweep> SWEEP = ThreadLocal.withInitial(Sweep::new);
 
-            Arrays.asList(Axis.Z, Axis.X, Axis.Y),
-            Arrays.asList(Axis.Z, Axis.Y, Axis.X));
-    private static final List<List<Axis>> nonStupidityCombinations = Arrays.asList(
-            Arrays.asList(Axis.Y, Axis.X, Axis.Z),
-            Arrays.asList(Axis.Y, Axis.Z, Axis.X));
+    private static final class Sweep {
+        final MovementCollisions movement = new MovementCollisions();
+        final MovementCollisions steps = new MovementCollisions();
+        final SimpleCollisionBox search = new SimpleCollisionBox();
+        final SimpleCollisionBox work = new SimpleCollisionBox();
+        final SimpleCollisionBox stepStart = new SimpleCollisionBox();
+        final Vector3dm movementResult = new Vector3dm();
+        final Vector3dm stepResult = new Vector3dm();
+        boolean inUse;
+    }
 
     public static boolean slowCouldPointThreeHitGround(GrimPlayer player, double x, double y, double z) {
         SimpleCollisionBox oldBB = player.boundingBox;
@@ -83,40 +87,63 @@ public final class Collisions {
     public static Vector3dm collide(GrimPlayer player, double desiredX, double desiredY, double desiredZ, double clientVelY, VectorData data) {
         if (desiredX == 0 && desiredY == 0 && desiredZ == 0) return new Vector3dm();
 
-        final SimpleCollisionBox grabBoxesBB = player.boundingBox.copy();
-        final double stepUpHeight = player.getMaxUpStep();
+        // A 0.03 ground check can enter collide again while its caller still needs the first sweep.
+        Sweep sweep = SWEEP.get();
+        if (sweep.inUse) sweep = new Sweep();
+        sweep.inUse = true;
+        try {
+            return collide(player, desiredX, desiredY, desiredZ, clientVelY, data, sweep);
+        } finally {
+            sweep.movement.reset();
+            sweep.steps.reset();
+            sweep.inUse = false;
+        }
+    }
 
-        if (desiredX == 0.0 && desiredZ == 0.0) {
-            if (desiredY > 0.0) {
-                grabBoxesBB.maxY += desiredY;
-            } else {
-                grabBoxesBB.minY += desiredY;
-            }
-        } else {
-            if (stepUpHeight > 0.0 && (player.lastOnGround || desiredY < 0 || clientVelY < 0)) {
-                // don't bother getting the collisions if we don't need them.
-                if (desiredY <= 0.0) {
-                    grabBoxesBB.expandToCoordinate(desiredX, desiredY, desiredZ);
-                    grabBoxesBB.maxY += stepUpHeight;
-                } else {
-                    grabBoxesBB.expandToCoordinate(desiredX, Math.max(stepUpHeight, desiredY), desiredZ);
-                }
-            } else {
-                grabBoxesBB.expandToCoordinate(desiredX, desiredY, desiredZ);
-            }
+    private static Vector3dm collide(GrimPlayer player, double desiredX, double desiredY, double desiredZ,
+                                    double clientVelY, VectorData data, Sweep sweep) {
+        final SimpleCollisionBox grabBoxesBB = sweep.search.setFrom(player.boundingBox);
+        MovementCollisions desiredMovementCollisionBoxes = sweep.movement;
+        if (desiredX == 0 && desiredZ == 0) {
+            grabBoxesBB.expandToCoordinate(0, desiredY, 0);
+            // The border extends infinitely in Y, so it cannot change a vertical displacement.
+            scanBlocks(player, grabBoxesBB, desiredMovementCollisionBoxes, null);
+            return new Vector3dm(desiredX, desiredMovementCollisionBoxes.collide(Axis.Y, player.boundingBox, desiredY), desiredZ);
         }
 
-        MovementCollisions desiredMovementCollisionBoxes = new MovementCollisions();
+        final double stepUpHeight = player.getMaxUpStep();
+        // don't bother getting the collisions if we don't need them.
+        if (stepUpHeight > 0.0 && (player.lastOnGround || desiredY < 0 || clientVelY < 0)) {
+            if (desiredY <= 0.0) {
+                grabBoxesBB.expandToCoordinate(desiredX, desiredY, desiredZ);
+                grabBoxesBB.maxY += stepUpHeight;
+            } else {
+                grabBoxesBB.expandToCoordinate(desiredX, Math.max(stepUpHeight, desiredY), desiredZ);
+            }
+        } else {
+            grabBoxesBB.expandToCoordinate(desiredX, desiredY, desiredZ);
+        }
         getCollisionBoxes(player, grabBoxesBB, desiredMovementCollisionBoxes, false);
 
         double bestInput = Double.MAX_VALUE;
-        Vector3dm bestOrderResult = null;
+        Vector3dm bestOrderResult = new Vector3dm();
+        double targetX = GrimMath.clamp(player.actualMovement.getX(), Math.min(0, desiredX), Math.max(0, desiredX));
+        double targetY = GrimMath.clamp(player.actualMovement.getY(), Math.min(0, desiredY), Math.max(stepUpHeight, desiredY));
+        double targetZ = GrimMath.clamp(player.actualMovement.getZ(), Math.min(0, desiredZ), Math.max(0, desiredZ));
 
-        Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, desiredY), 0, desiredX, Math.max(stepUpHeight, desiredY), desiredZ).sort());
-        int zeroCount = (desiredX == 0 ? 1 : 0) + (desiredY == 0 ? 1 : 0) + (desiredZ == 0 ? 1 : 0);
-
-        for (List<Axis> order : (data != null && data.isZeroPointZeroThree() ? allAxisCombinations : nonStupidityCombinations)) {
-            Vector3dm collisionResult = collideBoundingBoxLegacy(new Vector3dm(desiredX, desiredY, desiredZ), player.boundingBox, desiredMovementCollisionBoxes, order);
+        // With only one horizontal component the two Y-first orders are identical.
+        boolean singleHorizontal = desiredX == 0 || desiredZ == 0;
+        int orders = singleHorizontal ? 1 : 2;
+        if (data != null && data.isZeroPointZeroThree() && !(singleHorizontal && desiredY == 0)) {
+            orders = ORDERS.length;
+        }
+        int heightCount = -1;
+        double previousY = 0;
+        boolean previousGround = false;
+        for (int i = 0; i < orders; i++) {
+            Axis[] order = ORDERS[i];
+            Vector3dm collisionResult = clip(sweep.movementResult, desiredX, desiredY, desiredZ,
+                    sweep.work.setFrom(player.boundingBox), desiredMovementCollisionBoxes, order);
 
             // While running up stairs and holding space, the player activates the "lastOnGround" part without otherwise being able to step
             // 0.03 movement must compensate for stepping elsewhere.  Too much of a hack to include in this method.
@@ -132,18 +159,23 @@ public final class Collisions {
                 player.uncertaintyHandler.isStepMovement = true;
                 // 1.21 significantly refactored this
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)) {
-                    SimpleCollisionBox startingOffsetBox = movingIntoGroundReal ? player.boundingBox.copy().offset(0.0, collisionResult.getY(), 0.0) : player.boundingBox.copy();
-                    SimpleCollisionBox offsetByHorizAndStepBox = startingOffsetBox.copy().expandToCoordinate(desiredX, stepUpHeight, desiredZ);
-                    if (!movingIntoGroundReal) {
-                        offsetByHorizAndStepBox = offsetByHorizAndStepBox.copy().expandToCoordinate(0.0, -1.0E-5F, 0.0);
+                    SimpleCollisionBox startingOffsetBox = sweep.stepStart;
+                    MovementCollisions stepCollisions = sweep.steps;
+                    if (heightCount < 0 || previousGround != movingIntoGroundReal || previousY != collisionResult.getY()) {
+                        previousGround = movingIntoGroundReal;
+                        previousY = collisionResult.getY();
+                        startingOffsetBox.setFrom(player.boundingBox);
+                        if (movingIntoGroundReal) startingOffsetBox.offset(0.0, previousY, 0.0);
+                        SimpleCollisionBox stepSearch = sweep.search.setFrom(startingOffsetBox).expandToCoordinate(desiredX, stepUpHeight, desiredZ);
+                        if (!movingIntoGroundReal) stepSearch.expandToCoordinate(0.0, -1.0E-5F, 0.0);
+
+                        stepCollisions.reset();
+                        getCollisionBoxes(player, stepSearch, stepCollisions, false);
+                        heightCount = stepCollisions.collectStepHeights(startingOffsetBox.minY, (float) stepUpHeight, (float) previousY);
                     }
-
-                    final MovementCollisions stepCollisions = new MovementCollisions();
-                    getCollisionBoxes(player, offsetByHorizAndStepBox, stepCollisions, false);
-                    final float[] stepHeights = stepCollisions.stepHeights(startingOffsetBox.minY, (float) stepUpHeight, (float) collisionResult.getY());
-
-                    for (float stepHeight : stepHeights) {
-                        Vector3dm vec3d2 = collideBoundingBoxLegacy(new Vector3dm(desiredX, stepHeight, desiredZ), startingOffsetBox, stepCollisions, order);
+                    for (int j = 0; j < heightCount; j++) {
+                        Vector3dm vec3d2 = clip(sweep.stepResult, desiredX, stepCollisions.stepHeight(j), desiredZ,
+                                sweep.work.setFrom(startingOffsetBox), stepCollisions, order);
                         if (getHorizontalDistanceSqr(vec3d2) > getHorizontalDistanceSqr(collisionResult)) {
                             final double d = player.boundingBox.minY - startingOffsetBox.minY;
                             collisionResult = vec3d2.add(0.0, -d, 0.0);
@@ -170,7 +202,7 @@ public final class Collisions {
                 }
             }
 
-            double resultAccuracy = collisionResult.distanceSquared(bestTheoreticalCollisionResult);
+            double resultAccuracy = collisionResult.distanceSquared(targetX, targetY, targetZ);
 
             // Step movement doesn't care about ground (due to 0.03)
             if (player.wouldCollisionResultFlagGroundSpoof(desiredY, collisionResult.getY())) {
@@ -178,10 +210,9 @@ public final class Collisions {
             }
 
             if (resultAccuracy < bestInput) {
-                bestOrderResult = collisionResult;
+                bestOrderResult.copy(collisionResult);
                 bestInput = resultAccuracy;
                 if (resultAccuracy < 0.00001 * 0.00001) break;
-                if (zeroCount >= 2) break;
             }
 
         }
@@ -293,23 +324,23 @@ public final class Collisions {
                     }
 
                     for (int currZ = minZ; currZ <= maxZ; ++currZ) {
+                        int z = currZ | chunkZGlobalPos;
+                        // Thanks SpottedLeaf for this optimization, I took edgeCount from Tuinity
+                        int yzEdges = ((y == minBlockY || y == maxBlockY) ? 1 : 0)
+                                + ((z == minBlockZ || z == maxBlockZ) ? 1 : 0);
                         for (int currX = minX; currX <= maxX; ++currX) {
                             int x = currX | chunkXGlobalPos;
-                            int z = currZ | chunkZGlobalPos;
+                            int edgeCount = yzEdges + ((x == minBlockX || x == maxBlockX) ? 1 : 0);
+                            if (edgeCount == 3) continue;
 
                             int id = section.getBlockId(currX, y & 15, currZ);
                             // Works on both legacy and modern!  Faster than checking for material types, most common case
                             if (id == 0) continue;
 
-                            // Thanks SpottedLeaf for this optimization, I took edgeCount from Tuinity
-                            int edgeCount = ((x == minBlockX || x == maxBlockX) ? 1 : 0) +
-                                    ((y == minBlockY || y == maxBlockY) ? 1 : 0) +
-                                    ((z == minBlockZ || z == maxBlockZ) ? 1 : 0);
-                            if (edgeCount == 3) continue;
-
-                            VanillaShape shape = geometry == null ? null : geometry.collision(id);
+                            BlockGeometry.Entry entry = geometry == null ? null : geometry.entry(id);
+                            VanillaShape shape = entry == null ? null : entry.collision();
                             if (shape != null) {
-                                if (shape.isEmpty() || (edgeCount > 0 && !geometry.exceedsCube(id))) continue;
+                                if (shape.isEmpty() || (edgeCount > 0 && !entry.exceedsCube())) continue;
                                 if (edgeCount == 2 && WrappedBlockState.getByGlobalId(CompensatedWorld.blockVersion, id, false).getType() != StateTypes.PISTON_HEAD) continue;
                                 if (output != null) shape.appendBoxes(output, x, y, z);
                                 else if (consumer != null) {
@@ -322,9 +353,9 @@ public final class Collisions {
 
                             WrappedBlockState data = WrappedBlockState.getByGlobalId(CompensatedWorld.blockVersion, id, false);
                             StateType type = data.getType();
-                            if (edgeCount == 1 && !Materials.isShapeExceedsCube(type) && (geometry == null || !geometry.exceedsCube(id))) continue;
+                            if (edgeCount == 1 && !Materials.isShapeExceedsCube(type) && (entry == null || !entry.exceedsCube())) continue;
                             if (edgeCount == 2 && type != StateTypes.PISTON_HEAD) continue;
-                            CollisionBox box = CollisionData.getMovementCollisionBox(player, client, data, x, y, z);
+                            CollisionBox box = CollisionData.contextual(player, client, data, x, y, z, entry);
                             if (output != null) box.downCast(output);
                             else if (consumer != null) {
                                 if (box.isIntersected(wantedBB)) consumer.accept(data, x, y, z);
@@ -339,13 +370,12 @@ public final class Collisions {
     }
 
     private static Vector3dm collideBoundingBoxLegacy(Vector3dm toCollide, SimpleCollisionBox box,
-                                                      MovementCollisions collisions, List<Axis> order) {
-        double x = toCollide.getX();
-        double y = toCollide.getY();
-        double z = toCollide.getZ();
+                                                      MovementCollisions collisions, Axis[] order) {
+        return clip(toCollide, toCollide.getX(), toCollide.getY(), toCollide.getZ(), box.copy(), collisions, order);
+    }
 
-        SimpleCollisionBox setBB = box.copy();
-
+    private static Vector3dm clip(Vector3dm result, double x, double y, double z, SimpleCollisionBox setBB,
+                                 MovementCollisions collisions, Axis[] order) {
         for (Axis axis : order) {
             if (axis == Axis.X) {
                 x = collisions.collide(axis, setBB, x);
@@ -359,7 +389,7 @@ public final class Collisions {
             }
         }
 
-        return new Vector3dm(x, y, z);
+        return result.set(x, y, z);
     }
 
     public static boolean isEmpty(GrimPlayer player, SimpleCollisionBox playerBB) {

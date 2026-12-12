@@ -41,11 +41,13 @@ public class WorldRayTrace {
         BlockGeometry geometry = version.isOlderThan(ClientVersion.V_1_13) ? null : BlockGeometry.forClient(version);
 
         return traverseBlocks(player, startingPos, endPos, (block, x, y, z) -> {
+            if (block.getGlobalId() == 0) return null;
             if (fluidPlacement && version.isOlderThan(ClientVersion.V_1_13) && CollisionData.isEmpty(player, block, x, y, z)) {
                 return null;
             }
 
-            VanillaShape outline = geometry == null ? null : geometry.outline(block);
+            BlockGeometry.Entry entry = geometry == null ? null : geometry.entry(block.getGlobalId());
+            VanillaShape outline = entry == null ? null : entry.outline();
             Pair<Vector3d, BlockFace> outlineHit;
             if (outline != null) {
                 outlineHit = outline.clip(version, startingPos, endPos, x, y, z);
@@ -55,7 +57,7 @@ public class WorldRayTrace {
             }
             if (outlineHit != null) {
                 BlockFace face = outlineHit.second();
-                VanillaShape interaction = geometry == null ? null : geometry.interaction(block);
+                VanillaShape interaction = entry == null ? null : entry.interaction();
                 if (interaction != null) {
                     // Vanilla keeps the outline hit position when a closer interaction shape changes the face.
                     Pair<Vector3d, BlockFace> override = interaction.clip(version, startingPos, endPos, x, y, z);

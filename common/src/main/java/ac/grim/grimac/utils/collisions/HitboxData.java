@@ -16,6 +16,7 @@ import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.util.Vector3i;
+import org.jetbrains.annotations.Nullable;
 
 public final class HitboxData {
     private static final DynamicHitboxFence FENCE = new DynamicHitboxFence();
@@ -25,20 +26,22 @@ public final class HitboxData {
     private HitboxData() {}
 
     public static CollisionBox getBlockHitbox(GrimPlayer player, StateType heldItem, ClientVersion version, WrappedBlockState block, boolean isTargetBlock, int x, int y, int z) {
-        VanillaShape outline = BlockGeometry.outline(version, block);
-        return outline != null ? outline.at(x, y, z) : fallback(player, heldItem, version, block, isTargetBlock, x, y, z);
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape outline = entry == null ? null : entry.outline();
+        return outline != null ? outline.at(x, y, z) : fallback(player, heldItem, version, block, isTargetBlock, x, y, z, entry);
     }
 
     public static SimpleCollisionBox getCombinedBox(GrimPlayer player, StateType heldItem, WrappedBlockState block, Vector3i pos) {
         ClientVersion version = player.getClientVersion();
-        VanillaShape outline = BlockGeometry.outline(version, block);
+        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
+        VanillaShape outline = entry == null ? null : entry.outline();
         SimpleCollisionBox bounds = new SimpleCollisionBox(pos.x, pos.y, pos.z);
         if (outline != null) {
             outline.intersectInto(bounds, pos.x, pos.y, pos.z);
             return bounds;
         }
 
-        CollisionBox hitbox = fallback(player, heldItem, version, block, true, pos.x, pos.y, pos.z);
+        CollisionBox hitbox = fallback(player, heldItem, version, block, true, pos.x, pos.y, pos.z, entry);
         if (hitbox instanceof SimpleCollisionBox simple) {
             bounds.intersect(simple, 0, 0, 0);
         } else if (hitbox != NoCollisionBox.INSTANCE) {
@@ -50,9 +53,8 @@ public final class HitboxData {
     }
 
     private static CollisionBox fallback(GrimPlayer player, StateType heldItem, ClientVersion version, WrappedBlockState block,
-                                         boolean isTargetBlock, int x, int y, int z) {
-        BlockGeometry.Entry entry = BlockGeometry.lookup(version, block);
-        if (entry == null) return CollisionData.getMovementCollisionBox(player, version, block, x, y, z);
+                                         boolean isTargetBlock, int x, int y, int z, @Nullable BlockGeometry.Entry entry) {
+        if (entry == null) return CollisionData.contextual(player, version, block, x, y, z, null);
         VanillaShape base = entry.outlineBase();
         return switch (entry.outlineHook()) {
             case OFFSET -> base.offsetAt(entry.flags(), x, y, z);
