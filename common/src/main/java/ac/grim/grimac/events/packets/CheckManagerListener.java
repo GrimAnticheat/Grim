@@ -783,14 +783,15 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         if (!player.isIgnoreDuplicatePacketRotation()) {
-            if (player.yaw != yaw || player.pitch != pitch) {
+            final float clampedPitch = GrimMath.clamp(pitch, -90, 90);
+            if (player.yaw != yaw || player.pitch != clampedPitch) {
                 player.lastYaw = player.yaw;
                 player.lastPitch = player.pitch;
             }
 
             // Take the pitch and yaw, just in case we were wrong about this being a duplicate packet
             player.yaw = yaw;
-            player.pitch = GrimMath.clamp(pitch, -90, 90);
+            player.pitch = clampedPitch;
         }
 
         player.packetStateData.lastClaimedPosition = position;

@@ -13,6 +13,7 @@ import ac.grim.grimac.manager.LastInstanceManager;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.UncertaintyHandler;
 import ac.grim.grimac.utils.anticheat.PlayerDataManager;
+import ac.grim.grimac.utils.anticheat.update.RotationUpdate;
 import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.RotationData;
 import ac.grim.grimac.utils.data.VehicleData;
@@ -110,7 +111,9 @@ class CheckManagerListenerTest {
         when(event.getConnectionState()).thenReturn(ConnectionState.PLAY);
         when(event.getServerVersion()).thenReturn(ServerVersion.V_26_3);
         when(event.getPacketType()).thenReturn(hasPosition ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION : PacketType.Play.Client.PLAYER_ROTATION);
-        doReturn(new WrapperPlayClientPlayerFlying(hasPosition, true, false, new Location(x, 0, 0, 60, pitch))).when(event).getLastUsedWrapper();
+        when(event.getLastUsedWrapper()).thenCallRealMethod();
+        doCallRealMethod().when(event).setLastUsedWrapper(any());
+        event.setLastUsedWrapper(new WrapperPlayClientPlayerFlying(hasPosition, true, false, new Location(x, 0, 0, 60, pitch)));
         doCallRealMethod().when(event).setCancelled(anyBoolean());
         when(event.isCancelled()).thenCallRealMethod();
         new CheckManagerListener().onPacketReceive(event);
@@ -155,6 +158,22 @@ class CheckManagerListenerTest {
         verify(manager).onPositionUpdate(any());
         assertEquals(-90, player.pitch);
         assertEquals(-91, new WrapperPlayClientPlayerFlying(event).getLocation().getPitch());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-90,-91", "90,91"})
+    void observeOnlyDuplicatePreservesHistoryWhenTheLookIsUnchanged(float pitch, float rawPitch) {
+        doReturn(false).when(check).shouldModifyPackets();
+        assertFalse(move(true, 1, pitch).isCancelled());
+        PacketReceiveEvent duplicate = move(true, 1, rawPitch);
+
+        assertFalse(duplicate.isCancelled());
+        assertEquals(rawPitch, new WrapperPlayClientPlayerFlying(duplicate).getLocation().getPitch());
+        assertEquals(pitch, player.pitch);
+        assertEquals(15, player.lastPitch);
+        assertEquals(30, player.lastYaw);
+        verify(manager, times(2)).onRotationUpdate(new RotationUpdate(30, 15, 60, pitch));
+        verify(manager).onPositionUpdate(any());
     }
 
     @Test
