@@ -3,6 +3,7 @@ package ac.grim.grimac.checks.impl.breaking;
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
+import ac.grim.grimac.checks.impl.PendingPredictionFlags;
 import ac.grim.grimac.checks.impl.verbose.VerboseCodecs;
 import ac.grim.grimac.checks.type.BlockBreakListener;
 import ac.grim.grimac.checks.type.PostPredictionListener;
@@ -15,15 +16,12 @@ import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.util.Vector3i;
 
-import java.util.ArrayList;
-import java.util.List;
-
 @CheckData(name = "MultiBreak", stableKey = "grim.breaking.multi_break", description = "Tried to break multiple different blocks in the same movement tick", experimental = true)
 public class MultiBreak extends Check implements BlockBreakListener, PreViaPacketReceiveListener, PostPredictionListener {
     private static final Verbose V =
             Verbose.of("face={face}, lastFace={face}, pos={mcpos}, lastPos={mcpos}");
 
-    private final List<FlagData> flags = new ArrayList<>();
+    private final PendingPredictionFlags<FlagData> flags = new PendingPredictionFlags<>(this::flagPending);
     private boolean hasBroken;
     private BlockFace lastFace;
     private Vector3i lastPos;
@@ -69,15 +67,13 @@ public class MultiBreak extends Check implements BlockBreakListener, PreViaPacke
     public void onPredictionComplete(PredictionComplete predictionComplete) {
         if (!player.canSkipTicks()) return;
 
-        if (player.isTickingReliablyFor(3)) {
-            for (FlagData data : flags) {
-                flag(V.write(verbose()).uint(data.face()).uint(data.previousFace())
-                        .mcPos(data.pos().x, data.pos().y, data.pos().z)
-                        .mcPos(data.previousPos().x, data.previousPos().y, data.previousPos().z));
-            }
-        }
+        flags.drain(player.isTickingReliablyFor(3));
+    }
 
-        flags.clear();
+    private void flagPending(FlagData data) {
+        flag(V.write(verbose()).uint(data.face()).uint(data.previousFace())
+                .mcPos(data.pos().x, data.pos().y, data.pos().z)
+                .mcPos(data.previousPos().x, data.previousPos().y, data.previousPos().z));
     }
 
     private record FlagData(int face, int previousFace, Vector3i pos, Vector3i previousPos) {}

@@ -47,6 +47,7 @@ public final class PlayerBaseTick {
     }
 
     public static void doBaseTick(GrimPlayer player) {
+        player.packetStateData.tickEndsSinceBaseTick = 0;
         // Keep track of basetick stuff
         player.baseTickAddition.zero();
         player.baseTickWaterPushing.zero();

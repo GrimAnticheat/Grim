@@ -13,7 +13,7 @@ cloud-processors-requirements = "1.0.0-rc.1"
 # --- Minecraft-Specific APIs ---
 floodgate-api = "2.0-SNAPSHOT"
 geyser-base-api = "1.0.2"
-grim-api = "1.6.0.13"
+grim-api = "1.6.0.14"
 packetevents = "2.15.1+f34860d-SNAPSHOT"
 placeholderapi = "2.11.6"
 viaversion = "5.9.0"
@@ -60,6 +60,7 @@ grim-internal = { group = "ac.grim.grimac", name = "grim-internal", version.ref 
 grim-internal-shims = { group = "ac.grim.grimac", name = "grim-internal-shims", version.ref = "grim-api" }
 grim-bukkit-internal = { group = "ac.grim.grimac", name = "grim-bukkit-internal", version.ref = "grim-api" }
 grim-fabric-internal = { group = "ac.grim.grimac", name = "grim-fabric-internal", version.ref = "grim-api" }
+packetevents-netty-common = { group = "com.github.retrooper", name = "packetevents-netty-common", version.ref = "packetevents" }
 packetevents-api = { group = "com.github.retrooper", name = "packetevents-api", version.ref = "packetevents" }
 packetevents-fabric = { group  = "com.github.retrooper", name = "packetevents-fabric", version.ref = "packetevents" }
 packetevents-fabric-common = { group = "com.github.retrooper", name = "packetevents-fabric-common", version.ref = "packetevents" }

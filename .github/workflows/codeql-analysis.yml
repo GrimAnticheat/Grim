@@ -19,7 +19,7 @@ on:
 jobs:
   analyze:
     name: Analyze
-    runs-on: tenki-standard-autoscale
+    runs-on: ix
     permissions:
       actions: read
       contents: read

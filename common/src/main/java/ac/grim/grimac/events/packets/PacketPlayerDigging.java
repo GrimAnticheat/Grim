@@ -33,9 +33,12 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
 
     private static final boolean SERVER_HAS_OFFHAND = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_9);
     private static final boolean SERVER_HAS_SPECTATOR = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_8);
+    // TridentItem#releaseUsing does nothing before the trident has been in use for this many ticks
+    private static final int TRIDENT_USE_TICKS = 10;
 
     public static void handleUseItem(@NotNull GrimPlayer player, @NotNull InteractionHand hand) {
         ItemStack item = player.inventory.getItemInHand(hand);
+        player.packetStateData.lastUseItem.onUseItem(hand == InteractionHand.MAIN_HAND, item == null ? ItemTypes.AIR : item.getType());
 
         if (item == null) {
             player.packetStateData.setSlowedByUsingItem(false);
@@ -83,13 +86,35 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             if (wasUsingItem && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) {
                 ItemStack hand = player.inventory.getItemInHand(player.packetStateData.itemInUseHand);
 
+                // With no tick ends the slot the client told us of after the server's word may still be unheard
+                if (!player.supportsEndTick() && player.packetStateData.itemInUseHand == InteractionHand.MAIN_HAND) {
+                    player.packetStateData.lastUseItem.onRelease(hand.getType());
+                }
+
+                // The client only launches from a trident it has been using for 10 ticks. We count those in tick
+                // ends, so a client that doesn't send them is only held to having started the use with a trident
                 if (hand.getType() == ItemTypes.TRIDENT && hand.getEnchantmentLevel(EnchantmentTypes.RIPTIDE) > 0) {
-                    player.packetStateData.tryingToRiptide = true;
+                    boolean mainHand = player.packetStateData.itemInUseHand == InteractionHand.MAIN_HAND;
+                    int ticks = player.supportsEndTick() ? TRIDENT_USE_TICKS : 0;
+                    if (player.packetStateData.lastUseItem.clientStarted(mainHand, ItemTypes.TRIDENT, ticks)) {
+                        player.packetStateData.tryingToRiptide = true;
+                        player.packetStateData.riptideUseUnproven = false;
+                    } else if (player.packetStateData.lastUseItem.serverMayHaveStarted(mainHand, ItemTypes.TRIDENT, ticks)) {
+                        // Only a client that went ticks without hearing the server stop the use gets here, and it looks
+                        // like one that holds its answers back. Claimed, so the movement check resyncs it without a flag
+                        player.packetStateData.tryingToRiptide = true;
+                        player.packetStateData.riptideUseUnproven = true;
+                    }
                 }
             }
         } else if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) || event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
             final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
-            if (player == null || !player.packetStateData.isSlowedByUsingItem()) return;
+            if (player == null) return;
+            // Flying packets stand in for ticks on a client with no tick end, whose ticks we don't count on
+            if (player.supportsEndTick() == (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END)) {
+                player.packetStateData.lastUseItem.onTick(player.inventory.getHeldItem().getType());
+            }
+            if (!player.packetStateData.isSlowedByUsingItem()) return;
 
             if (!player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
                 boolean slotChanged = player.packetStateData.itemInUseHand != InteractionHand.OFF_HAND
