@@ -170,6 +170,17 @@ public class SimpleCollisionBox implements CollisionBox {
         return vectors;
     }
 
+    /** Narrow each axis independently. Disjoint hitbox parts intentionally leave inverted bounds. */
+    public void intersect(SimpleCollisionBox other, int x, int y, int z) {
+        minX = Math.max(minX, x + other.minX);
+        minY = Math.max(minY, y + other.minY);
+        minZ = Math.max(minZ, z + other.minZ);
+        maxX = Math.min(maxX, x + other.maxX);
+        maxY = Math.min(maxY, y + other.maxY);
+        maxZ = Math.min(maxZ, z + other.maxZ);
+        isFullBlock = isFullBlockNoCache();
+    }
+
     public CollisionBox encompass(SimpleCollisionBox other) {
         this.minX = Math.min(this.minX, other.minX);
         this.minY = Math.min(this.minY, other.minY);

@@ -132,7 +132,7 @@ public class PredictionEngineBoat extends PredictionEngine {
                     WrappedBlockState blockData = player.compensatedWorld.getBlock(x, y, z);
                     StateType blockMaterial = blockData.getType();
 
-                    if (blockMaterial != StateTypes.LILY_PAD && CollisionData.getData(blockMaterial).getMovementCollisionBox(player, player.getClientVersion(), blockData, x, y, z).isIntersected(box)) {
+                    if (blockMaterial != StateTypes.LILY_PAD && CollisionData.intersects(player, blockData, x, y, z, box)) {
                         friction += BlockProperties.getMaterialFriction(player, blockMaterial);
                         blocks++;
                     }

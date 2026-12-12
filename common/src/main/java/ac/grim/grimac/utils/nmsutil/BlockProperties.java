@@ -1,7 +1,9 @@
 package ac.grim.grimac.utils.nmsutil;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.collisions.BlockGeometry;
 import ac.grim.grimac.utils.collisions.CollisionData;
+import ac.grim.grimac.utils.collisions.VanillaShape;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.MainSupportingBlockData;
@@ -351,8 +353,12 @@ public class BlockProperties {
             return 0D;
         }
 
+        ClientVersion version = player.getClientVersion();
+        VanillaShape shape = BlockGeometry.movement(version, block);
+        if (shape != null) return shape.height();
+
         SimpleCollisionBox[] movementCollisionBoxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
-        int size = CollisionData.getData(type).writeMovementBoxes(player, player.getClientVersion(), block, movementCollisionBoxes);
+        int size = CollisionData.getData(type).fetch(player, version, block, 0, 0, 0).downCast(movementCollisionBoxes);
 
         double height = 0D;
         for (int i = 0; i < size; i++) {

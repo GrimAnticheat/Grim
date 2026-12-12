@@ -4,7 +4,6 @@ import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.NoCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
-
 import ac.grim.grimac.utils.data.Pair;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
@@ -16,9 +15,31 @@ import java.util.List;
 /** Block-local boxes are shared between states. Only translated copies leave this class. */
 public final class VanillaShape {
     private final SimpleCollisionBox[] boxes;
+    private final double height;
+    private final int faceMask;
 
-    VanillaShape(SimpleCollisionBox... boxes) {
+    VanillaShape(SimpleCollisionBox[] boxes, int faceMask) {
         this.boxes = boxes;
+        this.faceMask = faceMask;
+        double maxY = 0;
+        for (SimpleCollisionBox box : boxes) maxY = Math.max(maxY, box.maxY);
+        this.height = maxY;
+    }
+
+    public double height() {
+        return height;
+    }
+
+    public boolean hasFullBottom() {
+        return (faceMask & 1) != 0; // BGEO stores DOWN in bit zero.
+    }
+
+    public boolean isFullBlock() {
+        return boxes.length == 1 && boxes[0].isFullBlock();
+    }
+
+    public boolean isEmpty() {
+        return boxes.length == 0;
     }
 
     CollisionBox at(int x, int y, int z) {
@@ -88,6 +109,10 @@ public final class VanillaShape {
         if (Math.abs(y) >= Math.abs(z) && Math.abs(y) >= Math.abs(x)) return y < 0 ? BlockFace.DOWN : BlockFace.UP;
         if (Math.abs(z) >= Math.abs(x)) return z < 0 ? BlockFace.NORTH : BlockFace.SOUTH;
         return x < 0 ? BlockFace.WEST : BlockFace.EAST;
+    }
+
+    void intersectInto(SimpleCollisionBox bounds, int x, int y, int z) {
+        for (SimpleCollisionBox box : boxes) bounds.intersect(box, x, y, z);
     }
 
     public void appendBoxes(List<SimpleCollisionBox> result, int x, int y, int z) {

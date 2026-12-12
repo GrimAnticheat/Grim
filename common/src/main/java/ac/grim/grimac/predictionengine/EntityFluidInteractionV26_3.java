@@ -1,7 +1,9 @@
 package ac.grim.grimac.predictionengine;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.collisions.BlockGeometry;
 import ac.grim.grimac.utils.collisions.CollisionData;
+import ac.grim.grimac.utils.collisions.VanillaShape;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.ShulkerData;
@@ -79,8 +81,12 @@ public class EntityFluidInteractionV26_3 extends EntityFluidInteraction {
             return true;
         }
 
+        ClientVersion version = this.player.getClientVersion();
+        VanillaShape shape = BlockGeometry.movement(version, state);
+        if (shape != null) return shape.hasFullBottom();
+
         SimpleCollisionBox[] boxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
-        int count = CollisionData.getData(state.getType()).writeMovementBoxes(this.player, this.player.getClientVersion(), state, boxes);
+        int count = CollisionData.getData(type).fetch(this.player, version, state, 0, 0, 0).downCast(boxes);
         for (int i = 0; i < count; i++) {
             SimpleCollisionBox box = boxes[i];
             if (box.minY == 0.0 && box.minX == 0.0 && box.minZ == 0.0 && box.maxX == 1.0 && box.maxZ == 1.0) {

@@ -3,32 +3,41 @@ package ac.grim.grimac.utils.collisions;
 import ac.grim.grimac.events.packets.PacketWorldBorder;
 import ac.grim.grimac.manager.CheckManager;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.EntityFluidInteractionV26_4;
+import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.chunks.Column;
-import ac.grim.grimac.utils.latency.CompensatedWorld;
-import ac.grim.grimac.utils.nmsutil.Collisions;
-import ac.grim.grimac.utils.nmsutil.WorldRayTrace;
-import ac.grim.grimac.utils.data.HitData;
-import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
-import ac.grim.grimac.utils.latency.CompensatedEntities;
-import ac.grim.grimac.utils.math.TrigHandler;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.DynamicCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.HitData;
+import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
+import ac.grim.grimac.utils.enums.FluidTag;
+import ac.grim.grimac.utils.latency.CompensatedEntities;
+import ac.grim.grimac.utils.latency.CompensatedWorld;
+import ac.grim.grimac.utils.math.TrigHandler;
+import ac.grim.grimac.utils.nmsutil.BlockProperties;
+import ac.grim.grimac.utils.nmsutil.Collisions;
+import ac.grim.grimac.utils.nmsutil.WorldRayTrace;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.PacketEventsAPI;
 import com.github.retrooper.packetevents.manager.server.ServerManager;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
-import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.chunk.BaseChunk;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
-import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
-import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.settings.PacketEventsSettings;
 import com.github.retrooper.packetevents.util.LogManager;
+import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3i;
+import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -49,6 +58,7 @@ class BlockGeometryTest {
         previous = PacketEvents.getAPI();
         PacketEventsAPI<?> api = mock(PacketEventsAPI.class);
         ServerManager server = mock(ServerManager.class);
+        when(api.getNettyManager()).thenReturn(new NettyManagerImpl());
         when(api.getLogManager()).thenReturn(mock(LogManager.class));
         when(api.getSettings()).thenReturn(new PacketEventsSettings());
         when(server.getVersion()).thenReturn(ServerVersion.V_26_4);
@@ -132,6 +142,93 @@ class BlockGeometryTest {
     }
 
     @Test
+    void movementQueriesMatchMaterializedBoxesAtWorldCoordinates() {
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        int x = 29999980, y = -24, z = -29999980;
+        SimpleCollisionBox query = new SimpleCollisionBox(x + .4, y + .6, z + .4, x + .6, y + .8, z + .6);
+        for (StateType type : List.of(StateTypes.STONE, StateTypes.TORCH, StateTypes.CAULDRON,
+                StateTypes.STONE_SLAB, StateTypes.OAK_FENCE)) {
+            WrappedBlockState state = WrappedBlockState.getDefaultState(CLIENT, type);
+            CollisionBox box = CollisionData.getData(type).getMovementCollisionBox(player, CLIENT, state, x, y, z);
+            assertEquals(box.isFullBlock(), CollisionData.isFullBlock(player, state, x, y, z));
+            assertEquals(box.isNull(), CollisionData.isEmpty(player, state, x, y, z));
+            assertEquals(box.isIntersected(query), CollisionData.intersects(player, state, x, y, z, query));
+            List<SimpleCollisionBox> parts = new ArrayList<>();
+            box.downCast(parts);
+            assertEquals(parts.stream().mapToDouble(part -> part.maxY - y).max().orElse(0),
+                    BlockProperties.getBlockCollisionHeight(player, state));
+        }
+    }
+
+    @Test
+    void cameraFluidHeightUsesBottomFaceAndKeepsBlockOverrides() throws ReflectiveOperationException {
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        CompensatedWorld world = mock(CompensatedWorld.class);
+        setPlayerField(player, "compensatedWorld", world);
+        WrappedBlockState lava = WrappedBlockState.getDefaultState(CLIENT, StateTypes.LAVA);
+        var interaction = new EntityFluidInteractionV26_4(player) {
+            double top() {
+                return getFluidTopForCamera(lava, FluidTag.LAVA, 3, 5, 7, 5.875);
+            }
+        };
+        when(world.getBlock(3, 6, 7)).thenReturn(
+                WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE_SLAB),
+                WrappedBlockState.getDefaultState(CLIENT, StateTypes.CAULDRON),
+                WrappedBlockState.getDefaultState(CLIENT, StateTypes.HONEY_BLOCK),
+                WrappedBlockState.getDefaultState(CLIENT, StateTypes.OAK_LEAVES));
+        assertEquals(6, interaction.top());
+        assertEquals(5.875, interaction.top());
+        assertEquals(6, interaction.top());
+        assertEquals(5.875, interaction.top());
+    }
+
+    @Test
+    void placementChecksReuseScratchBoxesWithoutChangingTheSharedSlab() throws ReflectiveOperationException {
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        CompensatedWorld world = mock(CompensatedWorld.class);
+        setPlayerField(player, "compensatedWorld", world);
+        WrappedBlockState slab = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE_SLAB);
+        when(world.getBlock(any(Vector3i.class))).thenReturn(slab);
+        ItemStack stack = ItemStack.builder().type(ItemTypes.STONE).amount(1).build();
+        BlockPlace place = new BlockPlace(player, InteractionHand.MAIN_HAND, new Vector3i(0, 2, 0),
+                1, BlockFace.UP, stack, null, 0);
+        assertTrue(place.isFaceFullCenter(BlockFace.UP));
+        assertTrue(place.isFaceRigid(BlockFace.UP));
+        assertFalse(place.isFullFace(BlockFace.DOWN));
+        SimpleCollisionBox[] copy = new SimpleCollisionBox[1];
+        assertEquals(1, CollisionData.getData(slab.getType()).writeMovementBoxes(player, CLIENT, slab, copy));
+        assertEquals(.5, copy[0].maxY);
+    }
+
+    @Test
+    void combinedHitboxKeepsInvertedBoundsAndHeldItemFallback() {
+        GrimPlayer player = mock(GrimPlayer.class);
+        when(player.getClientVersion()).thenReturn(CLIENT);
+        Vector3i pos = new Vector3i(-12, 4, 8);
+        WrappedBlockState cauldron = WrappedBlockState.getDefaultState(CLIENT, StateTypes.CAULDRON);
+        SimpleCollisionBox bounds = HitboxData.getCombinedBox(player, null, cauldron, pos);
+        assertTrue(bounds.minX > bounds.maxX);
+        assertTrue(bounds.minZ > bounds.maxZ);
+        bounds.offset(100, 100, 100);
+        assertEquals(bounds.minX - 100, HitboxData.getCombinedBox(player, null, cauldron, pos).minX);
+
+        WrappedBlockState scaffolding = WrappedBlockState.getDefaultState(CLIENT, StateTypes.SCAFFOLDING);
+        SimpleCollisionBox held = HitboxData.getCombinedBox(player, StateTypes.SCAFFOLDING, scaffolding, pos);
+        assertEquals(pos.x, held.minX);
+        assertEquals(pos.x + 1, held.maxX);
+        assertTrue(HitboxData.getCombinedBox(player, null, scaffolding, pos).minX > held.minX);
+
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_8);
+        WrappedBlockState stone = WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE);
+        assertTrue(CollisionData.isFullBlock(player, stone));
+        assertTrue(CollisionData.intersects(player, stone, pos.x, pos.y, pos.z, held));
+        assertFalse(CollisionData.isEmpty(player, stone, pos.x, pos.y, pos.z));
+    }
+
+    @Test
     void cauldronRayKeepsOutlinePositionAndUsesCloserInteractionFace() throws ReflectiveOperationException {
         HitData hit = castRay(StateTypes.CAULDRON, .125, 2, .5, -90, (float) Math.toDegrees(Math.atan(2)), 5);
         assertNotNull(hit);
@@ -165,7 +262,7 @@ class BlockGeometryTest {
 
     @Test
     void rayEntryAndInsideTiesUseDifferentAxisOrders() {
-        VanillaShape stone = new VanillaShape(new SimpleCollisionBox(0, 0, 0));
+        VanillaShape stone = BlockGeometry.movement(CLIENT, WrappedBlockState.getDefaultState(CLIENT, StateTypes.STONE));
         Vector3d start = new Vector3d(.5, .5, .5);
         // Unequal double components become equal in the client's float direction comparison.
         Vector3d end = new Vector3d(1.50000001, 1.5, 1.5);

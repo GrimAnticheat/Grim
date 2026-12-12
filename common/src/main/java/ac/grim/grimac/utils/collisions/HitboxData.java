@@ -30,6 +30,7 @@ import com.github.retrooper.packetevents.protocol.world.states.enums.West;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateValue;
+import com.github.retrooper.packetevents.util.Vector3i;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -725,11 +726,32 @@ public enum HitboxData implements HitBoxFactory {
     }
 
     public static CollisionBox getBlockHitbox(GrimPlayer player, StateType heldItem, ClientVersion version, WrappedBlockState block, boolean isTargetBlock, int x, int y, int z) {
-        BlockGeometry geometry = BlockGeometry.forClient(version);
-        if (geometry != null) {
-            VanillaShape outline = geometry.outline(block);
-            if (outline != null) return outline.at(x, y, z);
+        VanillaShape outline = BlockGeometry.outline(version, block);
+        return outline != null ? outline.at(x, y, z) : fallback(player, heldItem, version, block, isTargetBlock, x, y, z);
+    }
+
+    public static SimpleCollisionBox getCombinedBox(GrimPlayer player, StateType heldItem, WrappedBlockState block, Vector3i pos) {
+        ClientVersion version = player.getClientVersion();
+        VanillaShape outline = BlockGeometry.outline(version, block);
+        SimpleCollisionBox bounds = new SimpleCollisionBox(pos.x, pos.y, pos.z);
+        if (outline != null) {
+            outline.intersectInto(bounds, pos.x, pos.y, pos.z);
+            return bounds;
         }
+
+        CollisionBox hitbox = fallback(player, heldItem, version, block, true, pos.x, pos.y, pos.z);
+        if (hitbox instanceof SimpleCollisionBox simple) {
+            bounds.intersect(simple, 0, 0, 0);
+        } else if (hitbox != NoCollisionBox.INSTANCE) {
+            SimpleCollisionBox[] parts = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
+            int count = hitbox.downCast(parts);
+            for (int i = 0; i < count; i++) bounds.intersect(parts[i], 0, 0, 0);
+        }
+        return bounds;
+    }
+
+    private static CollisionBox fallback(GrimPlayer player, StateType heldItem, ClientVersion version, WrappedBlockState block,
+                                         boolean isTargetBlock, int x, int y, int z) {
         HitboxData data = getData(block.getType());
 
         if (data == null) {

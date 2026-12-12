@@ -260,17 +260,16 @@ public final class Collisions {
     public static boolean getCollisionBoxes(GrimPlayer player, SimpleCollisionBox wantedBB, List<SimpleCollisionBox> listOfBlocks, boolean onlyCheckCollide) {
         final ClientVersion client = player.getClientVersion();
         final BlockGeometry geometry = BlockGeometry.forClient(client);
-        SimpleCollisionBox expandedBB = wantedBB.copy();
 
         boolean collided = addWorldBorder(player, wantedBB, listOfBlocks, onlyCheckCollide);
         if (onlyCheckCollide && collided) return true;
 
-        int minBlockX = (int) Math.floor(expandedBB.minX - COLLISION_EPSILON) - 1;
-        int maxBlockX = (int) Math.floor(expandedBB.maxX + COLLISION_EPSILON) + 1;
-        int minBlockY = (int) Math.floor(expandedBB.minY - COLLISION_EPSILON) - 1;
-        int maxBlockY = (int) Math.floor(expandedBB.maxY + COLLISION_EPSILON) + 1;
-        int minBlockZ = (int) Math.floor(expandedBB.minZ - COLLISION_EPSILON) - 1;
-        int maxBlockZ = (int) Math.floor(expandedBB.maxZ + COLLISION_EPSILON) + 1;
+        int minBlockX = (int) Math.floor(wantedBB.minX - COLLISION_EPSILON) - 1;
+        int maxBlockX = (int) Math.floor(wantedBB.maxX + COLLISION_EPSILON) + 1;
+        int minBlockY = (int) Math.floor(wantedBB.minY - COLLISION_EPSILON) - 1;
+        int maxBlockY = (int) Math.floor(wantedBB.maxY + COLLISION_EPSILON) + 1;
+        int minBlockZ = (int) Math.floor(wantedBB.minZ - COLLISION_EPSILON) - 1;
+        int maxBlockZ = (int) Math.floor(wantedBB.maxZ + COLLISION_EPSILON) + 1;
 
         final int minSection = player.compensatedWorld.getMinHeight() >> 4;
         final int minBlock = minSection << 4;
@@ -692,14 +691,12 @@ public final class Collisions {
         for (int y = (int) Math.floor(playerBB.minY); y < Math.ceil(playerBB.maxY); y++) {
             for (int z = (int) Math.floor(playerBB.minZ); z < Math.ceil(playerBB.maxZ); z++) {
                 for (int x = (int) Math.floor(playerBB.minX); x < Math.ceil(playerBB.maxX); x++) {
-                    if (doesBlockSuffocate(player, x, y, z)) {
+                    WrappedBlockState data = player.compensatedWorld.getBlock(x, y, z);
+                    if (doesBlockSuffocate(player, data, x, y, z)) {
                         // Mojang re-added soul sand pushing by checking if the player is actually in the block
                         // (This is why from 1.14-1.15 soul sand didn't push)
                         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16)) {
-                            WrappedBlockState data = player.compensatedWorld.getBlock(x, y, z);
-                            CollisionBox box = CollisionData.getData(data.getType()).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z);
-
-                            if (!box.isIntersected(playerBB)) continue;
+                            if (!CollisionData.intersects(player, data, x, y, z, playerBB)) continue;
                         }
 
                         return true;
@@ -712,7 +709,10 @@ public final class Collisions {
     }
 
     public static boolean doesBlockSuffocate(GrimPlayer player, int x, int y, int z) {
-        WrappedBlockState data = player.compensatedWorld.getBlock(x, y, z);
+        return doesBlockSuffocate(player, player.compensatedWorld.getBlock(x, y, z), x, y, z);
+    }
+
+    private static boolean doesBlockSuffocate(GrimPlayer player, WrappedBlockState data, int x, int y, int z) {
         StateType mat = data.getType();
 
         // Optimization - all blocks that can suffocate must have a hitbox
@@ -748,8 +748,7 @@ public final class Collisions {
         // Thank god I already have the solid blocking blacklist written, but all these are exempt
         if (Materials.isSolidBlockingBlacklist(mat, player.getClientVersion())) return false;
 
-        CollisionBox box = CollisionData.getData(mat).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z);
-        return box.isFullBlock();
+        return CollisionData.isFullBlock(player, data, x, y, z);
     }
 
     // Thanks Tuinity

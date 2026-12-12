@@ -164,7 +164,7 @@ public class FluidTypeFlowing {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_12)) {
             if (type == StateTypes.PISTON || type == StateTypes.STICKY_PISTON) {
                 return data.getFacing().getOppositeFace() == direction ||
-                        CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, 0, 0, 0).isFullBlock();
+                        CollisionData.isFullBlock(player, data);
             } else if (type == StateTypes.PISTON_HEAD) {
                 return data.getFacing() == direction;
             }
@@ -196,7 +196,7 @@ public class FluidTypeFlowing {
             if (type == StateTypes.PISTON || type == StateTypes.STICKY_PISTON || type == StateTypes.PISTON_HEAD)
                 return false;
 
-            return type == StateTypes.SOUL_SAND || (CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z).isFullBlock());
+            return type == StateTypes.SOUL_SAND || CollisionData.isFullBlock(player, data, x, y, z);
         } else {
             if (Materials.isLeaves(type)) {
                 // Leaves don't have solid faces in 1.13, they do in 1.14 and 1.15, and they don't in 1.16 and beyond
@@ -228,7 +228,7 @@ public class FluidTypeFlowing {
             }
 
             // Explicitly a full block, therefore it has a full face
-            return (CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z).isFullBlock());
+            return CollisionData.isFullBlock(player, data, x, y, z);
         }
     }
 

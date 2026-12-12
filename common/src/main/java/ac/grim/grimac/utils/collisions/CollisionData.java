@@ -1282,6 +1282,32 @@ public enum CollisionData implements CollisionFactory {
         return rawLookupMap.getOrDefault(state, DEFAULT);
     }
 
+    public static boolean isFullBlock(GrimPlayer player, WrappedBlockState block) {
+        return isFullBlock(player, block, 0, 0, 0);
+    }
+
+    public static boolean isFullBlock(GrimPlayer player, WrappedBlockState block, int x, int y, int z) {
+        ClientVersion version = player.getClientVersion();
+        VanillaShape shape = BlockGeometry.movement(version, block);
+        return shape != null ? shape.isFullBlock() : fallback(player, version, block, x, y, z).isFullBlock();
+    }
+
+    public static boolean isEmpty(GrimPlayer player, WrappedBlockState block, int x, int y, int z) {
+        ClientVersion version = player.getClientVersion();
+        VanillaShape shape = BlockGeometry.movement(version, block);
+        return shape != null ? shape.isEmpty() : fallback(player, version, block, x, y, z).isNull();
+    }
+
+    public static boolean intersects(GrimPlayer player, WrappedBlockState block, int x, int y, int z, SimpleCollisionBox query) {
+        ClientVersion version = player.getClientVersion();
+        VanillaShape shape = BlockGeometry.movement(version, block);
+        return shape != null ? shape.isIntersected(query, x, y, z) : fallback(player, version, block, x, y, z).isIntersected(query);
+    }
+
+    private static CollisionBox fallback(GrimPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z) {
+        return getData(block.getType()).fetch(player, version, block, x, y, z).offset(x, y, z);
+    }
+
     public CollisionBox getMovementCollisionBox(GrimPlayer player, ClientVersion version, WrappedBlockState block, int x, int y, int z) {
         VanillaShape shape = BlockGeometry.movement(version, block);
         return shape != null ? shape.at(x, y, z) : fetch(player, version, block, x, y, z).offset(x, y, z);

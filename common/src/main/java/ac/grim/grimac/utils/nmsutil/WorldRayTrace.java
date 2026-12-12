@@ -6,6 +6,7 @@ import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.HitboxData;
 import ac.grim.grimac.utils.collisions.VanillaShape;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
+import ac.grim.grimac.utils.collisions.datatypes.NoCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.HitData;
 import ac.grim.grimac.utils.data.Pair;
@@ -40,8 +41,7 @@ public class WorldRayTrace {
         BlockGeometry geometry = version.isOlderThan(ClientVersion.V_1_13) ? null : BlockGeometry.forClient(version);
 
         return traverseBlocks(player, startingPos, endPos, (block, x, y, z) -> {
-            if (fluidPlacement && player.getClientVersion().isOlderThan(ClientVersion.V_1_13) && CollisionData.getData(block.getType())
-                    .getMovementCollisionBox(player, player.getClientVersion(), block, x, y, z).isNull()) {
+            if (fluidPlacement && version.isOlderThan(ClientVersion.V_1_13) && CollisionData.isEmpty(player, block, x, y, z)) {
                 return null;
             }
 
@@ -51,9 +51,7 @@ public class WorldRayTrace {
                 outlineHit = outline.clip(version, startingPos, endPos, x, y, z);
             } else {
                 CollisionBox data = HitboxData.getBlockHitbox(player, heldItem, version, block, false, x, y, z);
-                List<SimpleCollisionBox> boxes = new ArrayList<>();
-                data.downCast(boxes);
-                outlineHit = closestHit(boxes, startingPos, endPos);
+                outlineHit = closestHit(data, startingPos, endPos);
             }
             if (outlineHit != null) {
                 BlockFace face = outlineHit.second();
@@ -86,7 +84,15 @@ public class WorldRayTrace {
         });
     }
 
-    private static @Nullable Pair<Vector3d, BlockFace> closestHit(List<SimpleCollisionBox> boxes, Vector3d start, Vector3d end) {
+    private static @Nullable Pair<Vector3d, BlockFace> closestHit(CollisionBox data, Vector3d start, Vector3d end) {
+        if (data == NoCollisionBox.INSTANCE) return null;
+        if (data instanceof SimpleCollisionBox box) {
+            Pair<Vector3d, BlockFace> hit = ReachUtils.calculateIntercept(box, start, end);
+            return hit.first() == null ? null : hit;
+        }
+
+        List<SimpleCollisionBox> boxes = new ArrayList<>();
+        data.downCast(boxes);
         double maxDistanceSquared = Double.MAX_VALUE;
         Pair<Vector3d, BlockFace> best = null;
         for (SimpleCollisionBox box : boxes) {

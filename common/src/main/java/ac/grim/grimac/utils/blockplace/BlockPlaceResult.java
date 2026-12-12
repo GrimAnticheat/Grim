@@ -4,7 +4,6 @@ import ac.grim.grimac.events.packets.CheckManagerListener;
 import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.blockstate.helper.BlockFaceHelper;
 import ac.grim.grimac.utils.collisions.CollisionData;
-import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
 import ac.grim.grimac.utils.math.Vector3dm;
@@ -22,7 +21,6 @@ import com.github.retrooper.packetevents.protocol.world.states.defaulttags.ItemT
 import com.github.retrooper.packetevents.protocol.world.states.enums.*;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
-import com.github.retrooper.packetevents.protocol.world.states.type.StateValue;
 import com.github.retrooper.packetevents.util.Vector3i;
 
 import java.util.*;
@@ -883,7 +881,7 @@ public enum BlockPlaceResult {
         // 1.8 has special placing requirements
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) {
             WrappedBlockState dirState = place.getDirectionalState(door.getFacing().getOppositeFace());
-            boolean fullFace = CollisionData.getData(dirState.getType()).getMovementCollisionBox(player, player.getClientVersion(), dirState).isFullBlock();
+            boolean fullFace = CollisionData.isFullBlock(player, dirState);
             boolean blacklisted = BlockTags.ICE.contains(dirState.getType()) || BlockTags.GLASS_BLOCKS.contains(dirState.getType()) ||
                     dirState.getType() == StateTypes.TNT || BlockTags.LEAVES.contains(dirState.getType()) ||
                     dirState.getType() == StateTypes.SNOW || dirState.getType() == StateTypes.CACTUS;
@@ -910,21 +908,20 @@ public enum BlockPlaceResult {
 
             BlockFace ccw = playerFacing.getCCW();
             WrappedBlockState ccwState = place.getDirectionalState(ccw);
-            CollisionBox ccwBox = CollisionData.getData(ccwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), ccwState);
 
             Vector3dm aboveCCWPos = place.getClickedLocation().add(ccw.getModX(), ccw.getModY(), ccw.getModZ()).add(0, 1, 0);
             WrappedBlockState aboveCCWState = player.compensatedWorld.getBlock(aboveCCWPos);
-            CollisionBox aboveCCWBox = CollisionData.getData(aboveCCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCCWState);
 
             BlockFace cw = playerFacing.getCW();
             WrappedBlockState cwState = place.getDirectionalState(cw);
-            CollisionBox cwBox = CollisionData.getData(cwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), cwState);
 
             Vector3dm aboveCWPos = place.getClickedLocation().add(cw.getModX(), cw.getModY(), cw.getModZ()).add(0, 1, 0);
             WrappedBlockState aboveCWState = player.compensatedWorld.getBlock(aboveCWPos);
-            CollisionBox aboveCWBox = CollisionData.getData(aboveCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCWState);
 
-            int i = (ccwBox.isFullBlock() ? -1 : 0) + (aboveCCWBox.isFullBlock() ? -1 : 0) + (cwBox.isFullBlock() ? 1 : 0) + (aboveCWBox.isFullBlock() ? 1 : 0);
+            int i = (CollisionData.isFullBlock(player, ccwState) ? -1 : 0)
+                    + (CollisionData.isFullBlock(player, aboveCCWState) ? -1 : 0)
+                    + (CollisionData.isFullBlock(player, cwState) ? 1 : 0)
+                    + (CollisionData.isFullBlock(player, aboveCWState) ? 1 : 0);
 
             boolean isCCWLower = false;
             if (BlockTags.DOORS.contains(ccwState.getType()))

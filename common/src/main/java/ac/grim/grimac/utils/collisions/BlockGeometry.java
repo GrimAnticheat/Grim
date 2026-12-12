@@ -40,9 +40,14 @@ public final class BlockGeometry {
         return client == CompensatedWorld.blockVersion ? ServerTable.INSTANCE : null;
     }
 
-    static @Nullable VanillaShape movement(ClientVersion client, WrappedBlockState block) {
+    public static @Nullable VanillaShape movement(ClientVersion client, WrappedBlockState block) {
         BlockGeometry table = forClient(client);
         return table == null ? null : table.collision(block);
+    }
+
+    static @Nullable VanillaShape outline(ClientVersion client, WrappedBlockState block) {
+        BlockGeometry table = forClient(client);
+        return table == null ? null : table.outline(block);
     }
 
     public @Nullable VanillaShape collision(WrappedBlockState block) {
@@ -135,19 +140,25 @@ public final class BlockGeometry {
             }
             boxes[i] = new SimpleCollisionBox(v[0], v[1], v[2], v[3], v[4], v[5]);
         }
-        VanillaShape[] singles = new VanillaShape[2 + in.readUnsignedShort()];
-        singles[0] = new VanillaShape();
-        singles[1] = new VanillaShape(new SimpleCollisionBox(0, 0, 0));
-        for (int i = 2; i < singles.length; i++) singles[i] = new VanillaShape(readBox(in, boxes));
-        VanillaShape[] shapes = Arrays.copyOf(singles, singles.length + in.readUnsignedShort());
-        for (int i = singles.length; i < shapes.length; i++) {
+        int singles = 2 + in.readUnsignedShort();
+        SimpleCollisionBox[][] parts = new SimpleCollisionBox[singles][];
+        parts[0] = new SimpleCollisionBox[0];
+        parts[1] = new SimpleCollisionBox[]{new SimpleCollisionBox(0, 0, 0)};
+        for (int i = 2; i < singles; i++) parts[i] = new SimpleCollisionBox[]{readBox(in, boxes)};
+        parts = Arrays.copyOf(parts, singles + in.readUnsignedShort());
+        for (int i = singles; i < parts.length; i++) {
             int size = in.readUnsignedByte();
             require(size >= 2 && size <= ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE, "Invalid compound box count");
-            SimpleCollisionBox[] parts = new SimpleCollisionBox[size];
-            for (int j = 0; j < size; j++) parts[j] = readBox(in, boxes);
-            shapes[i] = new VanillaShape(parts);
+            parts[i] = new SimpleCollisionBox[size];
+            for (int j = 0; j < size; j++) parts[i][j] = readBox(in, boxes);
         }
-        in.skipNBytes(shapes.length); // precomputed face masks
+
+        VanillaShape[] shapes = new VanillaShape[parts.length];
+        for (int i = 0; i < shapes.length; i++) {
+            int faceMask = in.readUnsignedByte();
+            require(faceMask <= 0x3F, "Invalid full face mask");
+            shapes[i] = new VanillaShape(parts[i], faceMask);
+        }
         return shapes;
     }
 

@@ -2,7 +2,6 @@ package ac.grim.grimac.utils.anticheat.update;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.HitboxData;
-import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
@@ -12,8 +11,6 @@ import lombok.Getter;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 
 public final class BlockBreak {
@@ -50,22 +47,6 @@ public final class BlockBreak {
 
     @Contract(value = " -> new", pure = true)
     public @NotNull SimpleCollisionBox getCombinedBox() {
-        CollisionBox placedOn = HitboxData.getBlockHitbox(player, player.inventory.getHeldItem().getType().getPlacedType(), player.getClientVersion(), block, true, position.x, position.y, position.z);
-
-        List<SimpleCollisionBox> boxes = new ArrayList<>();
-        placedOn.downCast(boxes);
-
-        SimpleCollisionBox combined = new SimpleCollisionBox(position.x, position.y, position.z);
-        for (SimpleCollisionBox box : boxes) {
-            double minX = Math.max(box.minX, combined.minX);
-            double minY = Math.max(box.minY, combined.minY);
-            double minZ = Math.max(box.minZ, combined.minZ);
-            double maxX = Math.min(box.maxX, combined.maxX);
-            double maxY = Math.min(box.maxY, combined.maxY);
-            double maxZ = Math.min(box.maxZ, combined.maxZ);
-            combined = new SimpleCollisionBox(minX, minY, minZ, maxX, maxY, maxZ);
-        }
-
-        return combined;
+        return HitboxData.getCombinedBox(player, player.inventory.getHeldItem().getType().getPlacedType(), block, position);
     }
 }
