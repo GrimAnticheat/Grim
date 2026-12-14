@@ -71,7 +71,7 @@ dependencies {
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.3")
-    testImplementation("org.mockito:mockito-core:5.14.2")
+    testImplementation("org.mockito:mockito-core:5.25.0")
     testImplementation(libs.packetevents.api)
     testRuntimeOnly(libs.viaversion)
     testRuntimeOnly(libs.netty)
