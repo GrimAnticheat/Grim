@@ -2,7 +2,6 @@ package ac.grim.grimac.predictionengine.blockeffects;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.CollisionData;
-import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.math.GrimMath;
@@ -143,8 +142,7 @@ public class PotentSulfurGeyser {
             return true;
         }
 
-        CollisionBox collisionBox = CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, x, y, z);
-        return collisionBox.isNull();
+        return CollisionData.isEmpty(player, state, x, y, z);
     }
 
     private static boolean isActivePotentSulfur(WrappedBlockState state) {

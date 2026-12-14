@@ -5,7 +5,6 @@ import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.collisions.HitboxData;
-import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
@@ -43,7 +42,6 @@ public class BlockPlaceCheck extends Check {
         buggyBoxes.add(StateTypes.REDSTONE_WIRE);
     }
 
-    private final SimpleCollisionBox[] boxes = new SimpleCollisionBox[ComplexCollisionBox.DEFAULT_MAX_COLLISION_BOX_SIZE];
     protected int cancelVL;
 
     public BlockPlaceCheck(GrimPlayer player) {
@@ -74,30 +72,6 @@ public class BlockPlaceCheck extends Check {
             return new SimpleCollisionBox(clicked.getX() + 1, clicked.getY() + 1, clicked.getZ() + 1, clicked.getX(), clicked.getY(), clicked.getZ());
         }
 
-        int size = HitboxData.getBlockHitbox(
-                player,
-                place.material,
-                player.getClientVersion(),
-                player.compensatedWorld.getBlock(clicked),
-                true,
-                clicked.getX(),
-                clicked.getY(),
-                clicked.getZ()
-        ).downCast(boxes);
-
-        SimpleCollisionBox combined = new SimpleCollisionBox(clicked.getX(), clicked.getY(), clicked.getZ());
-        for (int i = 0; i < size; i++) {
-            SimpleCollisionBox box = boxes[i];
-            combined = new SimpleCollisionBox(
-                    Math.max(box.minX, combined.minX),
-                    Math.max(box.minY, combined.minY),
-                    Math.max(box.minZ, combined.minZ),
-                    Math.min(box.maxX, combined.maxX),
-                    Math.min(box.maxY, combined.maxY),
-                    Math.min(box.maxZ, combined.maxZ)
-            );
-        }
-
-        return combined;
+        return HitboxData.getCombinedBox(player, place.material, player.compensatedWorld.getBlock(clicked), clicked);
     }
 }

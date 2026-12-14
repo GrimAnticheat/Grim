@@ -216,7 +216,7 @@ public class CompensatedWorld implements PacketWorld {
         final double lastY = player.lastY;
         player.lastY = player.y;
         try {
-            return CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, pos.getX(), pos.getY(), pos.getZ()).isIntersected(player.boundingBox);
+            return CollisionData.intersects(player, state, pos.getX(), pos.getY(), pos.getZ(), player.boundingBox);
         } finally {
             player.lastY = lastY;
         }

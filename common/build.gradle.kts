@@ -34,7 +34,19 @@ repositories {
 }
 
 
+val blockGeometry = configurations.create("blockGeometry") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+tasks.processResources {
+    from(zipTree(blockGeometry.elements.map { it.single().asFile })) {
+        include("block-geometry/vanilla-shapes-java.bgeo", "block-geometry/provenance.json")
+    }
+}
+
 dependencies {
+    blockGeometry(libs.block.geometry)
     // compileOnly, not api: each platform bundles PE via its own JiJ/shade path,
     // so api() here would nest packetevents-api a second time (~4.2MB) in the jars.
     compileOnly(libs.packetevents.api)
@@ -85,7 +97,21 @@ dependencies {
     testRuntimeOnly("net.kyori:adventure-text-serializer-gson:${libs.versions.adventure.asProvider().get()}")
 }
 
+// CompensatedWorld and PacketEvents bind their block palettes to the first server in a JVM.
+val geometryFixture = "ac/grim/grimac/utils/collisions/BlockGeometryTest.class"
+val blockGeometryTest = tasks.register<Test>("blockGeometryTest") {
+    group = "verification"
+    description = "Tests Java block geometry with an isolated PacketEvents server palette."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    include(geometryFixture)
+    systemProperty("GrimPlatformOverride", "bukkit")
+}
+
 tasks.test {
+    dependsOn(blockGeometryTest)
+    exclude(geometryFixture)
     useJUnitPlatform()
     // The live-write regression resolves Grim's version without a server loader.
     systemProperty("GrimPlatformOverride", "bukkit")

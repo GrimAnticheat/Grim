@@ -87,6 +87,6 @@ public class DynamicCollisionPane extends DynamicConnecting implements Collision
         if (BlockTags.GLASS_PANES.contains(one) || one == StateTypes.IRON_BARS || one == StateTypes.CHAIN && player.getClientVersion().isOlderThan(ClientVersion.V_1_16))
             return true;
         else
-            return CollisionData.getData(one).getMovementCollisionBox(player, player.getClientVersion(), state, 0, 0, 0).isSideFullBlock(direction);
+            return CollisionData.isSideFullBlock(player, state, direction);
     }
 }

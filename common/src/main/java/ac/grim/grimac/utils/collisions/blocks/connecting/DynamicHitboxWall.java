@@ -111,6 +111,6 @@ public class DynamicHitboxWall extends DynamicConnecting implements HitBoxFactor
     @Override
     public boolean checkCanConnect(GrimPlayer player, WrappedBlockState state, StateType one, StateType two, BlockFace direction) {
         return BlockTags.WALLS.contains(one) ||
-                CollisionData.getData(one).getMovementCollisionBox(player, player.getClientVersion(), state, 0, 0, 0).isSideFullBlock(direction);
+                CollisionData.isSideFullBlock(player, state, direction);
     }
 }

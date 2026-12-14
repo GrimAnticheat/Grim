@@ -2,7 +2,6 @@ package ac.grim.grimac.utils.nmsutil;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.CollisionData;
-import ac.grim.grimac.utils.collisions.blocks.DoorHandler;
 import ac.grim.grimac.utils.collisions.blocks.DynamicStair;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
@@ -164,7 +163,7 @@ public class FluidTypeFlowing {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_12)) {
             if (type == StateTypes.PISTON || type == StateTypes.STICKY_PISTON) {
                 return data.getFacing().getOppositeFace() == direction ||
-                        CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, 0, 0, 0).isFullBlock();
+                        CollisionData.isFullBlock(player, data);
             } else if (type == StateTypes.PISTON_HEAD) {
                 return data.getFacing() == direction;
             }
@@ -196,7 +195,7 @@ public class FluidTypeFlowing {
             if (type == StateTypes.PISTON || type == StateTypes.STICKY_PISTON || type == StateTypes.PISTON_HEAD)
                 return false;
 
-            return type == StateTypes.SOUL_SAND || (CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z).isFullBlock());
+            return type == StateTypes.SOUL_SAND || CollisionData.isFullBlock(player, data, x, y, z);
         } else {
             if (Materials.isLeaves(type)) {
                 // Leaves don't have solid faces in 1.13, they do in 1.14 and 1.15, and they don't in 1.16 and beyond
@@ -219,16 +218,12 @@ public class FluidTypeFlowing {
             } else if (BlockTags.TRAPDOORS.contains(type)) {
                 return data.getFacing().getOppositeFace() == direction && data.isOpen();
             } else if (BlockTags.DOORS.contains(type)) {
-                CollisionData collisionData = CollisionData.getData(type);
-
-                if (collisionData.dynamic instanceof DoorHandler) {
-                    BlockFace dir = ((DoorHandler) collisionData.dynamic).fetchDirection(player, player.getClientVersion(), data, x, y, z);
-                    return dir.getOppositeFace() == direction;
-                }
+                BlockFace dir = CollisionData.DOOR.fetchDirection(player, player.getClientVersion(), data, x, y, z);
+                return dir.getOppositeFace() == direction;
             }
 
             // Explicitly a full block, therefore it has a full face
-            return (CollisionData.getData(type).getMovementCollisionBox(player, player.getClientVersion(), data, x, y, z).isFullBlock());
+            return CollisionData.isFullBlock(player, data, x, y, z);
         }
     }
 

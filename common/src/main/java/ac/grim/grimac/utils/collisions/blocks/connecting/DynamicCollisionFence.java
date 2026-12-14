@@ -49,6 +49,6 @@ public class DynamicCollisionFence extends DynamicConnecting implements Collisio
         if (BlockTags.FENCES.contains(one))
             return !(one == StateTypes.NETHER_BRICK_FENCE) && !(two == StateTypes.NETHER_BRICK_FENCE);
         else
-            return BlockTags.FENCES.contains(one) || CollisionData.getData(one).getMovementCollisionBox(player, player.getClientVersion(), state, 0, 0, 0).isSideFullBlock(direction);
+            return CollisionData.isSideFullBlock(player, state, direction);
     }
 }

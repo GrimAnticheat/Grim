@@ -4,7 +4,6 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
 import ac.grim.grimac.utils.collisions.AxisSelect;
 import ac.grim.grimac.utils.collisions.CollisionData;
-import ac.grim.grimac.utils.collisions.blocks.DoorHandler;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
@@ -191,14 +190,11 @@ public class BlockPlace {
 
     public boolean isFaceFullCenter(BlockFace facing) {
         WrappedBlockState data = getDirectionalState(facing);
-        CollisionBox box = CollisionData.getData(data.getType()).getMovementCollisionBox(player, player.getClientVersion(), data);
-
-        if (box.isNull()) return false;
-        if (isFullFace(facing)) return true;
+        int size = writeMovementBoxes(data);
+        if (size == 0) return false;
+        if (isFullFace(facing, data, size)) return true;
         if (BlockTags.LEAVES.contains(data.getType())) return false;
         if (BlockTags.FENCE_GATES.contains(data.getType())) return false;
-
-        int size = box.downCast(collisions);
 
         AxisSelect axis = AxisSelect.byFace(facing.getOppositeFace());
 
@@ -217,13 +213,10 @@ public class BlockPlace {
 
     public boolean isFaceRigid(BlockFace facing) {
         WrappedBlockState data = getDirectionalState(facing);
-        CollisionBox box = CollisionData.getData(data.getType()).getMovementCollisionBox(player, player.getClientVersion(), data);
-
-        if (box.isNull()) return false;
-        if (isFullFace(facing)) return true;
+        int size = writeMovementBoxes(data);
+        if (size == 0) return false;
+        if (isFullFace(facing, data, size)) return true;
         if (BlockTags.LEAVES.contains(data.getType())) return false;
-
-        int size = box.downCast(collisions);
 
         AxisSelect axis = AxisSelect.byFace(facing.getOppositeFace());
 
@@ -240,14 +233,16 @@ public class BlockPlace {
         return false;
     }
 
+    private int writeMovementBoxes(WrappedBlockState state) {
+        return CollisionData.writeMovementBoxes(player, player.getClientVersion(), state, collisions);
+    }
+
     public boolean isFullFace(BlockFace relative) {
-        WrappedBlockState state = getDirectionalState(relative);
+        return isFullFace(relative, getDirectionalState(relative), -1);
+    }
+
+    private boolean isFullFace(BlockFace relative, WrappedBlockState state, int size) {
         BlockFace face = relative.getOppositeFace();
-        BlockFace bukkitFace = BlockFace.valueOf(face.name());
-
-        AxisSelect axis = AxisSelect.byFace(face);
-
-        CollisionBox box = CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state);
 
         StateType blockMaterial = state.getType();
 
@@ -264,7 +259,7 @@ public class BlockPlace {
                 return state.getHalf() == Half.BOTTOM;
             }
 
-            return state.getFacing() == bukkitFace;
+            return state.getFacing() == face;
         } else if (blockMaterial == StateTypes.COMPOSTER) { // Composters have solid faces except for on the top
             return face != BlockFace.UP;
         } else if (blockMaterial == StateTypes.SOUL_SAND) { // Soul sand is considered to be a full block when placing things
@@ -272,24 +267,19 @@ public class BlockPlace {
         } else if (blockMaterial == StateTypes.HONEY_BLOCK && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) { // 26.4 gave honey a full support shape
             return true;
         } else if (blockMaterial == StateTypes.LADDER) { // Yes, although it breaks immediately, you can place blocks on ladders
-            return state.getFacing().getOppositeFace() == bukkitFace;
+            return state.getFacing().getOppositeFace() == face;
         } else if (BlockTags.TRAPDOORS.contains(blockMaterial)) { // You can place blocks that need solid faces on trapdoors
-            return (state.getFacing().getOppositeFace() == bukkitFace && state.isOpen()) ||
-                    (state.getHalf() == Half.TOP && !state.isOpen() && bukkitFace == BlockFace.UP) ||
-                    (state.getHalf() == Half.BOTTOM && !state.isOpen() && bukkitFace == BlockFace.DOWN);
+            return (state.getFacing().getOppositeFace() == face && state.isOpen()) ||
+                    (state.getHalf() == Half.TOP && !state.isOpen() && face == BlockFace.UP) ||
+                    (state.getHalf() == Half.BOTTOM && !state.isOpen() && face == BlockFace.DOWN);
         } else if (BlockTags.DOORS.contains(blockMaterial)) { // You can place blocks that need solid faces on doors
-            CollisionData data = CollisionData.getData(blockMaterial);
-
-            if (data.dynamic instanceof DoorHandler doorHandler) {
-                return doorHandler.fetchDirection(
-                        player, player.getClientVersion(), state,
-                        position.x, position.y, position.z
-                ).getOppositeFace() == bukkitFace;
-            }
+            return CollisionData.DOOR.fetchDirection(player, player.getClientVersion(), state,
+                    position.x, position.y, position.z).getOppositeFace() == face;
         }
 
-        int size = box.downCast(collisions);
-
+        // Center, rigid and empty checks have already populated the scratch boxes for this face.
+        if (size < 0) size = writeMovementBoxes(state);
+        AxisSelect axis = AxisSelect.byFace(face);
         for (int i = 0; i < size; i++) {
             SimpleCollisionBox simpleBox = collisions[i];
             if (axis.modify(simpleBox).isFullBlockNoCache()) return true;
@@ -310,13 +300,10 @@ public class BlockPlace {
 
     public boolean isFaceEmpty(BlockFace facing) {
         WrappedBlockState data = getDirectionalState(facing);
-        CollisionBox box = CollisionData.getData(data.getType()).getMovementCollisionBox(player, player.getClientVersion(), data);
-
-        if (box.isNull()) return false;
-        if (isFullFace(facing)) return true;
+        int size = writeMovementBoxes(data);
+        if (size == 0) return false;
+        if (isFullFace(facing, data, size)) return true;
         if (BlockTags.LEAVES.contains(data.getType())) return false;
-
-        int size = box.downCast(collisions);
 
         AxisSelect axis = AxisSelect.byFace(facing.getOppositeFace());
 
@@ -402,7 +389,7 @@ public class BlockPlace {
             WrappedBlockState state = player.compensatedWorld.getBlock(modified);
 
             boolean isByDefaultConductive = !Materials.isSolidBlockingBlacklist(state.getType(), player.getClientVersion()) &&
-                    CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state).isFullBlock();
+                    CollisionData.isFullBlock(player, state);
 
             // Soul sand is exempt from this check.
             // Glass, moving pistons, beacons, redstone blocks (for some reason) and observers are not conductive
@@ -536,7 +523,7 @@ public class BlockPlace {
 
     public void set(Vector3i position, WrappedBlockState state) {
         // Hack for scaffolding to be the correct bounding box
-        CollisionBox box = CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, position.getX(), position.getY(), position.getZ());
+        CollisionBox box = CollisionData.getMovementCollisionBox(player, player.getClientVersion(), state, position.getX(), position.getY(), position.getZ());
 
 
         // Note scaffolding is a special case because it can never intersect with the player's bounding box,
