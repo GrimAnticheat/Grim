@@ -13,7 +13,7 @@ cloud-processors-requirements = "1.0.0-rc.1"
 # --- Minecraft-Specific APIs ---
 floodgate-api = "2.0-SNAPSHOT"
 geyser-base-api = "1.0.3"
-grim-api = "1.6.0.14"
+grim-api = "1.7.0.0"
 packetevents = "2.15.2+42e37c7-SNAPSHOT"
 placeholderapi = "2.11.6"
 viaversion = "5.9.0"
