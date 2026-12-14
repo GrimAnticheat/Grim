@@ -6,7 +6,6 @@ import ac.grim.grimac.api.storage.backend.BackendRegistry;
 import ac.grim.grimac.internal.plugin.resolver.GrimExtensionManager;
 import ac.grim.grimac.internal.event.OptimizedEventBus;
 import ac.grim.grimac.internal.storage.backend.BackendRegistryImpl;
-import ac.grim.grimac.internal.storage.backend.memory.InMemoryBackendProvider;
 import ac.grim.grimac.internal.storage.backend.mongo.MongoBackendProvider;
 import ac.grim.grimac.internal.storage.backend.mysql.MysqlBackendProvider;
 import ac.grim.grimac.internal.storage.backend.postgres.PostgresBackendProvider;
@@ -90,7 +89,6 @@ public final class GrimAPI {
     private static BackendRegistry buildBackendRegistry() {
         BackendRegistryImpl registry = new BackendRegistryImpl();
         registry.register(new SqliteBackendProvider());
-        registry.register(new InMemoryBackendProvider());
         registry.register(new MysqlBackendProvider());
         registry.register(new PostgresBackendProvider());
         registry.register(new MongoBackendProvider());
