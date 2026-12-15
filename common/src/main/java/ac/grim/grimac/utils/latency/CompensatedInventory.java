@@ -428,18 +428,11 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
 
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                 if (!isPacketInventoryActive) return;
-                inventory.getSlot(slotID).set(item);
+                inventory.getInventoryStorage().setItem(slotID, item);
             });
         }
 
-        private static int mapDirectInventorySlot(int slot) {
-        if (slot >= 0 && slot < 9) return slot + 36;
-        if (slot >= 9 && slot < 36) return slot;
-        if (slot >= 36 && slot < 40) return 43 - slot;
-        return slot == 40 ? 45 : -1;
-    }
-
-    // Also 1:1 MCP
+        // Also 1:1 MCP
         if (event.getPacketType() == PacketType.Play.Server.SET_SLOT) {
             // Only edit hotbar (36 to 44) if window ID is 0
             // Set cursor by putting -1 as window ID and as slot
@@ -479,6 +472,13 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
                 }
             });
         }
+    }
+
+    private static int mapDirectInventorySlot(int slot) {
+        if (slot >= 0 && slot < 9) return slot + 36;
+        if (slot >= 9 && slot < 36) return slot;
+        if (slot >= 36 && slot < 40) return 43 - slot;
+        return slot == 40 ? 45 : -1;
     }
 
     /**
