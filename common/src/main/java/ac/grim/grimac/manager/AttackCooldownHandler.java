@@ -18,10 +18,10 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     // Resets on every swing and held item change, so it runs low, which is what the attack slowdown needs
     private int minTicksSinceLastSwing;
     // The client's own count (Player#attackStrengthTicker) as far as its packets show it. It only resets where the client
-    // surely does: an attack (PacketPlayerAttack), a stab, a new player that has loaded. The client also resets after a miss, when it lets go
-    // of a half mined block and when its main hand changes item, which no packet tells us for sure, so this is never
-    // below the client's. It counts tick ends, so before 1.21.2 and until the first reset it stays at
-    // Integer.MAX_VALUE: the client could have any charge
+    // surely does: an attack (PacketPlayerAttack), a stab, a slot change to a different item, a new player that has loaded.
+    // The client also resets after a miss, when it lets go of a half mined block and when the item in its slot turns into
+    // a different one, which no packet tells us for sure, so this is never below the client's. It counts tick ends, so
+    // before 1.21.2 and until the first reset it stays at Integer.MAX_VALUE: the client could have any charge
     private int maxTicksSinceLastSwing = Integer.MAX_VALUE;
     private ItemStack stack = ItemStack.EMPTY;
     // Since we don't know when the client ticks, we call updateHeldItem() when the held item changes,
@@ -29,6 +29,8 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     // compensate for that by not incrementing minTicksSinceLastSwing if updateHeldItem() was called
     // (and the held item changed) before the tick packet.
     private boolean stackChanged;
+    // If the client sent a slot change since its last tick
+    private boolean slotChanged;
 
     public AttackCooldownHandler(GrimPlayer player) {
         super(player);
@@ -63,12 +65,17 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
             }
         }
 
+        if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) {
+            slotChanged = true;
+        }
+
         if (isTickPacket(event.getPacketType())) {
             if (!stackChanged) {
                 ++minTicksSinceLastSwing;
             }
             updateHeldItem(true);
             stackChanged = false;
+            slotChanged = false;
         }
 
         // A new LocalPlayer starts at 0 and doesn't tick until it has loaded, so both counts start over. Only 1.21.4+
@@ -96,6 +103,12 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         if (!(stack.isEmpty() && held.isEmpty() || stack.getType() == held.getType() && (stack.isDamageableItem() || stack.getLegacyData() == held.getLegacyData()))) {
             reset();
             stackChanged = true;
+            // Player#tick resets the charge once the main hand holds a different item. The slot change goes out with a
+            // click on that same tick or at the start of the next one, so by now the client is at 0 or 1. Not on the
+            // slot change itself, a stab right behind it still has the last item's charge
+            if (slotChanged && player.supportsEndTickPreVia()) {
+                maxTicksSinceLastSwing = Math.min(maxTicksSinceLastSwing, 1);
+            }
         }
 
         stack = held;
