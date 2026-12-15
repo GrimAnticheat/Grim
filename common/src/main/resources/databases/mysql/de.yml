@@ -20,6 +20,9 @@ mysql:
   user: "root"
   password: ""
 
+  connect-timeout-ms: 5000
+  socket-timeout-ms: 60000
+
   # HikariCP connection pool settings. These only apply to SQL backends
   # that use Hikari internally.
   pool-settings:
@@ -62,4 +65,4 @@ mysql:
 
 # Schema-Marker — siehe Kopf-Kommentar in config.yml.
 config-flavor: V2
-config-version: 2
+config-version: 3

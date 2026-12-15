@@ -3,7 +3,7 @@ package ac.grim.grimac.manager.datastore;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.api.AbstractCheck;
 import ac.grim.grimac.api.storage.DataStore;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.model.VerboseFormat;
 import ac.grim.grimac.internal.storage.checks.CheckRegistry;
 import ac.grim.grimac.internal.storage.checks.StableKeyMapping;
@@ -95,7 +95,7 @@ public final class LiveWriteHooksImpl implements LiveWriteHooks {
         }
         final int checkId = resolveCheckId(check);
         final UUID sid = sessionId;
-        store.submit(Categories.VIOLATION, e -> e
+        store.submit(BuiltinStores.VIOLATIONS, e -> e
                 .sessionId(sid)
                 .playerUuid(playerUuid)
                 .checkId(checkId)
@@ -122,7 +122,7 @@ public final class LiveWriteHooksImpl implements LiveWriteHooks {
         final int checkId = resolveCheckId(check);
         final UUID sid = sessionId;
         final byte[] payload = verboseData == null ? null : verboseData.clone();
-        store.submit(Categories.VIOLATION, e -> e
+        store.submit(BuiltinStores.VIOLATIONS, e -> e
                 .sessionId(sid)
                 .playerUuid(playerUuid)
                 .checkId(checkId)

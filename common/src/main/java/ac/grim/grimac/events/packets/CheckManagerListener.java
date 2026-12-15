@@ -9,6 +9,7 @@ import ac.grim.grimac.utils.blockplace.BlockPlaceResult;
 import ac.grim.grimac.utils.blockplace.ConsumesBlockPlace;
 import ac.grim.grimac.utils.change.BlockModification;
 import ac.grim.grimac.utils.data.*;
+import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.inventory.Inventory;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
 import ac.grim.grimac.utils.math.GrimMath;
@@ -439,7 +440,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
             // We checked for a full fluid block below here.
             if (player.compensatedWorld.getWaterFluidLevelAt(data.position().getX(), data.position().getY(), data.position().getZ()) > 0
-                    || data.state().getType() == StateTypes.ICE || data.state().getType() == StateTypes.FROSTED_ICE) {
+                    || player.tagManager.block(SyncedTags.SUPPORTS_LILY_PAD).contains(data.state().getType())) {
                 Vector3i pos = data.position();
                 pos = pos.add(0, 1, 0);
 
@@ -529,9 +530,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
             }
 
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = isDuplicatePacket(player, flying);
-            if (player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
-                handleDuplicatePacket(player, event, flying);
-            }
         }
 
         if ((teleportConfirm != null && teleportData.isTeleport()) || (player.inVehicle() ? event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE : isFlying && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate)) {
@@ -551,9 +549,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         player.checkManager.onPrePredictionReceivePacket(event);
 
-        // The player flagged crasher or timer checks, therefore we must protect predictions against these attacks
+        // Only commit movement after the pre-prediction checks accept the packet.
         if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
             player.packetStateData.cancelDuplicatePacket = false;
+            player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
             return;
         }
@@ -565,6 +564,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (isFlying) {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+            if (player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
+                handleDuplicatePacket(player, event, flying);
+            }
             Location pos = flying.getLocation();
             boolean ignoreRotation = player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.isIgnoreDuplicatePacketRotation();
             handleFlying(player, pos.getX(), pos.getY(), pos.getZ(), ignoreRotation ? 0 : pos.getYaw(), ignoreRotation ? 0 : pos.getPitch(), flying.hasPositionChanged(), flying.hasRotationChanged() && !ignoreRotation, flying.isOnGround(), teleportData);
@@ -691,6 +693,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTick()) {
             player.serverOpenedInventoryThisTick = false;
+            if (player.packetStateData.tickEndsSinceBaseTick < 2) player.packetStateData.tickEndsSinceBaseTick++;
             if (!player.packetStateData.didSendMovementBeforeTickEnd) {
                 // The player didn't send a movement packet, so we can predict this like we had idle tick on 1.8
                 player.packetStateData.didLastLastMovementIncludePosition = player.packetStateData.didLastMovementIncludePosition;
@@ -779,17 +782,16 @@ public class CheckManagerListener extends PacketListenerAbstract {
             event.markForReEncode(true);
         }
 
-        player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = true;
-
         if (!player.isIgnoreDuplicatePacketRotation()) {
-            if (player.yaw != yaw || player.pitch != pitch) {
+            final float clampedPitch = GrimMath.clamp(pitch, -90, 90);
+            if (player.yaw != yaw || player.pitch != clampedPitch) {
                 player.lastYaw = player.yaw;
                 player.lastPitch = player.pitch;
             }
 
             // Take the pitch and yaw, just in case we were wrong about this being a duplicate packet
             player.yaw = yaw;
-            player.pitch = pitch;
+            player.pitch = clampedPitch;
         }
 
         player.packetStateData.lastClaimedPosition = position;
@@ -806,6 +808,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
             // 1.8 ghost clients can't abuse this anyway
             player.uncertaintyHandler.lastPointThree.reset();
         }
+
+        // Checks can be configured to observe a packet without modifying it.
+        if (hasLook && !player.packetStateData.lastPacketWasTeleport) pitch = GrimMath.clamp(pitch, -90, 90);
 
         // We can't set the look if this is actually a duplicate packet
         // If the last packet wasn't stupid, then ignore this logic

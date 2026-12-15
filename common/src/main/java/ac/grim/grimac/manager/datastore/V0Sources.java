@@ -8,13 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
-/**
- * Builds a legacy migration source from either a plugin data folder (SQLite
- * file fallback) or the old {@code history.database.*} block in
- * {@code config.yml}. Shared by {@code DataStoreLifecycle.maybeMigrateLegacy}
- * at startup and by the {@code /grim history migrate} command at runtime so
- * both paths route sources identically.
- */
+/** Legacy source selection is independent of the current destination routes. */
 public final class V0Sources {
 
     private V0Sources() {}
@@ -28,13 +22,14 @@ public final class V0Sources {
      * or {@code history.database.type} is set to {@code noop}.
      */
     public static @Nullable V0Source detect(@NotNull Path dataFolder, @NotNull ConfigManager cfg) {
-        String rawType = cfg.getStringElse("history.database.type", "SQLITE")
-                .toUpperCase(Locale.ROOT);
-        return switch (rawType) {
-            case "MYSQL" -> mysqlSource(cfg);
-            case "POSTGRESQL" -> postgresqlSource(cfg);
-            case "NOOP" -> null;
-            default -> sqliteSource(dataFolder);
+        String source = cfg.getStringElse("database.migration.source", "auto").trim();
+        boolean inline = source.equalsIgnoreCase("auto");
+        if (inline) source = cfg.getStringElse("history.database.type", "sqlite").trim();
+        return switch (source.toLowerCase(Locale.ROOT)) {
+            case "sqlite" -> sqliteSource(dataFolder);
+            case "mysql" -> networkSource(cfg, inline, "mysql");
+            case "postgresql", "postgres" -> networkSource(cfg, inline, "postgres");
+            default -> null;
         };
     }
 
@@ -54,25 +49,16 @@ public final class V0Sources {
                 "sqlite file " + legacy.getFileName());
     }
 
-    private static V0Source mysqlSource(@NotNull ConfigManager cfg) {
-        String host = cfg.getStringElse("history.database.host", "localhost");
-        int port = cfg.getIntElse("history.database.port", 3306);
-        String database = cfg.getStringElse("history.database.database", "grimac");
-        String username = cfg.getStringElse("history.database.username", "root");
-        String password = cfg.getStringElse("history.database.password", "");
-        String url = "jdbc:mysql://" + host + ":" + port + "/" + database;
-        return new V0Source("mysql", url, username, password,
-                "mysql " + host + ":" + port + "/" + database + " as " + username);
-    }
-
-    private static V0Source postgresqlSource(@NotNull ConfigManager cfg) {
-        String host = cfg.getStringElse("history.database.host", "localhost");
-        int port = cfg.getIntElse("history.database.port", 5432);
-        String database = cfg.getStringElse("history.database.database", "grimac");
-        String username = cfg.getStringElse("history.database.username", "postgres");
-        String password = cfg.getStringElse("history.database.password", "");
-        String url = "jdbc:postgresql://" + host + ":" + port + "/" + database;
-        return new V0Source("postgresql", url, username, password,
-                "postgresql " + host + ":" + port + "/" + database + " as " + username);
+    private static V0Source networkSource(ConfigManager cfg, boolean inline, String backend) {
+        boolean mysql = backend.equals("mysql");
+        String protocol = mysql ? "mysql" : "postgresql";
+        String prefix = inline ? "history.database." : backend + ".";
+        String host = cfg.getStringElse(prefix + "host", "localhost");
+        int port = cfg.getIntElse(prefix + "port", mysql ? 3306 : 5432);
+        String database = cfg.getStringElse(prefix + "database", "grimac");
+        String username = cfg.getStringElse(prefix + (inline ? "username" : "user"), mysql ? "root" : "postgres");
+        String password = cfg.getStringElse(prefix + "password", "");
+        String url = "jdbc:" + protocol + "://" + host + ":" + port + "/" + database;
+        return new V0Source(protocol, url, username, password, protocol + " " + host + ":" + port + "/" + database);
     }
 }

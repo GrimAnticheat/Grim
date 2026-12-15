@@ -14,7 +14,12 @@ public final class EntityInterpolations {
 
     public static EntityInterpolation create(GrimPlayer player, PacketEntity entity, SimpleCollisionBox position) {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3) && usesStepped(entity.getType())) {
-            return new SteppedEntityInterpolation(updateInterval(entity.getType()), position);
+            int interval = updateInterval(entity.getType());
+            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+                return new ac.grim.grimac.utils.data.interpolation.stepped.v26_4.SteppedEntityInterpolation(interval, entity.getType() == EntityTypes.PLAYER ? 3 : interval, position);
+            }
+
+            return new SteppedEntityInterpolation(interval, position);
         }
 
         return new LegacyEntityInterpolation(player, entity, position);

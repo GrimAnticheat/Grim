@@ -23,6 +23,8 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluid;
+import com.github.retrooper.packetevents.protocol.world.generation.fluids.Fluids;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
@@ -739,6 +741,20 @@ public class CompensatedWorld implements PacketWorld {
 
     public float getFluidLevelAt(int x, int y, int z) {
         return Math.max(getWaterFluidLevelAt(x, y, z), getLavaFluidLevelAt(x, y, z));
+    }
+
+    public Fluid getFluidAt(int x, int y, int z) {
+        WrappedBlockState block = getBlock(x, y, z);
+        boolean unifiedFluids = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4);
+        if (Materials.isWater(player.getClientVersion(), block)) {
+            return unifiedFluids || Materials.isWaterSource(player.getClientVersion(), block) ? Fluids.WATER : Fluids.FLOWING_WATER;
+        }
+
+        if (block.getType() == StateTypes.LAVA) {
+            return unifiedFluids || block.getLevel() == 0 ? Fluids.LAVA : Fluids.FLOWING_LAVA;
+        }
+
+        return Fluids.EMPTY;
     }
 
     public boolean isWaterSourceBlock(int x, int y, int z) {

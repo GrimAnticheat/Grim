@@ -881,6 +881,11 @@ public class PredictionEngine {
         if (player.inVehicle() && player.compensatedEntities.self.getRiding().isBoat)
             return false;
 
+        // 26.4+ only hops out of a fluid while jumping or swimming, a ridden entity always can
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4) && !player.inVehicle()
+                && !player.isJumping && !player.isSwimming)
+            return false;
+
         // Vanilla system ->
         // Requirement 1 - The player must be in water or lava
         // Requirement 2 - The player must have X position + X movement, Y position + Y movement - Y position before tick + 0.6, Z position + Z movement have no collision

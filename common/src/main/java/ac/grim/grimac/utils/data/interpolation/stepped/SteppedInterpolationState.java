@@ -46,6 +46,7 @@ public final class SteppedInterpolationState {
     public float lastSamplePitch;
 
     public Vector3d targetPosition = Vector3d.zero();
+    public Vector3d pathTarget = targetPosition;
     public float targetYaw;
     public float targetPitch;
 
@@ -72,7 +73,7 @@ public final class SteppedInterpolationState {
 
     public void appendMovement(PositionPath path, Vector3d position, float yaw, float pitch, int interpolationInterval, int transaction) {
         // All steps use the previous target rotation, so don't update it until we've added them all
-        if (path instanceof SteppedPositionPath stepped && !position.equals(targetPosition)) {
+        if (path instanceof SteppedPositionPath stepped && !position.equals(pathTarget)) {
             int totalTicks = 0;
             for (SteppedPositionPath.Step step : stepped.getSteps()) {
                 totalTicks += step.tickOffset();
@@ -119,6 +120,7 @@ public final class SteppedInterpolationState {
 
     private void setTarget(Vector3d position, float yaw, float pitch) {
         targetPosition = position;
+        pathTarget = position;
         targetYaw = yaw;
         targetPitch = pitch;
     }

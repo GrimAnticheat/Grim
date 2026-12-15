@@ -32,7 +32,7 @@ make the process go more smoothly.*
 ### Development Notes
 
 - GrimAC is built using [Gradle](https://gradle.org/) kotlin scripts.
-- Java 21 is currently required to build the project. A minimum of Java 17 is required to run it.
+- Java 25 is currently required to build the project. A minimum of Java 17 is required to run it.
 
 ### Questions & Support
 
