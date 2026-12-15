@@ -82,7 +82,8 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
             if (!hasSendTransaction) player.sendTransaction();
             hasSendTransaction = true;
 
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+            final int transaction = player.lastTransactionSent.get();
+            player.latencyUtils.addRealTimeTask(transaction, () -> {
                 player.isSwimming = isSwimming;
                 player.lastSprinting = isSprinting;
                 if (!isSprinting) {
@@ -91,6 +92,7 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 // Protect this due to players being able to get the server to spam this packet a lot
                 if (player.isGliding != isGliding) {
                     player.pointThreeEstimator.updatePlayerGliding();
+                    player.packetStateData.glidingChangeTransaction = transaction;
                 }
                 player.isGliding = isGliding;
             });
