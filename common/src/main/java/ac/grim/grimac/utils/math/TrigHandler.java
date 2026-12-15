@@ -22,9 +22,12 @@ public class TrigHandler {
         float f3;
         float f4;
         float radians = GrimMath.movementInputYawRadians(f2, player.getClientVersion());
-        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)) {
-            f3 = ModernVanillaMath.sin(radians);
-            f4 = ModernVanillaMath.cos(radians);
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            f3 = V26_4VanillaMath.sin(radians);
+            f4 = V26_4VanillaMath.cos(radians);
+        } else if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)) {
+            f3 = V1_21_11VanillaMath.sin(radians);
+            f4 = V1_21_11VanillaMath.cos(radians);
         } else {
             f3 = VanillaMath.sin(radians);
             f4 = VanillaMath.cos(radians);
@@ -91,8 +94,12 @@ public class TrigHandler {
 
     public float sin(float value) {
         if (isVanillaMath) {
+            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+                return V26_4VanillaMath.sin(value);
+            }
+
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)
-                    ? ModernVanillaMath.sin(value)
+                    ? V1_21_11VanillaMath.sin(value)
                     : VanillaMath.sin(value);
         }
 
@@ -103,8 +110,12 @@ public class TrigHandler {
 
     public float cos(float value) {
         if (isVanillaMath) {
+            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+                return V26_4VanillaMath.cos(value);
+            }
+
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)
-                    ? ModernVanillaMath.cos(value)
+                    ? V1_21_11VanillaMath.cos(value)
                     : VanillaMath.cos(value);
         }
 

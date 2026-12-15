@@ -3,7 +3,7 @@ package ac.grim.grimac.command.commands;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.api.AbstractCheck;
 import ac.grim.grimac.api.storage.backend.Backend;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.check.CheckCatalogRepairResult;
 import ac.grim.grimac.api.storage.check.CheckCatalogRow;
 import ac.grim.grimac.api.storage.history.HistoryService;
@@ -14,7 +14,7 @@ import ac.grim.grimac.api.storage.identity.NameResolver;
 import ac.grim.grimac.api.storage.model.PlayerIdentity;
 import ac.grim.grimac.api.storage.query.Cursor;
 import ac.grim.grimac.api.storage.query.Page;
-import ac.grim.grimac.api.storage.query.Queries;
+import ac.grim.grimac.internal.storage.checks.CheckCatalogRepairRunner;
 import ac.grim.grimac.command.BuildableCommand;
 import ac.grim.grimac.command.render.HistoryComponentRenderer;
 import ac.grim.grimac.internal.storage.checks.CheckRegistry;
@@ -49,7 +49,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -69,8 +68,6 @@ import java.util.regex.PatternSyntaxException;
  * {@code --match} / {@code --grep} regex filters (AND-composed).
  */
 public class GrimHistory implements BuildableCommand {
-
-    private static final AtomicBoolean REPAIR_RUNNING = new AtomicBoolean();
 
     private static final int MAX_SUGGESTIONS = 30;
     private static final int MAX_PLAYER_SUGGESTIONS = 25;
@@ -493,47 +490,50 @@ public class GrimHistory implements BuildableCommand {
             return;
         }
 
-        String backendId = lifecycle.config().routing().get(Categories.VIOLATION);
+        String backendId = lifecycle.config().routing().get(BuiltinStores.VIOLATIONS);
         if (backendId == null || backendId.equalsIgnoreCase("none")) {
             sender.sendMessage(Component.text("No violation backend is routed; nothing to repair.", NamedTextColor.YELLOW));
             return;
         }
 
-        Backend backend = lifecycle.allBackendsForCommands().get(backendId);
+        DataStoreLifecycle.MaintenanceAccess access = lifecycle.maintenanceAccess();
+        if (access == null) {
+            sender.sendMessage(Component.text("Storage is paused. Retry after ownership recovers.", NamedTextColor.RED));
+            return;
+        }
+        Backend backend = access.backends().get(backendId);
         if (backend == null) {
             sender.sendMessage(Component.text("Violation backend '" + backendId + "' is not active.", NamedTextColor.RED));
             return;
         }
 
-        if (!REPAIR_RUNNING.compareAndSet(false, true)) {
-            sender.sendMessage(Component.text("A history check-id repair is already running.", NamedTextColor.YELLOW));
+        List<CheckDefinition> liveChecks = snapshotLiveCheckDefinitions();
+        if (!lifecycle.scheduleMaintenance(access, () -> runRepairAsync(sender, access, backend, liveChecks))) {
+            sender.sendMessage(Component.text("History maintenance is busy or could not be scheduled.", NamedTextColor.YELLOW));
             return;
         }
-
-        List<CheckDefinition> liveChecks = snapshotLiveCheckDefinitions();
         logBoth(sender, Component.text(
                 "Repairing history check ids on backend '" + backendId + "' in the background...", NamedTextColor.AQUA));
-        GrimAPI.INSTANCE.getScheduler().getAsyncScheduler().runNow(
-                GrimAPI.INSTANCE.getGrimPlugin(),
-                () -> runRepairAsync(sender, lifecycle, backend, liveChecks));
     }
 
     private static void runRepairAsync(
             Sender sender,
-            DataStoreLifecycle lifecycle,
+            DataStoreLifecycle.MaintenanceAccess access,
             Backend backend,
             List<CheckDefinition> liveChecks) {
         try {
-            int prewarmed = prewarmCatalog(lifecycle, liveChecks);
-            RepairPlan plan = buildRepairPlan(backend);
-            CheckCatalogRepairResult result = backend.repairCheckCatalog(
-                    plan.legacyToCatalogIds(), currentGrimVersion());
+            access.verify().run();
+            int prewarmed = prewarmCatalog(access, liveChecks);
+            access.checks().pendingWrites().get(10, TimeUnit.SECONDS);
+            access.verify().run();
+            RepairPlan plan = buildRepairPlan(CheckCatalogRepairRunner.loadCatalogRows(backend));
+            CheckCatalogRepairResult result = CheckCatalogRepairRunner.run(backend,
+                    plan.legacyToCatalogIds(), currentGrimVersion(), access.verify());
             runOnGlobalThread(() -> reportRepairComplete(sender, prewarmed, plan, result));
         } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             runOnGlobalThread(() -> logBoth(sender, Component.text("Repair failed: " + e.getMessage(), NamedTextColor.RED)));
             LogUtil.error("v1 check-id repair failed via /grim history repair check-ids", e);
-        } finally {
-            REPAIR_RUNNING.set(false);
         }
     }
 
@@ -572,23 +572,23 @@ public class GrimHistory implements BuildableCommand {
         return definitions;
     }
 
-    private static int prewarmCatalog(DataStoreLifecycle lifecycle, List<CheckDefinition> definitions) {
-        CheckRegistry registry = lifecycle.checkRegistryForCommands();
-        if (registry == null) return 0;
+    private static int prewarmCatalog(DataStoreLifecycle.MaintenanceAccess access, List<CheckDefinition> definitions) {
+        CheckRegistry registry = access.checks();
 
         int prewarmed = 0;
         String version = currentGrimVersion();
         for (CheckDefinition definition : definitions) {
+            access.verify().run();
             registry.intern(definition.stableKey(), definition.display(), definition.description(), version);
             prewarmed++;
         }
         return prewarmed;
     }
 
-    private static RepairPlan buildRepairPlan(Backend backend) {
+    private static RepairPlan buildRepairPlan(List<CheckCatalogRow> rows) {
         Set<Integer> catalogIds = new HashSet<>();
         Map<Integer, List<CheckCatalogRow>> byLegacyHash = new LinkedHashMap<>();
-        for (CheckCatalogRow row : backend.checkCatalog().loadAll()) {
+        for (CheckCatalogRow row : rows) {
             catalogIds.add(row.checkId());
             byLegacyHash.computeIfAbsent(row.stableKey().hashCode(), k -> new ArrayList<>()).add(row);
         }
@@ -638,7 +638,7 @@ public class GrimHistory implements BuildableCommand {
         });
     }
 
-    private static void runOnGlobalThread(Runnable task) {
+    static void runOnGlobalThread(Runnable task) {
         GrimAPI.INSTANCE.getScheduler().getGlobalRegionScheduler().run(
                 GrimAPI.INSTANCE.getGrimPlugin(), task);
     }
@@ -717,9 +717,8 @@ public class GrimHistory implements BuildableCommand {
             DataStoreLifecycle dsl = GrimAPI.INSTANCE.getDataStoreLifecycle();
             if (dsl == null || !dsl.isLoaded() || dsl.dataStore() == null) return out;
             try {
-                Page<PlayerIdentity> page = dsl.dataStore().query(
-                                Categories.PLAYER_IDENTITY,
-                                Queries.listPlayersByNamePrefix(partialLower, MAX_PLAYER_SUGGESTIONS))
+                Page<PlayerIdentity> page = dsl.dataStore().execute(
+                                BuiltinStores.PLAYER_IDENTITIES.prefixIndex("by_name", partialLower, null, MAX_PLAYER_SUGGESTIONS))
                         .toCompletableFuture().get(1, TimeUnit.SECONDS);
                 for (PlayerIdentity id : page.items()) {
                     if (id.currentName() == null) continue;
