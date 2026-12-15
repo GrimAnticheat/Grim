@@ -420,7 +420,8 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
         // This packet replaces SET_SLOT for player inventory for 1.21.2+
         if (event.getPacketType() == PacketType.Play.Server.SET_PLAYER_INVENTORY) {
             WrapperPlayServerSetPlayerInventory slot = new WrapperPlayServerSetPlayerInventory(event);
-            final int slotID = slot.getSlot();
+            final int slotID = mapDirectInventorySlot(slot.getSlot());
+            if (slotID == -1) return;
             final ItemStack item = slot.getStack();
 
             inventory.getInventoryStorage().handleServerCorrectSlot(slotID);
@@ -431,7 +432,14 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
             });
         }
 
-        // Also 1:1 MCP
+        private static int mapDirectInventorySlot(int slot) {
+        if (slot >= 0 && slot < 9) return slot + 36;
+        if (slot >= 9 && slot < 36) return slot;
+        if (slot >= 36 && slot < 40) return 43 - slot;
+        return slot == 40 ? 45 : -1;
+    }
+
+    // Also 1:1 MCP
         if (event.getPacketType() == PacketType.Play.Server.SET_SLOT) {
             // Only edit hotbar (36 to 44) if window ID is 0
             // Set cursor by putting -1 as window ID and as slot
