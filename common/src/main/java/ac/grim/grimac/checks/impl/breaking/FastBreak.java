@@ -61,24 +61,14 @@ public class FastBreak extends Check implements BlockBreakListener, PacketReceiv
     @Override
     public void onBlockBreak(BlockBreak blockBreak) {
         if (blockBreak.action == DiggingAction.START_DIGGING) {
+            if (blockBreak.isCancelled()) return;
             long now = System.currentTimeMillis();
-            StateType type = player.getClientMiningBlockType(blockBreak.block);
+            BlockBreak.MiningStart start = blockBreak.getMiningStart();
+            StateType type = start.type();
             // Exempt all blocks that do not exist in the player version
             if (type.isAir() || EXEMPT_STATES.contains(type)) {
                 clearTarget();
                 return;
-            }
-
-            // FIXME: getBlockDamage might not return the correct value if the player switched slots before this
-            double damage = BlockBreakSpeed.getBlockDamage(player, player.inventory.getHeldItem(), type);
-            // From 1.14.4 onward an instant break leaves the client's previous mining position intact.
-            if (damage < 1) {
-                startBreak = now - (target == null ? 50 : 0); // ???
-                target = new Target(blockBreak.position, blockBreak.block.getGlobalId(), type);
-                awaitingSwing = false;
-                maximumBlockDamage = damage;
-            } else if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
-                clearTarget();
             }
 
             double breakDelay = now - lastFinishBreak;
@@ -97,10 +87,26 @@ public class FastBreak extends Check implements BlockBreakListener, PacketReceiv
             }
 
             clampBalance();
+            if (blockBreak.isCancelled()) return;
+
+            // From 1.14.4 onward an instant break leaves the client's previous mining position intact.
+            if (!start.isInstant()) {
+                startBreak = now - (target == null ? 50 : 0);
+                target = new Target(blockBreak.position, blockBreak.block.getGlobalId(), type);
+                awaitingSwing = false;
+                maximumBlockDamage = start.damage();
+            } else if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
+                clearTarget();
+            }
             return;
         }
 
-        if (target == null || !target.position.equals(blockBreak.position)) return;
+        if (target == null || !target.position.equals(blockBreak.position)) {
+            if (blockBreak.action == DiggingAction.FINISHED_DIGGING && shouldModifyPackets()) {
+                blockBreak.cancel();
+            }
+            return;
+        }
         if (blockBreak.action == DiggingAction.CANCELLED_DIGGING) {
             // Looking back at the same block can resume mining without another START.
             awaitingSwing = true;
