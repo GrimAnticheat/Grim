@@ -533,18 +533,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         if ((teleportConfirm != null && teleportData.isTeleport()) || (player.inVehicle() ? event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE : isFlying && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate)) {
-            // Update knockback and explosions immediately, before anything can setback
-            int kbEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
-
-            VelocityData calculatedFirstBreadKb = player.checkManager.getKnockbackHandler().calculateFirstBreadKnockback(kbEntityId, player.lastTransactionReceived.get());
-            VelocityData calculatedRequireKb = player.checkManager.getKnockbackHandler().calculateRequiredKB(kbEntityId, player.lastTransactionReceived.get(), false);
-            player.firstBreadKB = calculatedFirstBreadKb == null ? player.firstBreadKB : calculatedFirstBreadKb;
-            player.likelyKB = calculatedRequireKb == null ? player.likelyKB : calculatedRequireKb;
-
-            VelocityData calculateFirstBreadExplosion = player.checkManager.getExplosionHandler().getFirstBreadAddedExplosion(player.lastTransactionReceived.get());
-            VelocityData calculateRequiredExplosion = player.checkManager.getExplosionHandler().getPossibleExplosions(player.lastTransactionReceived.get(), false);
-            player.firstBreadExplosion = calculateFirstBreadExplosion == null ? player.firstBreadExplosion : calculateFirstBreadExplosion;
-            player.likelyExplosions = calculateRequiredExplosion == null ? player.likelyExplosions : calculateRequiredExplosion;
+            updateKnockbackAndExplosions(player);
         }
 
         player.checkManager.onPrePredictionReceivePacket(event);
@@ -693,6 +682,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTick()) {
             player.serverOpenedInventoryThisTick = false;
+            if (!player.packetStateData.didSendMovementBeforeTickEnd) handleUnsentTickAfterTeleport(player);
             if (player.packetStateData.tickEndsSinceBaseTick < 2) player.packetStateData.tickEndsSinceBaseTick++;
             if (!player.packetStateData.didSendMovementBeforeTickEnd) {
                 // The player didn't send a movement packet, so we can predict this like we had idle tick on 1.8
@@ -797,6 +787,38 @@ public class CheckManagerListener extends PacketListenerAbstract {
         player.packetStateData.lastClaimedPosition = position;
     }
 
+    // Update knockback and explosions immediately, before anything can setback
+    private static void updateKnockbackAndExplosions(GrimPlayer player) {
+        int kbEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
+
+        VelocityData calculatedFirstBreadKb = player.checkManager.getKnockbackHandler().calculateFirstBreadKnockback(kbEntityId, player.lastTransactionReceived.get());
+        VelocityData calculatedRequireKb = player.checkManager.getKnockbackHandler().calculateRequiredKB(kbEntityId, player.lastTransactionReceived.get(), false);
+        player.firstBreadKB = calculatedFirstBreadKb == null ? player.firstBreadKB : calculatedFirstBreadKb;
+        player.likelyKB = calculatedRequireKb == null ? player.likelyKB : calculatedRequireKb;
+
+        VelocityData calculateFirstBreadExplosion = player.checkManager.getExplosionHandler().getFirstBreadAddedExplosion(player.lastTransactionReceived.get());
+        VelocityData calculateRequiredExplosion = player.checkManager.getExplosionHandler().getPossibleExplosions(player.lastTransactionReceived.get(), false);
+        player.firstBreadExplosion = calculateFirstBreadExplosion == null ? player.firstBreadExplosion : calculateFirstBreadExplosion;
+        player.likelyExplosions = calculateRequiredExplosion == null ? player.likelyExplosions : calculateRequiredExplosion;
+    }
+
+    // The client sends its position when it differs from the last one it sent, and a teleport doesn't change what it
+    // remembers sending. Teleported back to a spot it has already taken one tick from, its first tick ends on that
+    // last sent position again and nothing is sent for it. The tick still moved the client there, so it gets that
+    // movement here. Without it the next packet holds two ticks of movement and is predicted as one
+    private static void handleUnsentTickAfterTeleport(GrimPlayer player) {
+        if (!player.packetStateData.isBackWhereLastSentTickBegan() || player.inVehicle()) return;
+
+        Vector3d sent = player.packetStateData.lastSentPosition;
+        double threshold = player.getMovementThreshold();
+        // It didn't leave the spot on that tick either, the tick is idle like any other
+        if (VectorUtils.distanceSquared(player.x, player.y, player.z, sent) <= threshold * threshold) return;
+
+        updateKnockbackAndExplosions(player);
+        // No ground status packet either, so it is the one it sent last
+        handleFlying(player, sent.getX(), sent.getY(), sent.getZ(), player.yaw, player.pitch, true, false, player.packetStateData.packetPlayerOnGround, new TeleportAcceptData());
+    }
+
     private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(teleportData, "teleportData");
@@ -828,6 +850,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // We can set the new pos after the places
         if (hasPosition) {
             player.packetStateData.lastClaimedPosition = new Vector3d(x, y, z);
+            if (player.packetStateData.lastPacketWasTeleport) {
+                player.packetStateData.onTeleported(player.packetStateData.lastClaimedPosition);
+            } else if (!player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
+                player.packetStateData.onSentPosition(player.packetStateData.lastClaimedPosition);
+            }
         }
 
         // This stupid mechanic has been measured with 0.03403409022229198 y velocity... DAMN IT MOJANG, use 0.06 to be safe...
