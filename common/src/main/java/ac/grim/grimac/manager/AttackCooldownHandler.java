@@ -4,10 +4,12 @@ import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.inventory.Inventory;
 import ac.grim.grimac.utils.math.GrimMath;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
@@ -19,10 +21,10 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     // Resets on every swing and held item change, so it runs low, which is what the attack slowdown needs
     private int minTicksSinceLastSwing;
     // The client's own count (Player#attackStrengthTicker) as far as its packets show it. It only resets where the client
-    // surely does: an attack (PacketPlayerAttack), a stab, a slot change to a different item, a new player that has loaded.
-    // The client also resets after a miss, when it lets go of a half mined block and when the item in its slot turns into
-    // a different one, which no packet tells us for sure, so this is never below the client's. It counts tick ends, so
-    // before 1.21.2 and until the first reset it stays at Integer.MAX_VALUE: the client could have any charge
+    // surely does: an attack (PacketPlayerAttack), a stab, a different item in its main hand once it has ticked with it,
+    // a new player that has loaded. The client also resets after a miss and when it lets go of a half mined block,
+    // which no packet tells us for sure, so this is never below the client's. It counts tick ends, so before 1.21.2
+    // and until the first reset it stays at Integer.MAX_VALUE: the client could have any charge
     private int maxTicksSinceLastSwing = Integer.MAX_VALUE;
     private ItemStack stack = ItemStack.EMPTY;
     // Since we don't know when the client ticks, we call updateHeldItem() when the held item changes,
@@ -30,8 +32,14 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     // compensate for that by not incrementing minTicksSinceLastSwing if updateHeldItem() was called
     // (and the held item changed) before the tick packet.
     private boolean stackChanged;
-    // If the client sent a slot change since its last tick
+    // If the client sent a slot change since its last tick end
     private boolean slotChanged;
+    // What the client surely had in its main hand on the last tick we can tell, by item type like Player#tick compares
+    // it. null while we can't tell
+    private ItemType sureItem;
+    // Tick ends since our copy first held a different item than that, -1 while it holds the same. Our copy has a
+    // change no later than the client, so the client reset no earlier than this
+    private int ticksSinceDifferent = -1;
 
     public AttackCooldownHandler(GrimPlayer player) {
         super(player);
@@ -53,9 +61,9 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         }
 
         // Before via, where a 1.21.2+ client's tick ends reach us on an older server too
-        if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTickPreVia()
-                && maxTicksSinceLastSwing != Integer.MAX_VALUE) {
-            ++maxTicksSinceLastSwing;
+        if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTickPreVia()) {
+            if (maxTicksSinceLastSwing != Integer.MAX_VALUE) ++maxTicksSinceLastSwing;
+            updateMainHand();
         }
     }
 
@@ -78,16 +86,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
                 ++minTicksSinceLastSwing;
             }
             updateHeldItem(true);
-            // Player#tick resets the charge once the main hand holds a different item. The slot change goes out on that
-            // same tick (scroll wheel, or a click behind it) or on the next one (hotbar key), so the client ends this
-            // tick at 0 or 1. Not on the slot change itself, a stab right behind it still has the last item's charge
-            if (stackChanged && slotChanged && player.supportsEndTickPreVia()) {
-                // A movement packet gets here ahead of its tick end, which still adds 1
-                boolean beforeTickEnd = player.supportsEndTick() && event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END;
-                maxTicksSinceLastSwing = Math.min(maxTicksSinceLastSwing, beforeTickEnd ? 0 : 1);
-            }
             stackChanged = false;
-            slotChanged = false;
         }
 
         // A new LocalPlayer starts at 0 and doesn't tick until it has loaded, so both counts start over. Only 1.21.4+
@@ -95,11 +94,46 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_LOADED && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)) {
             reset();
             resetMaximum();
+            sureItem = null;
+            ticksSinceDifferent = -1;
         }
     }
 
     public void reset() {
         minTicksSinceLastSwing = 0;
+    }
+
+    // Player#tick resets the charge on a tick its main hand holds a different item than on the tick before, and a stab
+    // sent earlier on that tick still has the last item's charge. Our copy has a change from the server before the
+    // client does, and the client can miss one: an item that is back before its next tick never resets it. So the
+    // maximum only takes a change at the end of a tick the client surely had the item on
+    private void updateMainHand() {
+        boolean slot = slotChanged;
+        slotChanged = false;
+        // The server's own inventory is ahead of the client's by its ping
+        if (!player.inventory.isPacketInventoryActive) {
+            sureItem = null;
+            ticksSinceDifferent = -1;
+            return;
+        }
+
+        Inventory inventory = player.inventory.inventory;
+        ItemType held = inventory.getHeldItem().getType();
+        if (ticksSinceDifferent >= 0) {
+            ++ticksSinceDifferent;
+        } else if (held != sureItem) {
+            // The client ends the tick it resets on at 0. A hotbar key changes the slot a tick before its packet goes
+            // out, the scroll wheel and every other change on the tick we see it
+            ticksSinceDifferent = slot ? 1 : 0;
+        }
+
+        if (inventory.getInventoryStorage().isSlotOnClient(inventory.getSelected() + Inventory.HOTBAR_OFFSET)) {
+            if (sureItem != null && held != sureItem) {
+                maxTicksSinceLastSwing = Math.min(maxTicksSinceLastSwing, ticksSinceDifferent);
+            }
+            sureItem = held;
+            ticksSinceDifferent = -1;
+        }
     }
 
     public void resetMaximum() {
