@@ -1,7 +1,7 @@
 package ac.grim.grimac.manager.datastore;
 
 import ac.grim.grimac.api.storage.DataStore;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.model.SessionRecord;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -148,7 +148,7 @@ public final class SessionTrackerImpl implements SessionTracker {
         try {
             do {
                 if (writesAllowed.getAsBoolean()) {
-                    store.submit(Categories.SESSION, event -> {
+                    store.submit(BuiltinStores.SESSIONS, event -> {
                         State snapshot = connection.state.get();
                         // A producer can be descheduled before claiming its ring
                         // slot. Resolve ownership when that slot is actually filled.

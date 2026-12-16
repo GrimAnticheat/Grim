@@ -13,6 +13,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import org.jetbrains.annotations.NotNull;
 
 public class AttackCooldownHandler extends GrimProcessor implements PreViaPacketReceiveListener, PacketReceiveListener {
     // Resets on every swing and held item change, so it runs low, which is what the attack slowdown needs
@@ -37,16 +38,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     }
 
     @Override
-    public void onPreViaPacketReceive(final PacketReceiveEvent event) {
-        // Before via, where a 1.21.2+ client's tick ends reach us on an older server too
-        if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTickPreVia()
-                && maxTicksSinceLastSwing != Integer.MAX_VALUE) {
-            ++maxTicksSinceLastSwing;
-        }
-    }
-
-    @Override
-    public void onPacketReceive(final PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (isAnimation(event.getPacketType())) {
             // FIXME: should only run when the click misses
             reset();
@@ -57,12 +49,24 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
             if (packet.getAction() == DiggingAction.CANCELLED_DIGGING && packet.getBlockFace() == BlockFace.DOWN) {
                 // FIXME: this could also be triggered by switching targets while looking at the bottom face of a block
                 reset();
-            } else if (packet.getAction() == DiggingAction.STAB) {
-                // The client sets its charge to 0 right after it sends a stab (Player#onAttack), and on 26.x no swing
-                // goes with the stab. FastStab reads the charge for this stab before here, in its pre prediction listener
-                reset();
-                resetMaximum();
             }
+        }
+
+        // Before via, where a 1.21.2+ client's tick ends reach us on an older server too
+        if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTickPreVia()
+                && maxTicksSinceLastSwing != Integer.MAX_VALUE) {
+            ++maxTicksSinceLastSwing;
+        }
+    }
+
+    @Override
+    public void onPacketReceive(@NotNull PacketReceiveEvent event) {
+        // The client sets its charge to 0 right after it sends a stab (Player#onAttack), and on 26.x no swing goes with
+        // the stab. Not before via: FastStab reads the charge for this stab first, in its pre prediction listener
+        if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING
+                && new WrapperPlayClientPlayerDigging(event).getAction() == DiggingAction.STAB) {
+            reset();
+            resetMaximum();
         }
 
         if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) {

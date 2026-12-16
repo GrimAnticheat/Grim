@@ -98,7 +98,7 @@ public class GrimProcessor implements AbstractProcessor, ConfigReloadable, Confi
 
     // prevent causing exploits with packet cancelling (ie NoSlow)
     public final boolean canCancel(DiggingAction action) {
-        return action != DiggingAction.RELEASE_USE_ITEM
+        return action != DiggingAction.RELEASE_USE_ITEM && action != DiggingAction.CANCEL_USE_ITEM
                 // we check client version here because 1.8- doesn't predict dropping items, so we can cancel them. (see CompensatedInventory)
                 && (action != DiggingAction.DROP_ITEM && action != DiggingAction.DROP_ITEM_STACK || player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8));
     }

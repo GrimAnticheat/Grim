@@ -34,6 +34,14 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
     /** Backend ids whose per-backend yml gets loaded + auto-updated alongside the user-facing files. */
     static final List<String> BACKEND_IDS = List.of("sqlite", "mysql", "postgres", "mongo", "redis");
 
+    /** Use the file itself because merged defaults and other files also supply schema markers. */
+    public boolean hasBlobRetentionSchema() {
+        Object values = config.getProvider("database").getValues().asObject();
+        return values instanceof Map<?, ?> disk
+                && ConfigUpdater.ConfigFlavor.parse(disk.get("config-flavor")) == ConfigUpdater.ConfigFlavor.V2
+                && ConfigUpdater.fileVersion(disk) >= 2;
+    }
+
     private void runConfigUpdates() {
         Logger logger = Logger.getLogger("grim-config");
         ConfigUpdater updater = new ConfigUpdater(GrimAPI.class, logger);

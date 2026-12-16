@@ -102,6 +102,7 @@ public class CheckManager implements BasicReloadable {
                 .put(CompensatedCooldown.class, new CompensatedCooldown(player))
                 .put(VehiclePredictionRunner.class, new VehiclePredictionRunner(player))
                 .put(CompensatedInventory.class, player.inventory)
+                .put(Reach.class, new Reach(player))
                 .put(PacketEntityReplication.class, player.packetEntityReplication)
                 .put(CompensatedCameraEntity.class, player.cameraEntity)
                 .put(AttackCooldownHandler.class, player.attackCooldown)
@@ -119,7 +120,6 @@ public class CheckManager implements BasicReloadable {
                 .put(BadPacketsA.class, new BadPacketsA(player))
                 .put(BadPacketsB.class, new BadPacketsB(player))
                 .put(BadPacketsC.class, new BadPacketsC(player))
-                .put(BadPacketsD.class, new BadPacketsD(player))
                 .put(BadPacketsE.class, new BadPacketsE(player))
                 .put(BadPacketsF.class, new BadPacketsF(player))
                 .put(BadPacketsG.class, new BadPacketsG(player))
@@ -166,7 +166,6 @@ public class CheckManager implements BasicReloadable {
                 .put(InvalidInteractTarget.class, new InvalidInteractTarget(player))
                 .put(MultiInteractA.class, new MultiInteractA(player))
                 .put(MultiInteractB.class, new MultiInteractB(player))
-                .put(Reach.class, new Reach(player))
                 .put(SelfInteract.class, new SelfInteract(player))
                 .put(FastStab.class, new FastStab(player))
 
@@ -258,6 +257,9 @@ public class CheckManager implements BasicReloadable {
                 .put(Timer.class, new Timer(player))
                 .put(TimerLimit.class, new TimerLimit(player))
                 .put(VehicleTimer.class, new VehicleTimer(player))
+
+                // Let the bounds and timer checks handle their cancellations first.
+                .put(BadPacketsD.class, new BadPacketsD(player))
 
                 // vehicle
                 .put(VehicleA.class, new VehicleA(player))

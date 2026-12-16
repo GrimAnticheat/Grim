@@ -246,8 +246,8 @@ public class PacketEntity extends TypedPacketEntity {
     }
 
     public OptionalInt getPotionEffectLevel(PotionType effect) {
-        final int amplifier = potionsMap == null ? -1 : potionsMap.getInt(effect);
-        return amplifier == -1 ? OptionalInt.empty() : OptionalInt.of(amplifier);
+        // A signed legacy amplifier can itself be -1.
+        return hasPotionEffect(effect) ? OptionalInt.of(potionsMap.getInt(effect)) : OptionalInt.empty();
     }
 
     public boolean hasPotionEffect(PotionType effect) {
@@ -257,7 +257,6 @@ public class PacketEntity extends TypedPacketEntity {
     public void addPotionEffect(PotionType effect, int amplifier) {
         if (potionsMap == null) {
             potionsMap = new Object2IntOpenHashMap<>();
-            potionsMap.defaultReturnValue(-1);
         }
         potionsMap.put(effect, amplifier);
     }

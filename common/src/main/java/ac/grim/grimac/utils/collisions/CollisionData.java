@@ -966,25 +966,42 @@ public enum CollisionData implements CollisionFactory {
             return getEndRod(version, BlockFace.UP);
 
         SimpleCollisionBox box;
+        StateType offsetType = data.getType() == StateTypes.ICICLE ? StateTypes.POINTED_DRIPSTONE : data.getType();
 
         if (data.getThickness() == Thickness.TIP_MERGE) {
-            box = new HexOffsetCollisionBox(data.getType(), 5.0, 0.0, 5.0, 11.0, 16.0, 11.0);
+            box = new HexOffsetCollisionBox(offsetType, 5.0, 0.0, 5.0, 11.0, 16.0, 11.0);
         } else if (data.getThickness() == Thickness.TIP) {
             if (data.getVerticalDirection() == VerticalDirection.DOWN) {
-                box = new HexOffsetCollisionBox(data.getType(), 5.0, 5.0, 5.0, 11.0, 16.0, 11.0);
+                box = new HexOffsetCollisionBox(offsetType, 5.0, 5.0, 5.0, 11.0, 16.0, 11.0);
             } else {
-                box = new HexOffsetCollisionBox(data.getType(), 5.0, 0.0, 5.0, 11.0, 11.0, 11.0);
+                box = new HexOffsetCollisionBox(offsetType, 5.0, 0.0, 5.0, 11.0, 11.0, 11.0);
             }
         } else if (data.getThickness() == Thickness.FRUSTUM) {
-            box = new HexOffsetCollisionBox(data.getType(), 4.0, 0.0, 4.0, 12.0, 16.0, 12.0);
+            box = new HexOffsetCollisionBox(offsetType, 4.0, 0.0, 4.0, 12.0, 16.0, 12.0);
         } else if (data.getThickness() == Thickness.MIDDLE) {
-            box = new HexOffsetCollisionBox(data.getType(), 3.0, 0.0, 3.0, 13.0, 16.0, 13.0);
+            box = new HexOffsetCollisionBox(offsetType, 3.0, 0.0, 3.0, 13.0, 16.0, 13.0);
         } else {
-            box = new HexOffsetCollisionBox(data.getType(), 2.0, 0.0, 2.0, 14.0, 16.0, 14.0);
+            box = new HexOffsetCollisionBox(offsetType, 2.0, 0.0, 2.0, 14.0, 16.0, 14.0);
         }
 
         return box;
     }, StateTypes.POINTED_DRIPSTONE, StateTypes.SULFUR_SPIKE),
+
+    ICICLE((player, version, data, x, y, z) -> {
+        if (version.isOlderThan(ClientVersion.V_26_4)) {
+            return POINTED_DRIPSTONE.dynamic.fetch(player, version, data, x, y, z);
+        }
+
+        return switch (data.getThickness()) {
+            case TIP_MERGE -> new HexCollisionBox(5.0, 0.0, 5.0, 11.0, 16.0, 11.0);
+            case TIP -> data.getVerticalDirection() == VerticalDirection.DOWN
+                    ? new HexCollisionBox(5.0, 5.0, 5.0, 11.0, 16.0, 11.0)
+                    : new HexCollisionBox(5.0, 0.0, 5.0, 11.0, 11.0, 11.0);
+            case FRUSTUM -> new HexCollisionBox(4.0, 0.0, 4.0, 12.0, 16.0, 12.0);
+            case MIDDLE -> new HexCollisionBox(3.0, 0.0, 3.0, 13.0, 16.0, 13.0);
+            default -> new HexCollisionBox(2.0, 0.0, 2.0, 14.0, 16.0, 14.0);
+        };
+    }, StateTypes.ICICLE),
 
     POWDER_SNOW((player, version, data, x, y, z) -> {
         if (version.isOlderThanOrEquals(ClientVersion.V_1_16_4))
@@ -1017,7 +1034,7 @@ public enum CollisionData implements CollisionFactory {
             new HexCollisionBox(0.0, 8.0, 0.0, 16.0, 16.0, 16.0),
             new HexCollisionBox(6.0, 0.0, 6.0, 10.0, 8.0, 10.0)), StateTypes.AZALEA, StateTypes.FLOWERING_AZALEA),
 
-    AMETHYST_CLUSTER((player, version, data, x, y, z) -> getAmethystBox(version, data.getFacing(), 7, 3), StateTypes.AMETHYST_CLUSTER),
+    AMETHYST_CLUSTER((player, version, data, x, y, z) -> getAmethystBox(version, data.getFacing(), 7, 3), StateTypes.AMETHYST_CLUSTER, StateTypes.ICE_CRYSTAL),
 
     SMALL_AMETHYST_BUD((player, version, data, x, y, z) -> getAmethystBox(version, data.getFacing(), 3, 4), StateTypes.SMALL_AMETHYST_BUD),
 

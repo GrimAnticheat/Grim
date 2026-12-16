@@ -1,13 +1,5 @@
 # ===========================================================================
 #  Хранилище Grim
-#
-#  Маршрутизирует категории DataStore (violation / session / player-identity /
-#  setting / blob) на конкретные экземпляры бекендов. У каждого бекенда из
-#  `routing:` свой файл настроек в `databases/<backend-id>.yml`.
-#
-#  При первом запуске, если присутствует legacy-хранилище (violations.sqlite),
-#  оно автоматически мигрирует в новое. Установите migration.skip в true,
-#  если предпочитаете перенести данные вручную позднее.
 # ===========================================================================
 
 # Все ключи datastore лежат под этим верхним враппером, чтобы пространство
@@ -22,18 +14,16 @@ database:
   # работать; просто флаги перестают сохраняться.
   enabled: true
 
-  # Категории → id бекендов. Для каждого уникального id здесь нужен файл
-  # `databases/<id>.yml` (создаётся при первом запуске из встроенных
-  # дефолтов) и зарегистрированный в рантайме BackendProvider. `none`
-  # полностью отключает сохранение для этой категории. Смешивать бекенды
-  # допустимо — например, нарушения в сетевом SQL-хранилище, а blob — в
-  # объектном.
+  # Для каждой категории можно выбрать свою базу данных. Значение none отключает категорию.
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    blob: file
+
+  # file сохраняет данные в data/blobs/. При значении 0 размер отдельного файла не ограничен.
+  max-blob-bytes: 0
 
   session:
     # Используется только при миграции — у legacy V0 reader нет сигналов
@@ -66,6 +56,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false
     session:
       enabled: true
       max-age-days: 90
@@ -76,11 +67,13 @@ database:
       enabled: false
     setting:
       enabled: false
+    # Оба флага разрешают удаление по дате последней записи, включая файлы расширений.
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = без таймаута
 
@@ -101,4 +94,4 @@ database:
 
 # Маркеры схемы — см. шапку config.yml.
 config-flavor: V2
-config-version: 1
+config-version: 2
