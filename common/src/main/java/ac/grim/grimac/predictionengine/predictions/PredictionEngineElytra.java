@@ -5,6 +5,7 @@ import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
@@ -19,20 +20,29 @@ public class PredictionEngineElytra extends PredictionEngine {
         float pitchRadians = GrimMath.radians(player.pitch);
         double horizontalSqrt = Math.sqrt(lookVector.getX() * lookVector.getX() + lookVector.getZ() * lookVector.getZ());
         double horizontalLength = vector.clone().setY(0).length();
-        double length = lookVector.length();
 
         // Mojang changed from using their math to using regular java math in 1.18.2 elytra movement
-        double vertCosRotation = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_18_2) ? Math.cos(pitchRadians) : player.trigHandler.cos(pitchRadians);
-        vertCosRotation = vertCosRotation * vertCosRotation * Math.min(1.0D, length / 0.4D);
-        if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_16_4)) {
-            vertCosRotation = (float) vertCosRotation;
+        ClientVersion version = player.getClientVersion();
+        double vertCosRotation;
+        if (version.isOlderThan(ClientVersion.V_1_18_2)) {
+            float cos = player.trigHandler.cos(pitchRadians);
+            double lookLength = VectorUtils.getVanillaLength(version, lookVector);
+            vertCosRotation = (float) (cos * (cos * Math.min(1.0D, lookLength / 0.4D)));
+        } else {
+            double cos = Math.cos(pitchRadians);
+            vertCosRotation = cos * cos;
+            if (version.isOlderThan(ClientVersion.V_1_21_2)) {
+                vertCosRotation *= Math.min(1.0D, lookVector.length() / 0.4D);
+            }
         }
 
         // So we actually use the player's actual movement to get the gravity/slow falling status
         // However, this is wrong with elytra movement because players can control vertical movement after gravity is calculated
         // Yeah, slow falling needs a refactor in grim.
         double recalculatedGravity = player.compensatedEntities.self.getAttributeValue(Attributes.GRAVITY);
-        if (player.clientVelocity.getY() <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+        // Vanilla decides this on the velocity the tick starts from, which is this vector and not always clientVelocity:
+        // a firework that may or may not have ticked starts the tick from another one
+        if (vector.getY() <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
             recalculatedGravity = player.getClientVersion().isOlderThan(ClientVersion.V_1_20_5) ? 0.01 : Math.min(recalculatedGravity, 0.01);
         }
 
@@ -72,7 +82,7 @@ public class PredictionEngineElytra extends PredictionEngine {
 
                 if (player.uncertaintyHandler.shouldSimulateStuckSpeed) {
                     // only simulate no stuck speed if player is leaving
-                    if (player.uncertaintyHandler.stuckSpeedMultiplierMask == 0 || !player.isForceStuckSpeed())
+                    if (player.uncertaintyHandler.minimumStuckSpeedMultiplierMask == 0 || !player.isForceStuckSpeed())
                         addStuckSpeedResult(results, result, null);
                     addStuckSpeedResult(results, result, player.stuckSpeedMultiplier);
                     addPossibleStuckSpeedResults(player, results, result);

@@ -1,7 +1,7 @@
 package ac.grim.grimac.manager.datastore;
 
 import ac.grim.grimac.api.storage.DataStore;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.event.SessionEvent;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +32,7 @@ class SessionContinuityTest {
             writes.add(event);
             if (pauseAfterNextWrite.compareAndSet(true, false)) writable.set(false);
             return null;
-        }).when(store).submit(eq(Categories.SESSION), any());
+        }).when(store).submit(eq(BuiltinStores.SESSIONS), any());
         return new SessionTrackerImpl(store, "test", 1_000, initialStartup, writable::get);
     }
 

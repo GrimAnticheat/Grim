@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.data;
 
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
@@ -15,7 +16,15 @@ public class PacketStateData {
     public InteractionHand itemInUseHand = InteractionHand.MAIN_HAND;
     public long lastRiptide = 0;
     public boolean tryingToRiptide = false;
+    public final LastUseItem<ItemType> lastUseItem = new LastUseItem<>();
+    // The riptide claimed is from a use only the server's word can have started (see LastUseItem)
+    public boolean riptideUseUnproven;
+    // The tick ends since PlayerBaseTick last ran, 2 for any more: 1 while the client's last tick was our last base tick.
+    // Never 1 for a client that sends no tick end
+    public int tickEndsSinceBaseTick = 2;
     public int slowedByUsingItemTransaction = Integer.MIN_VALUE;
+    // The ping the server's last gliding change was applied on. It went out in front of that packet
+    public int glidingChangeTransaction = Integer.MIN_VALUE;
     public boolean receivedSteerVehicle = false;
     // This works on 1.8 only
     public boolean didLastLastMovementIncludePosition = false;
@@ -23,7 +32,7 @@ public class PacketStateData {
     // This works on 1.21.2+ only
     public boolean didSendMovementBeforeTickEnd = false;
     public KnownInput knownInput = KnownInput.DEFAULT;
-    public Vector3d lastClaimedPosition = new Vector3d(0, 0, 0);
+    public Vector3d lastClaimedPosition = Vector3d.zero();
     public float lastHealth, lastSaturation;
     public int lastFood;
     public boolean lastServerTransWasValid = false;

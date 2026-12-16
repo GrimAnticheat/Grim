@@ -131,7 +131,7 @@ public class PacketOrderI extends Check implements PacketReceiveListener, PostPr
 
             switch (packet.getAction()) {
                 case STAB -> onAttack(event);
-                case RELEASE_USE_ITEM -> {
+                case RELEASE_USE_ITEM, CANCEL_USE_ITEM -> {
                     if (player.packetOrderProcessor.isAttackingOrStabbing() || player.packetOrderProcessor.isRightClicking() || player.packetOrderProcessor.isPicking() || player.packetOrderProcessor.isDigging()) {
                         boolean attacking = player.packetOrderProcessor.isAttackingOrStabbing();
                         boolean rightClicking = player.packetOrderProcessor.isRightClicking();

@@ -4,6 +4,7 @@ import lombok.experimental.UtilityClass;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -59,6 +60,9 @@ public final class GrimConfigSpecs {
                     String typeRaw = ctx.input().getString("history.database.type");
                     String type = typeRaw == null ? null : typeRaw.trim().toUpperCase(Locale.ROOT);
                     String backendId = backendIdFor(type);
+                    if (type != null) {
+                        ctx.otherFile("database.yml").put("database.migration.source", backendId == null ? "none" : backendId);
+                    }
                     if (backendId != null) {
                         // Route every relational category to the operator's
                         // chosen backend so the new layout matches the old
@@ -83,7 +87,7 @@ public final class GrimConfigSpecs {
                     if (backendId != null && !backendId.equals("sqlite")) {
                         // Connection details only matter for networked backends.
                         // SQLite settings (file path) stay at their defaults.
-                        String target = "databases/" + backendId + ".yml";
+                        String target = backendId + ".yml"; // ConfigUpdater indexes siblings by basename.
                         Object host = ctx.input().get("history.database.host");
                         Object port = ctx.input().get("history.database.port");
                         Object db = ctx.input().get("history.database.database");
@@ -121,13 +125,32 @@ public final class GrimConfigSpecs {
 
     /**
      * The datastore router config (top-level {@code database:} wrapper).
-     * No own-file migrations — operators arriving from Grim 2.x have no
-     * existing database.yml on disk; the legacy lift happens on the
-     * config.yml side via cross-file writes (see {@link #mainConfig}).
+     * Legacy history settings are lifted by {@link #mainConfig}.
      */
     public static @NotNull ConfigUpdater.Spec database() {
-        return ConfigUpdater.Spec.builder("/database/", 1, ConfigUpdater.ConfigFlavor.V2)
+        return ConfigUpdater.Spec.builder("/database/", 2, ConfigUpdater.ConfigFlavor.V2)
+                .migration(2, GrimConfigSpecs::upgradeStorage)
                 .build();
+    }
+
+    private static void upgradeStorage(MigrationContext ctx) {
+        // Configuralize defaults an absent map, but only reads the listed categories in a
+        // partial map. Rebuilding the file from the template must not add routes or deletes.
+        YamlMap input = ctx.input();
+        if (input.getMap("database.routing") != null) {
+            for (String category : List.of("session", "violation", "player-identity", "setting")) {
+                String route = "database.routing." + category;
+                if (!input.has(route)) ctx.output().put(route, "none");
+            }
+        }
+        if (input.getMap("database.retention") != null) {
+            for (String category : List.of("session", "violation")) {
+                String rule = "database.retention." + category;
+                if (input.getMap(rule) == null) ctx.output().put(rule + ".enabled", false);
+            }
+        }
+        // Older templates enabled an inert rule. Activating deletion requires a fresh opt-in.
+        ctx.output().put("database.retention.blob.enabled", false);
     }
 
     /**
@@ -148,7 +171,7 @@ public final class GrimConfigSpecs {
     }
 
     private static int backendVersion(@NotNull String backendId) {
-        return backendSupportsHikariPoolSettings(backendId) ? 2 : 1;
+        return backendSupportsHikariPoolSettings(backendId) ? 3 : 1;
     }
 
     private static boolean backendSupportsHikariPoolSettings(@NotNull String backendId) {

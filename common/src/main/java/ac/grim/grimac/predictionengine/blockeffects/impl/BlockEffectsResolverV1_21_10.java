@@ -9,6 +9,8 @@ import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
+import ac.grim.grimac.utils.nmsutil.ReachUtils;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
@@ -77,12 +79,32 @@ public class BlockEffectsResolverV1_21_10 implements BlockEffectsResolver {
             if (visitedBlocks.add(GrimMath.asLong(blockPos))) {
                 boolean shouldApply = isFarEnough || boundingBox.intersects(blockPos);
                 Collisions.onInsideBlock(player, clientVelocity, onlyApplyVelocity, blockType, blockState, blockPos.x, blockPos.y, blockPos.z, shouldApply);
+
+                if (!onlyApplyVelocity && !player.touchedWaterWhileMoving && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+                    float waterHeight = player.compensatedWorld.getWaterFluidLevelAt(blockPos.x, blockPos.y, blockPos.z);
+                    if (waterHeight > 0 && collidedAlongVector(player, from, to, new SimpleCollisionBox(blockPos.x, blockPos.y, blockPos.z, blockPos.x + 1, blockPos.y + waterHeight, blockPos.z + 1, false))) {
+                        player.touchedWaterWhileMoving = true;
+                    }
+                }
             }
 
             return true;
         });
 
         return blockCount.get() + 1;
+    }
+
+    private static boolean collidedAlongVector(GrimPlayer player, Vector3d from, Vector3d to, SimpleCollisionBox shape) {
+        SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, from.x, from.y, from.z);
+        double halfX = (box.maxX - box.minX) * 0.5;
+        double halfY = (box.maxY - box.minY) * 0.5;
+        double halfZ = (box.maxZ - box.minZ) * 0.5;
+
+        Vector3d center = new Vector3d(box.minX + halfX, box.minY + halfY, box.minZ + halfZ);
+        Vector3d end = center.add(to.x - from.x, to.y - from.y, to.z - from.z);
+
+        SimpleCollisionBox inflated = shape.copy().expand(halfX - 1.0E-7, halfY - 1.0E-7, halfZ - 1.0E-7);
+        return ReachUtils.isVecInside(inflated, end) || ReachUtils.isVecInside(inflated, center) || ReachUtils.calculateIntercept(inflated, center, end).first() != null;
     }
 
     public static boolean forEachBlockIntersectedBetween(Vector3d start, Vector3d end, SimpleCollisionBox boundingBox, BlockStepVisitor visitor) {

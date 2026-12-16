@@ -194,8 +194,9 @@ public class MovementTicker {
         // This is how the player checks for fall damage
         // By running fluid pushing for the player
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        // this needs to be looked at for 1.21.2+ (especially when riding entities, as Mojang has changed this logic a few times).
-        if (player.getClientVersion() != ClientVersion.V_1_21_4 && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
+        // 1.21.4 is broken in some magic way, and 26.4 no longer does this
+        if (player.getClientVersion() != ClientVersion.V_1_21_4 && player.getClientVersion().isOlderThan(ClientVersion.V_26_4)
+                && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
             if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_21_11)) {
                 PlayerBaseTick.updateInWaterStateAndDoWaterCurrentPushing(player);
             } else {
@@ -408,6 +409,13 @@ public class MovementTicker {
         double currentY = player.clientVelocity.getY();
         if (currentY >= 0.0) {
             return;
+        }
+
+        // Bounce off the fall speed that was simulated. Lenience moves it towards the landing, which only says how far
+        // the player fell, so it can come out slower (head hit in a 2 high gap over slime, 0.03 of room on the landing tick)
+        VectorData preUncertainty = player.predictedVelocity.preUncertainty;
+        if (preUncertainty != null && preUncertainty.vector.getY() < currentY) {
+            currentY = preUncertainty.vector.getY();
         }
 
         double restitution = blockRestitution;

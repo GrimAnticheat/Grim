@@ -5,6 +5,7 @@ import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.blockstate.helper.BlockFaceHelper;
 import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
+import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.Dripstone;
@@ -21,7 +22,6 @@ import com.github.retrooper.packetevents.protocol.world.states.defaulttags.ItemT
 import com.github.retrooper.packetevents.protocol.world.states.enums.*;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
-import com.github.retrooper.packetevents.protocol.world.states.type.StateValue;
 import com.github.retrooper.packetevents.util.Vector3i;
 
 import java.util.*;
@@ -56,7 +56,8 @@ public enum BlockPlaceResult {
 
         WrappedBlockState below = place.getBelowState();
 
-        if (!BlockTags.ICE.contains(below.getType()) && below.getType() != StateTypes.BARRIER) {
+        boolean cannotSupportSnow = below.getType() == StateTypes.ICE || below.getType() == StateTypes.BARRIER || below.getType() == StateTypes.PACKED_ICE && player.getClientVersion().isOlderThan(ClientVersion.V_26_4);
+        if (!cannotSupportSnow) {
             boolean set = false;
             if (below.getType() != StateTypes.HONEY_BLOCK && below.getType() != StateTypes.SOUL_SAND) {
                 if (place.isFullFace(BlockFace.DOWN)) { // Vanilla also checks for 8 layers of snow but that's redundant...
@@ -158,7 +159,7 @@ public enum BlockPlaceResult {
         WrappedBlockState amethyst = place.material.createBlockState(CompensatedWorld.blockVersion);
         amethyst.setFacing(place.getFace());
         if (place.isFullFace(place.getFace().getOppositeFace())) place.set(amethyst);
-    }, ItemTypes.AMETHYST_CLUSTER, ItemTypes.SMALL_AMETHYST_BUD, ItemTypes.MEDIUM_AMETHYST_BUD, ItemTypes.LARGE_AMETHYST_BUD),
+    }, ItemTypes.AMETHYST_CLUSTER, ItemTypes.SMALL_AMETHYST_BUD, ItemTypes.MEDIUM_AMETHYST_BUD, ItemTypes.LARGE_AMETHYST_BUD, ItemTypes.ICE_CRYSTAL),
 
     BAMBOO((player, place) -> {
         Vector3i clicked = place.position;
@@ -320,7 +321,7 @@ public enum BlockPlaceResult {
         WrappedBlockState typePlacingOn = place.getDirectionalState(primaryDir.getOppositeFace()); // Block we are placing on
 
         // Check to see if we can place on the block or there is dripstone on the block that we are placing on also pointing upwards
-        boolean primarySameType = typePlacingOn.hasProperty(StateValue.VERTICAL_DIRECTION) && typePlacingOn.getVerticalDirection().name().equals(primaryDir.name());
+        boolean primarySameType = Dripstone.canConnect(player, place.getMaterial(), typePlacingOn, primaryDir);
         boolean primaryValid = place.isFullFace(primaryDir.getOppositeFace()) || primarySameType;
 
         // Try to use the opposite direction, just to see if switching directions makes it valid.
@@ -328,7 +329,7 @@ public enum BlockPlaceResult {
             BlockFace secondaryDirection = primaryDir.getOppositeFace(); // See if placing it DOWNWARDS is valid
             WrappedBlockState secondaryType = place.getDirectionalState(secondaryDirection.getOppositeFace()); // Get the block above us
             // Check if the dripstone above us is also facing downwards
-            boolean secondarySameType = secondaryType.hasProperty(StateValue.VERTICAL_DIRECTION) && secondaryType.getVerticalDirection().name().equals(primaryDir.name());
+            boolean secondarySameType = Dripstone.canConnect(player, place.getMaterial(), secondaryType, secondaryDirection);
 
             primaryDir = secondaryDirection;
             // Update block survivability
@@ -353,7 +354,7 @@ public enum BlockPlaceResult {
         Dripstone.update(player, toPlace, placedPos.getX(), placedPos.getY(), placedPos.getZ(), place.isSecondaryUse());
 
         place.set(toPlace);
-    }, ItemTypes.POINTED_DRIPSTONE, ItemTypes.SULFUR_SPIKE),
+    }, ItemTypes.POINTED_DRIPSTONE, ItemTypes.SULFUR_SPIKE, ItemTypes.ICICLE),
 
     CACTUS((player, place) -> {
         for (BlockFace face : BlockPlace.BY_2D) {
@@ -523,7 +524,7 @@ public enum BlockPlaceResult {
 
     WATERLILY((player, place) -> {
         WrappedBlockState below = place.getDirectionalState(BlockFace.DOWN);
-        if (!place.isInLiquid() && (Materials.isWater(player.getClientVersion(), below) || place.isOn(StateTypes.ICE, StateTypes.FROSTED_ICE))) {
+        if (!place.isInLiquid() && (Materials.isWater(player.getClientVersion(), below) || player.tagManager.block(SyncedTags.SUPPORTS_LILY_PAD).contains(below.getType()))) {
             place.set();
         }
     }, ItemTypes.LILY_PAD),
@@ -910,7 +911,7 @@ public enum BlockPlaceResult {
             WrappedBlockState ccwState = place.getDirectionalState(ccw);
             CollisionBox ccwBox = CollisionData.getData(ccwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), ccwState);
 
-            Vector3dm aboveCCWPos = place.getClickedLocation().add(new Vector3dm(ccw.getModX(), ccw.getModY(), ccw.getModZ())).add(new Vector3dm(0, 1, 0));
+            Vector3dm aboveCCWPos = place.getClickedLocation().add(ccw.getModX(), ccw.getModY(), ccw.getModZ()).add(0, 1, 0);
             WrappedBlockState aboveCCWState = player.compensatedWorld.getBlock(aboveCCWPos);
             CollisionBox aboveCCWBox = CollisionData.getData(aboveCCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCCWState);
 
@@ -918,7 +919,7 @@ public enum BlockPlaceResult {
             WrappedBlockState cwState = place.getDirectionalState(cw);
             CollisionBox cwBox = CollisionData.getData(cwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), cwState);
 
-            Vector3dm aboveCWPos = place.getClickedLocation().add(new Vector3dm(cw.getModX(), cw.getModY(), cw.getModZ())).add(new Vector3dm(0, 1, 0));
+            Vector3dm aboveCWPos = place.getClickedLocation().add(cw.getModX(), cw.getModY(), cw.getModZ()).add(0, 1, 0);
             WrappedBlockState aboveCWState = player.compensatedWorld.getBlock(aboveCWPos);
             CollisionBox aboveCWBox = CollisionData.getData(aboveCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCWState);
 
@@ -995,18 +996,22 @@ public enum BlockPlaceResult {
             // Ghost blocks won't be fixed because of how it depends on the world state
             int i = 0;
 
-            Vector3i starting = new Vector3i(place.position.x + direction.getModX(), place.position.y + direction.getModY(), place.position.z + direction.getModZ());
+            int startingX = place.position.x + direction.getModX();
+            int startingY = place.position.y + direction.getModY();
+            int startingZ = place.position.z + direction.getModZ();
             while (i < 7) {
-                if (player.compensatedWorld.getBlock(starting).getType() != StateTypes.SCAFFOLDING) {
-                    if (player.compensatedWorld.getBlock(starting).getType().isReplaceable()) {
-                        place.position = starting;
+                if (player.compensatedWorld.getBlock(startingX, startingY, startingZ).getType() != StateTypes.SCAFFOLDING) {
+                    if (player.compensatedWorld.getBlock(startingX, startingY, startingZ).getType().isReplaceable()) {
+                        place.position = new Vector3i(startingX, startingY, startingZ);
                         place.replaceClicked = true;
                         break; // We found it!
                     }
                     return; // Cancel block place
                 }
 
-                starting = new Vector3i(starting.x + direction.getModX(), starting.y + direction.getModY(), starting.z + direction.getModZ());
+                startingX += direction.getModX();
+                startingY += direction.getModY();
+                startingZ += direction.getModZ();
                 if (BlockFaceHelper.isFaceHorizontal(direction)) {
                     i++;
                 }
@@ -1087,6 +1092,30 @@ public enum BlockPlaceResult {
         }
     }, ItemTypes.COMMAND_BLOCK, ItemTypes.CHAIN_COMMAND_BLOCK, ItemTypes.REPEATING_COMMAND_BLOCK,
             ItemTypes.JIGSAW, ItemTypes.STRUCTURE_BLOCK),
+
+    CONCRETE_POWDER((player, place) -> {
+        ClientVersion version = player.getClientVersion();
+        if (version.isOlderThan(ClientVersion.V_1_13)) {
+            place.set();
+            return;
+        }
+
+        boolean hardens = Materials.isWater(version, place.getExistingBlockData());
+        if (!hardens) {
+            for (BlockFace face : BlockFace.values()) {
+                // Water below the block alone does not harden placed powder.
+                if (face == BlockFace.DOWN || face == BlockFace.OTHER) continue;
+
+                WrappedBlockState neighbor = place.getDirectionalState(face);
+                if (Materials.isWater(version, neighbor) && !place.isFullFace(face)) {
+                    hardens = true;
+                    break;
+                }
+            }
+        }
+
+        place.set(hardens ? Materials.hardenedConcrete(place.material) : place.material);
+    }, ItemTags.CONCRETE_POWDERS),
 
     NO_DATA((player, place) -> place.set(place.material), ItemTypes.AIR);
 
