@@ -228,6 +228,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     // TODO: What the fuck viaversion, why do you throw out keep all metadata?
                     // The server doesn't even use it... what do we do?
                     player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.sprintBonusAmbiguous = false;
+                    player.sprintBonusWindows.clear(); // updates for the old player can't arm a doubt on the new one
                 }
                 player.pose = Pose.STANDING;
                 if (!keepTrackedData || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
@@ -244,6 +246,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     // Reset attributes if not kept
                     player.compensatedEntities.self.resetAttributes();
                     player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.sprintBonusAmbiguous = false;
+                    player.sprintBonusWindows.clear(); // updates for the old player can't arm a doubt on the new one
                 }
             });
         }
