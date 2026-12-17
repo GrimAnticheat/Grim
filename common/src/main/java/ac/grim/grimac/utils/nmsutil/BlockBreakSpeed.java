@@ -74,6 +74,8 @@ public class BlockBreakSpeed {
     record ToolSpeedData(float speedMultiplier, boolean isCorrectToolForDrop) {}
 
     public static boolean couldInstantlyBreakBlock(GrimPlayer player, StateType block) {
+        // This can be actual air or a newer block that resolves to air with proxy-only ViaVersion.
+        if (block.isAir()) return false;
         for (int i = 0; i < 9; i++) {
             ItemStack stack = player.inventory.inventory.getHotbar(i);
             if (getBlockDamage(player, stack, block) >= 1) return true;

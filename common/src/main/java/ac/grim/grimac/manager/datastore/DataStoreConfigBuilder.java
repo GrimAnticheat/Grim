@@ -5,7 +5,7 @@ import ac.grim.grimac.api.storage.backend.BackendConfig;
 import ac.grim.grimac.api.storage.backend.BackendConfigSource;
 import ac.grim.grimac.api.storage.backend.BackendProvider;
 import ac.grim.grimac.api.storage.backend.BackendRegistry;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.category.Category;
 import ac.grim.grimac.api.storage.config.DataStoreConfig;
 import ac.grim.grimac.api.storage.config.DuplicatePersistentUuidAction;
@@ -16,7 +16,9 @@ import ac.grim.grimac.api.storage.config.RetentionRule;
 import ac.grim.grimac.api.storage.config.SessionConfig;
 import ac.grim.grimac.api.storage.config.WaitStrategyType;
 import ac.grim.grimac.api.storage.config.WritePathConfig;
+import ac.grim.grimac.manager.config.ConfigManagerFileImpl;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -57,6 +59,10 @@ public final class DataStoreConfigBuilder {
         return config.getBooleanElse(NS + "enabled", true);
     }
 
+    public boolean retentionEnabled() {
+        return config.getBooleanElse(NS + "retention.enabled", false);
+    }
+
     public @NotNull DataStoreConfig build() {
         Map<Category<?>, String> routing = readRouting();
         Map<String, BackendConfig> backends = readBackends(routing);
@@ -85,7 +91,11 @@ public final class DataStoreConfigBuilder {
         String serverName = config.getStringElse(NS + "server-name", "Unknown");
 
         return new DataStoreConfig(
-                routing, backends, session, ownership, writePath, retention, migration, chain, history, serverName);
+                routing, backends, session, ownership, writePath, retention, migration, chain, history, serverName, readBlobBackend(),
+                new RetentionRule(config.getBooleanElse(NS + "retention.blob.enabled", false)
+                        && (!(config instanceof ConfigManagerFileImpl files) || files.hasBlobRetentionSchema()),
+                        config.getLongElse(NS + "retention.blob.max-age-days", 30L)),
+                config.getLongElse(NS + "max-blob-bytes", 0L));
     }
 
     private @NotNull OwnershipConfig readOwnership() {
@@ -116,7 +126,7 @@ public final class DataStoreConfigBuilder {
         Map<String, Object> raw = config.getMapElse(NS + "routing", Map.of());
         Map<Category<?>, String> out = new LinkedHashMap<>();
         for (Map.Entry<String, Object> e : raw.entrySet()) {
-            Category<?> cat = categoryFor(e.getKey());
+            Category<?> cat = BuiltinStores.forConfigKey(e.getKey());
             if (cat == null) continue; // unknown category id in yaml — ignore, warn elsewhere if needed
             out.put(cat, Objects.toString(e.getValue(), "none"));
         }
@@ -166,7 +176,7 @@ public final class DataStoreConfigBuilder {
         Map<String, Object> raw = config.getMapElse(NS + "retention", Map.of());
         Map<Category<?>, RetentionRule> out = new LinkedHashMap<>();
         for (Map.Entry<String, Object> e : raw.entrySet()) {
-            Category<?> cat = categoryFor(e.getKey());
+            Category<?> cat = BuiltinStores.forConfigKey(e.getKey());
             if (cat == null) continue; // unknown category id in yaml — nothing to retain under it
             String base = NS + "retention." + e.getKey() + ".";
             boolean enabled = config.getBooleanElse(base + "enabled", false);
@@ -176,15 +186,12 @@ public final class DataStoreConfigBuilder {
         return out;
     }
 
-    private static Category<?> categoryFor(String id) {
-        return switch (id) {
-            case "violation" -> Categories.VIOLATION;
-            case "session" -> Categories.SESSION;
-            case "player-identity" -> Categories.PLAYER_IDENTITY;
-            case "setting" -> Categories.SETTING;
-            case "blob" -> Categories.BLOB;
-            default -> null;
-        };
+    private @Nullable String readBlobBackend() {
+        String raw = config.getStringElse(NS + "routing.blob", "file").trim().toLowerCase(Locale.ROOT);
+        if (raw.isEmpty() || "none".equals(raw)) return null;
+        if ("file".equals(raw)) return "file";
+        throw new IllegalArgumentException(
+                "routing.blob must be 'none' or 'file' (got '" + raw + "')");
     }
 
     /**

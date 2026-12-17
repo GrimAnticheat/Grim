@@ -15,6 +15,9 @@ postgres:
   user: "postgres"
   password: ""
 
+  connect-timeout-ms: 5000
+  socket-timeout-ms: 60000
+
   # HikariCP connection pool settings. These only apply to SQL backends
   # that use Hikari internally.
   pool-settings:
@@ -47,4 +50,4 @@ postgres:
 
 # 模式标记 — 参见 config.yml 顶部的注释。
 config-flavor: V2
-config-version: 2
+config-version: 3

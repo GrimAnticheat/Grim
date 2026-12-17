@@ -11,6 +11,7 @@ import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "VehicleE", stableKey = "grim.vehicle.spoofed_boat", experimental = true, description = "Sent boat paddle states while not in a boat")
 public class VehicleE extends Check implements PreViaPacketReceiveListener {
@@ -26,7 +27,7 @@ public class VehicleE extends Check implements PreViaPacketReceiveListener {
     }
 
     @Override
-    public void onPreViaPacketReceive(final PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(final @NotNull PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.STEER_BOAT) {
             final EntityType vehicle = player.getVehicleType();
 

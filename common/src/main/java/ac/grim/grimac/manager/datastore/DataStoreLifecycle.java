@@ -9,12 +9,15 @@ import ac.grim.grimac.api.storage.backend.BackendConfig;
 import ac.grim.grimac.api.storage.backend.BackendContext;
 import ac.grim.grimac.api.storage.backend.BackendException;
 import ac.grim.grimac.api.storage.backend.BackendRegistry;
-import ac.grim.grimac.api.storage.backend.BackendV2;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.backend.BackendProvider;
+import ac.grim.grimac.internal.storage.blob.FileBlobStore;
+import ac.grim.grimac.internal.storage.codec.MethodHandleCodecFactory;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.category.Category;
 import ac.grim.grimac.api.storage.check.CheckCatalogPersistence;
 import ac.grim.grimac.api.storage.check.CheckCatalogRow;
 import ac.grim.grimac.api.storage.config.DataStoreConfig;
+import ac.grim.grimac.api.storage.config.RetentionRule;
 import ac.grim.grimac.api.storage.config.DuplicatePersistentUuidAction;
 import ac.grim.grimac.api.storage.history.HistoryService;
 import ac.grim.grimac.api.storage.identity.NameResolver;
@@ -27,24 +30,13 @@ import ac.grim.grimac.api.storage.instance.ServerOwnershipSnapshot;
 import ac.grim.grimac.api.storage.registry.MigrationContext;
 import ac.grim.grimac.api.storage.registry.StoreId;
 import ac.grim.grimac.api.storage.submit.ViolationSink;
-import ac.grim.grimac.internal.storage.backend.mongo.MongoBackendConfig;
-import ac.grim.grimac.internal.storage.backend.mongo.v2.MongoBackendV2;
+import ac.grim.grimac.internal.storage.backend.mongo.v2.MongoBackend;
 import ac.grim.grimac.internal.storage.backend.mongo.v2.MongoMigrationContext;
-import ac.grim.grimac.internal.storage.backend.mysql.MysqlBackendConfig;
-import ac.grim.grimac.internal.storage.backend.mysql.v2.MysqlBackendV2;
-import ac.grim.grimac.internal.storage.backend.postgres.PostgresBackendConfig;
-import ac.grim.grimac.internal.storage.backend.postgres.v2.PostgresBackendV2;
-import ac.grim.grimac.internal.storage.backend.redis.RedisBackendConfig;
-import ac.grim.grimac.internal.storage.backend.redis.v2.RedisBackendV2;
-import ac.grim.grimac.internal.storage.backend.sqlite.SqliteBackend;
-import ac.grim.grimac.internal.storage.backend.sqlite.SqliteBackendConfig;
-import ac.grim.grimac.internal.storage.backend.sqlite.v2.SqliteBackendV2;
-import ac.grim.grimac.internal.storage.category.V2BuiltinKinds;
+import ac.grim.grimac.internal.storage.backend.sqlite.v2.SqliteBackend;
+import ac.grim.grimac.internal.storage.checks.CheckCatalogRepairRunner;
 import ac.grim.grimac.internal.storage.checks.CheckRegistry;
 import ac.grim.grimac.internal.storage.checks.DataStoreCheckCatalogPersistence;
 import ac.grim.grimac.internal.storage.checks.InMemoryCheckCatalogPersistence;
-import ac.grim.grimac.internal.storage.checks.JdbcCheckCatalogPersistence;
-import ac.grim.grimac.internal.storage.core.CategoryRouter;
 import ac.grim.grimac.internal.storage.core.DataStoreImpl;
 import ac.grim.grimac.internal.storage.core.V2BackendBootstrap;
 import ac.grim.grimac.internal.storage.core.V2Routes;
@@ -72,7 +64,6 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import javax.sql.DataSource;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -81,6 +72,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -93,7 +85,9 @@ import ac.grim.grimac.api.storage.model.SessionRecord;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -107,7 +101,6 @@ import java.util.logging.Logger;
  */
 public final class DataStoreLifecycle implements StartableInitable, StoppableInitable {
 
-    private static final String CHECKS_STORE = "grim_checks";
     private static final StoreId OWNERSHIP_STORE = StoreId.grim("server_ownership");
 
     private final GrimPlugin plugin;
@@ -130,12 +123,14 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
     private HeartbeatScheduler heartbeatScheduler;
     private OwnershipHeartbeatScheduler ownershipHeartbeatScheduler;
     private ServerOwnershipAdapter ownershipAdapter;
-    private ServerOwnershipGate ownershipGate = ServerOwnershipGate.disabled();
+    private volatile ServerOwnershipGate ownershipGate = ServerOwnershipGate.disabled();
     private LeaseStartupLiveness startupLiveness;
     private UUID instanceId;
     private UUID startupId;
     private UUID ownershipFence;
     private long startupStartedEpochMs;
+    private ExecutorService maintenanceWorker;
+    private Future<?> maintenanceCommand;
     private ScheduledExecutorService duplicateWarningExecutor;
     private ScheduledExecutorService recoverySweepExecutor;
     private volatile boolean shutdownPrepared;
@@ -144,9 +139,11 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
     @Getter
     private boolean enabled = true;
     @Getter
-    private boolean loaded;
+    private volatile boolean loaded;
 
-    private final List<BackendV2> v2Backends = new ArrayList<>();
+    private volatile Map<String, Backend> backendsByIdSnapshot = Map.of();
+    private boolean retentionEnabled;
+    private final List<Backend> activeBackends = new ArrayList<>();
 
     public DataStoreLifecycle(@NotNull GrimPlugin plugin, @NotNull BackendRegistry backendRegistry) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -155,7 +152,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
     }
 
     @Override
-    public void start() {
+    public synchronized void start() {
         shutdownPrepared = false;
         Path dataFolder = plugin.getDataFolder().toPath();
         DataStoreConfigBuilder builder = new DataStoreConfigBuilder(
@@ -172,6 +169,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
         this.enabled = true;
         try {
             this.config = builder.build();
+            this.retentionEnabled = builder.retentionEnabled();
         } catch (RuntimeException e) {
             logger.log(Level.SEVERE, "[grim-datastore] database.yml rejected - storage disabled", e);
             this.enabled = false;
@@ -181,6 +179,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
 
         try {
             this.loaded = buildAndStart(dataFolder);
+            if (loaded) startMaintenance(dataFolder);
         } catch (FatalStorageStartupException e) {
             logger.log(Level.SEVERE, "[grim-datastore] fatal storage startup failure - shutting down server", e);
             try { close(); } catch (Exception closeEx) { logger.log(Level.FINE, "[grim-datastore] close during shutdown failed", closeEx); }
@@ -195,63 +194,74 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
     }
 
     private boolean buildAndStart(Path dataFolder) throws Exception {
+        MethodHandleCodecFactory.installAsDefaultProvider();
         V2Routes.Builder routesBuilder = V2Routes.builder();
         int allFailures = 0;
 
-        Map<String, BackendV2> v2ById = new LinkedHashMap<>();
+        // For each distinct backend id in the routing config, build the
+        // backend and register all routed categories.
+        Map<String, Backend> backendsById = new LinkedHashMap<>();
         for (Map.Entry<String, BackendConfig> entry : config.backends().entrySet()) {
             String backendId = entry.getKey();
             BackendConfig backendConfig = entry.getValue();
-            BackendV2 v2 = constructV2Direct(backendId, backendConfig);
-            if (v2 == null) {
-                logger.warning("[grim-datastore] no v2 backend for id '" + backendId
-                        + "' - categories routed here will be unavailable");
-                continue;
-            }
+            Backend backend = null;
             try {
-                v2.init(new SimpleContext(backendConfig, logger, dataFolder));
-            } catch (Exception e) {
-                logger.log(Level.SEVERE,
-                        "[grim-datastore] v2 backend init failed for '" + backendId + "'", e);
-                try { v2.close(); }
-                catch (Exception closeFailure) {
-                    logger.log(Level.WARNING,
-                            "[grim-datastore] v2 backend close after failed init failed for '"
-                                    + backendId + "'", closeFailure);
+                // Optional drivers can link during provider construction, before init.
+                backend = constructBackend(backendId, backendConfig);
+                backend.init(new SimpleContext(backendConfig, logger, dataFolder));
+            } catch (Exception | LinkageError e) {
+                logger.log(Level.SEVERE, "[grim-datastore] backend init failed for '" + backendId + "'", e);
+                if (backend != null) {
+                    try {
+                        backend.close();
+                    } catch (Exception | LinkageError closeFailure) {
+                        logger.log(Level.WARNING, "[grim-datastore] failed to close '" + backendId + "' after init failure", closeFailure);
+                    }
                 }
                 continue;
             }
-            this.v2Backends.add(v2);
-            v2ById.put(backendId, v2);
+            this.activeBackends.add(backend);
+            backendsById.put(backendId, backend);
         }
+        Map<String, Backend> usableBackends = new LinkedHashMap<>(backendsById);
+        List<CheckCatalogRow> catalogRows = null;
 
+        // Build bindings per routed category and install onto the backend
+        // that owns it.
         for (Map.Entry<Category<?>, String> r : config.routing().entrySet()) {
             Category<?> cat = r.getKey();
             String backendId = r.getValue();
             if ("none".equals(backendId)) continue;
-            BackendV2 v2 = v2ById.get(backendId);
-            if (v2 == null) continue;
+            Backend backend = backendsById.get(backendId);
+            if (backend == null) continue;
 
             Map<Category<?>, V2BackendBootstrap.Binding<?>> bindings = bindingsForCategory(cat);
             if (bindings.isEmpty()) continue;
 
-            MigrationContext mctx = buildMigrationContext(v2);
-            if (mctx == null) mctx = NO_OP_MIGRATION_CONTEXT;
-
+            MigrationContext mctx = buildMigrationContext(backend);
             V2BackendBootstrap.Result result = V2BackendBootstrap.install(
-                    bindings, v2, mctx, routesBuilder, logger);
+                bindings, backend, mctx, routesBuilder, logger);
             allFailures += result.failures().size();
             if (!result.ok()) {
-                logger.warning("[grim-datastore] v2 bootstrap for '" + backendId
-                        + "' had " + result.failures().size() + " failure(s):\n  - "
-                        + String.join("\n  - ", result.failures()));
+                usableBackends.remove(backendId);
+                logger.warning("[grim-datastore] bootstrap for '" + backendId
+                    + "' had " + result.failures().size() + " failure(s):\n  - "
+                    + String.join("\n  - ", result.failures()));
+            } else if (cat == BuiltinStores.VIOLATIONS) {
+                try {
+                    catalogRows = CheckCatalogRepairRunner.loadCatalogRows(backend);
+                } catch (BackendException | RuntimeException | LinkageError e) {
+                    allFailures++;
+                    usableBackends.remove(backendId);
+                    logger.log(Level.SEVERE, "[grim-datastore] cannot load check catalog on '" + backendId
+                            + "'; disabling violation storage", e);
+                }
             }
         }
 
-        boolean startupRouteInstalled = false;
-        String sessionBackendId = config.routing().get(Categories.SESSION);
+        String sessionBackendId = config.routing().get(BuiltinStores.SESSIONS);
         if (sessionBackendId != null && !"none".equals(sessionBackendId)) {
-            BackendV2 sessionBackend = v2ById.get(sessionBackendId);
+            Backend sessionBackend = backendsById.get(sessionBackendId);
             if (sessionBackend != null) {
                 this.ownershipAdapter = sessionBackend.ownershipAdapter().orElse(null);
                 if (ownershipAdapter != null) {
@@ -259,25 +269,21 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
                         ownershipAdapter.ensureStore(OWNERSHIP_STORE);
                     } catch (Exception e) {
                         allFailures++;
+                        usableBackends.remove(sessionBackendId);
                         logger.log(Level.WARNING,
                                 "[grim-datastore] failed to ensure server ownership store on '"
                                         + sessionBackendId + "'", e);
                     }
                 }
                 MigrationContext mctx = buildMigrationContext(sessionBackend);
-                if (mctx == null) mctx = NO_OP_MIGRATION_CONTEXT;
-
-                Map<Category<?>, V2BackendBootstrap.Binding<?>> bindings = Map.of(
-                        V2InstanceRegistry.STARTUPS,
-                        new V2BackendBootstrap.Binding<>(
-                                StoreId.grim("server_startups"), V2BuiltinKinds.serverStartups()));
+                Map<Category<?>, V2BackendBootstrap.Binding<?>> bindings =
+                        bindingsForCategory(BuiltinStores.SERVER_STARTUPS);
                 V2BackendBootstrap.Result result = V2BackendBootstrap.install(
                         bindings, sessionBackend, mctx, routesBuilder, logger);
                 allFailures += result.failures().size();
-                if (result.ok()) {
-                    startupRouteInstalled = true;
-                } else {
-                    logger.warning("[grim-datastore] v2 bootstrap for server startup registry on '"
+                if (!result.ok()) {
+                    usableBackends.remove(sessionBackendId);
+                    logger.warning("[grim-datastore] bootstrap for server startup registry on '"
                             + sessionBackendId + "' had " + result.failures().size() + " failure(s):\n  - "
                             + String.join("\n  - ", result.failures()));
                 }
@@ -285,32 +291,45 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
         }
 
         if (allFailures > 0) {
-            logger.warning("[grim-datastore] v2 cutover skipped " + allFailures
-                    + " failed route(s); continuing with successfully installed routes");
+            logger.warning("[grim-datastore] storage bootstrap skipped " + allFailures
+                + " failed route(s); continuing with successfully installed routes");
         }
 
         V2Routes routes = routesBuilder.build();
-        if (routes.isEmpty()) {
-            throw new RuntimeException("no v2 routes installed");
+        // Never issue process-local check IDs to a persisted violation stream.
+        if (catalogRows == null) {
+            routes = routes.withoutStore(BuiltinStores.VIOLATIONS_ID)
+                    .withoutStore(BuiltinStores.CHECK_CATALOG_ID)
+                    .withoutStore(BuiltinStores.VERBOSE_SCHEMAS_ID);
         }
-
-        CategoryRouter router = startupRouteInstalled
-                ? new CategoryRouter(Map.of(V2InstanceRegistry.STARTUPS, V2InstanceRegistry.ROUTER_SENTINEL_BACKEND))
-                : new CategoryRouter(Map.of());
-        boolean enforceOwnership = config.ownership().enforcePersistentUuidOwnership()
+        boolean filesOnly = config.backends().isEmpty() && "file".equals(config.blobBackend());
+        if (routes.isEmpty() && !filesOnly) {
+            throw new IllegalStateException("no storage routes installed");
+        }
+        this.backendsByIdSnapshot = Map.copyOf(usableBackends);
+        boolean enforceOwnership = !filesOnly && config.ownership().enforcePersistentUuidOwnership()
                 && config.ownership().duplicatePersistentUuidAction() != DuplicatePersistentUuidAction.ALLOW_UNSAFE;
         this.ownershipGate = new ServerOwnershipGate(enforceOwnership);
         this.startupLiveness = new LeaseStartupLiveness(enforceOwnership ? ownershipAdapter : null,
                 OWNERSHIP_STORE, this::dbNowBestEffort, config.ownership().staleStartupTtlMs());
-        this.dataStore = new DataStoreImpl(router, config.writePath(), logger);
-        this.dataStore.withV2Routes(routes);
-        this.dataStore.withOwnershipGate(ownershipGate);
+        DataStoreImpl store = new DataStoreImpl(config.writePath(), logger)
+                .withV2Routes(routes)
+                .withDefaultExtensionBackend(selectDefaultExtensionBackend(usableBackends))
+                .withOwnershipGate(ownershipGate);
+        if ("file".equals(config.blobBackend())) {
+            store.withBlobStore(new FileBlobStore(dataFolder.resolve("data").resolve("blobs"), config.maxBlobBytes()));
+        }
+        this.dataStore = store;
         this.dataStore.start();
-        this.checkRegistry = buildCheckRegistry(v2ById);
+        CheckCatalogPersistence persistence = catalogRows == null
+                ? new InMemoryCheckCatalogPersistence()
+                : new DataStoreCheckCatalogPersistence(catalogRows, dataStore, logger);
+        this.checkRegistry = new CheckRegistry(persistence);
+        this.checkRegistry.reload();
         this.verboseRegistry = buildVerboseRegistry();
 
-        logger.info("[grim-datastore] v2 cutover complete: " + v2ById.size()
-                + " v2 backend(s), " + routes + " routes installed, 0 legacy backends");
+        logger.info("[grim-datastore] storage initialized: " + backendsById.size()
+            + " backend(s), " + routes + " route(s) installed");
 
         if (!buildServices(routes)) {
             disableStorageAfterDuplicate();
@@ -319,207 +338,65 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
         return true;
     }
 
-    private @NotNull CheckRegistry buildCheckRegistry(@NotNull Map<String, BackendV2> v2ById) {
-        String backendId = config.routing().get(Categories.VIOLATION);
-        BackendConfig backendConfig = backendId == null ? null : config.backends().get(backendId);
-        BackendV2 backend = backendId == null ? null : v2ById.get(backendId);
-        if (backend == null || !dataStore.v2Routes().contains(Categories.CHECK_CATALOG)) {
-            logger.warning("[grim-datastore] no routed check catalog available for v2 backend '"
-                    + backendId + "' - check names will be process-local only");
-            CheckRegistry fallback = new CheckRegistry(new InMemoryCheckCatalogPersistence());
-            fallback.reload();
-            return fallback;
-        }
-
-        List<CheckCatalogRow> initialRows;
-        try {
-            initialRows = loadExistingCheckCatalogRows(backend, backendConfig);
-        } catch (RuntimeException e) {
-            logger.log(Level.WARNING,
-                    "[grim-datastore] failed to load persisted check catalog for backend '"
-                            + backendId + "' - falling back to process-local check names", e);
-            CheckRegistry fallback = new CheckRegistry(new InMemoryCheckCatalogPersistence());
-            fallback.reload();
-            return fallback;
-        }
-
-        CheckCatalogPersistence persistence =
-                new DataStoreCheckCatalogPersistence(initialRows, dataStore, logger);
-        CheckRegistry registry = new CheckRegistry(persistence);
-        registry.reload();
-        return registry;
-    }
-
-    private @NotNull List<CheckCatalogRow> loadExistingCheckCatalogRows(
-            @NotNull BackendV2 backend,
-            @Nullable BackendConfig backendConfig) {
-        DataSource dataSource = backend.unwrap(DataSource.class).orElse(null);
-        if (dataSource != null) {
-            return rowsFrom(new JdbcCheckCatalogPersistence(dataSource::getConnection, CHECKS_STORE).loadAll());
-        }
-
-        MongoDatabase mongo = backend.unwrap(MongoDatabase.class).orElse(null);
-        if (mongo != null) {
-            List<CheckCatalogRow> out = new ArrayList<>();
-            for (Document d : mongo.getCollection(CHECKS_STORE).find()) {
-                CheckCatalogRow row = checkCatalogRowFromDocument(d);
-                if (row != null) out.add(row);
+    /** Deterministic default extension backend derived from fixed built-in route precedence (never Map iteration order). */
+    private @Nullable Backend selectDefaultExtensionBackend(@NotNull Map<String, Backend> backendsById) {
+        for (Category<?> cat : new Category<?>[]{
+                BuiltinStores.VIOLATIONS, BuiltinStores.SESSIONS,
+                BuiltinStores.SETTINGS, BuiltinStores.PLAYER_IDENTITIES}) {
+            String id = config.routing().get(cat);
+            if (id != null && !"none".equals(id)) {
+                Backend backend = backendsById.get(id);
+                if (backend == null) {
+                    logger.warning("[grim-datastore] configured extension backend is unavailable: " + id);
+                }
+                return backend;
             }
-            return out;
         }
+        return null;
+    }
 
-        if (backendConfig instanceof RedisBackendConfig redisConfig) {
-            List<CheckCatalogRow> rows = loadRedisCheckCatalogRows(backend, redisConfig.keyPrefix());
-            if (rows != null) return rows;
+    private @NotNull Backend constructBackend(@NotNull String backendId, @NotNull BackendConfig config) {
+        BackendProvider provider = backendRegistry.lookup(backendId);
+        if (provider == null) {
+            throw new IllegalStateException("no BackendProvider registered for id '" + backendId + "'");
         }
-
-        logger.warning("[grim-datastore] no persisted check catalog loader available for v2 backend '"
-                + backend.id() + "' - starting with an empty routed catalog view");
-        return List.of();
+        return provider.create(config);
     }
 
-    private static @NotNull List<CheckCatalogRow> rowsFrom(@NotNull Iterable<CheckCatalogRow> rows) {
-        List<CheckCatalogRow> out = new ArrayList<>();
-        rows.forEach(out::add);
-        return out;
-    }
-
-    private static @Nullable CheckCatalogRow checkCatalogRowFromDocument(@NotNull Document d) {
-        Number id = d.get("check_id", Number.class);
-        String stableKey = d.getString("stable_key");
-        if (stableKey == null) {
-            Object rawId = d.get("_id");
-            if (rawId instanceof String s) stableKey = s;
-        }
-        if (id == null || stableKey == null) return null;
-        Number introducedAt = d.get("introduced_at", Number.class);
-        return new CheckCatalogRow(
-                id.intValue(),
-                stableKey,
-                d.getString("display"),
-                d.getString("description"),
-                d.getString("introduced_version"),
-                introducedAt == null ? 0L : introducedAt.longValue());
-    }
-
-    @SuppressWarnings("unchecked")
-    private static @Nullable List<CheckCatalogRow> loadRedisCheckCatalogRows(
-            @NotNull BackendV2 backend,
-            @NotNull String keyPrefix) {
-        try {
-            Class<?> poolClass = Class.forName("redis.clients.jedis.JedisPool");
-            Object pool = backend.unwrap((Class<Object>) poolClass).orElse(null);
-            if (pool == null) return null;
-
-            Class<?> scanParamsClass = Class.forName("redis.clients.jedis.params.ScanParams");
-            Object params = scanParamsClass.getConstructor().newInstance();
-            String rowPrefix = keyPrefix + CHECKS_STORE + ":";
-            scanParamsClass.getMethod("match", String.class).invoke(params, rowPrefix + "*");
-            scanParamsClass.getMethod("count", int.class).invoke(params, 1000);
-
-            List<CheckCatalogRow> out = new ArrayList<>();
-            Object jedis = poolClass.getMethod("getResource").invoke(pool);
-            try {
-                String cursor = "0";
-                do {
-                    Object result = jedis.getClass()
-                            .getMethod("scan", String.class, scanParamsClass)
-                            .invoke(jedis, cursor, params);
-                    List<String> keys = (List<String>) result.getClass()
-                            .getMethod("getResult")
-                            .invoke(result);
-                    for (String key : keys) {
-                        if (key.startsWith(rowPrefix + "__idx:")) continue;
-                        Map<String, String> hash = (Map<String, String>) jedis.getClass()
-                                .getMethod("hgetAll", String.class)
-                                .invoke(jedis, key);
-                        CheckCatalogRow row = checkCatalogRowFromRedis(hash);
-                        if (row != null) out.add(row);
-                    }
-                    cursor = (String) result.getClass().getMethod("getCursor").invoke(result);
-                } while (!"0".equals(cursor));
-            } finally {
-                if (jedis instanceof AutoCloseable closeable) closeable.close();
-            }
-            return out;
-        } catch (ClassNotFoundException e) {
-            return null;
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("failed to scan Redis check catalog", e);
-        } catch (Exception e) {
-            throw new IllegalStateException("failed to close Redis resource while scanning check catalog", e);
-        }
-    }
-
-    private static @Nullable CheckCatalogRow checkCatalogRowFromRedis(@NotNull Map<String, String> h) {
-        String id = h.get("check_id");
-        String stableKey = h.get("stable_key");
-        if (id == null || stableKey == null) return null;
-        return new CheckCatalogRow(
-                Integer.parseInt(id),
-                stableKey,
-                h.get("display"),
-                h.get("description"),
-                h.get("introduced_version"),
-                parseLong(h.get("introduced_at")));
-    }
-
-    private static long parseLong(@Nullable String raw) {
-        if (raw == null) return 0L;
-        try {
-            return Long.parseLong(raw);
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
-    }
-
-    private @Nullable BackendV2 constructV2Direct(@NotNull String backendId,
-                                                  @NotNull BackendConfig config) {
-        return switch (backendId) {
-            case "mongo" -> config instanceof MongoBackendConfig c ? new MongoBackendV2(c) : null;
-            case "postgres" -> config instanceof PostgresBackendConfig c ? new PostgresBackendV2(c) : null;
-            case "mysql" -> config instanceof MysqlBackendConfig c ? new MysqlBackendV2(c) : null;
-            case "sqlite" -> config instanceof SqliteBackendConfig c ? new SqliteBackendV2(c) : null;
-            case "redis" -> config instanceof RedisBackendConfig c ? new RedisBackendV2(c) : null;
-            default -> null;
-        };
-    }
-
-    private @NotNull Map<Category<?>, V2BackendBootstrap.Binding<?>> bindingsForCategory(
-            @NotNull Category<?> cat) {
+    /**
+     * Build per-category binding for a single category. Returns a map with one
+     * entry (plus sidecar metadata stores co-located with {@link BuiltinStores#VIOLATIONS}),
+     * or empty if the category has no builtin kind.
+     */
+    private @NotNull Map<Category<?>, V2BackendBootstrap.Binding<?>> bindingsForCategory(@NotNull Category<?> cat) {
+        StoreId storeId = BuiltinStores.storeIdOf(cat);
+        DataKind<?, ?> kind = BuiltinStores.kindOf(cat);
+        if (storeId == null || kind == null) return Map.of();
         Map<Category<?>, V2BackendBootstrap.Binding<?>> out = new LinkedHashMap<>();
-        if (cat == Categories.VIOLATION) {
-            out.put(cat, new V2BackendBootstrap.Binding<>(
-                    StoreId.grim("grim_violations"), V2BuiltinKinds.violations()));
-            out.put(Categories.CHECK_CATALOG, new V2BackendBootstrap.Binding<>(
-                    StoreId.grim(CHECKS_STORE), V2BuiltinKinds.checks()));
-        } else if (cat == Categories.SESSION) {
-            out.put(cat, new V2BackendBootstrap.Binding<>(
-                    StoreId.grim("grim_sessions"), V2BuiltinKinds.sessions()));
-        } else if (cat == Categories.PLAYER_IDENTITY) {
-            out.put(cat, new V2BackendBootstrap.Binding<>(
-                    StoreId.grim("grim_players"), V2BuiltinKinds.players()));
-        } else if (cat == Categories.SETTING) {
-            out.put(cat, new V2BackendBootstrap.Binding<>(
-                    StoreId.grim("grim_settings"), V2BuiltinKinds.settings()));
+        out.put(cat, new V2BackendBootstrap.Binding<>(storeId, kind));
+        if (cat == BuiltinStores.VIOLATIONS) {
+            out.put(BuiltinStores.CHECK_CATALOG, new V2BackendBootstrap.Binding<>(
+                    BuiltinStores.CHECK_CATALOG_ID, BuiltinStores.CHECK_CATALOG.kind()));
+            out.put(BuiltinStores.VERBOSE_SCHEMAS, new V2BackendBootstrap.Binding<>(
+                    BuiltinStores.VERBOSE_SCHEMAS_ID, BuiltinStores.VERBOSE_SCHEMAS.kind()));
         }
         return out;
     }
 
     private boolean buildServices(@NotNull V2Routes routes) {
-        V2InstanceRegistry.StartupClaim claim = startInstanceRegistry();
+        V2InstanceRegistry.StartupClaim claim = routes.isEmpty() ? null : startInstanceRegistry();
         if (claim != null && claim.duplicate()) {
             startDuplicateWarning(claim.warningMessage());
             return false;
         }
 
-        boolean sessionRouted = routes.contains(Categories.SESSION);
-        boolean violationRouted = routes.contains(Categories.VIOLATION);
-        boolean playerIdentityRouted = routes.contains(Categories.PLAYER_IDENTITY);
+        boolean sessionRouted = routes.contains(BuiltinStores.SESSIONS);
+        boolean violationRouted = routes.contains(BuiltinStores.VIOLATIONS);
+        boolean playerIdentityRouted = routes.contains(BuiltinStores.PLAYER_IDENTITIES);
         if (sessionRouted && violationRouted) {
             this.historyService = new HistoryServiceImpl(dataStore, checkRegistry,
                     config.history().entriesPerPage(), config.history().groupIntervalMs())
-                    .withV2Startups(Categories.SERVER_STARTUP)
+                    .withV2Startups(BuiltinStores.SERVER_STARTUPS)
                     .withStartupLiveness(startupLiveness)
                     .withVerboseRegistry(verboseRegistry);
         } else {
@@ -528,16 +405,18 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
         }
         this.playerIdentityService = new PlayerIdentityService(dataStore);
         this.nameResolver = buildNameResolver(dataStore, config.nameResolutionChain(), playerIdentityRouted);
-        this.retentionSweeper = new RetentionSweeper(dataStore, config.retention(), logger);
+        Map<Category<?>, RetentionRule> installedRules = new LinkedHashMap<>(config.retention());
+        installedRules.keySet().removeIf(category -> !routes.contains(category));
+        this.retentionSweeper = new RetentionSweeper(dataStore, installedRules, retentionEnabled, config.blobRetention(), logger);
         installWriteServices(routes);
         return true;
     }
 
     void installWriteServices(V2Routes routes) {
-        boolean sessionRouted = routes.contains(Categories.SESSION);
-        boolean violationRouted = routes.contains(Categories.VIOLATION);
-        boolean playerIdentityRouted = routes.contains(Categories.PLAYER_IDENTITY);
-        boolean settingRouted = routes.contains(Categories.SETTING);
+        boolean sessionRouted = routes.contains(BuiltinStores.SESSIONS);
+        boolean violationRouted = routes.contains(BuiltinStores.VIOLATIONS);
+        boolean playerIdentityRouted = routes.contains(BuiltinStores.PLAYER_IDENTITIES);
+        boolean settingRouted = routes.contains(BuiltinStores.SETTINGS);
         this.violationSink = violationRouted ? new ViolationSinkImpl(dataStore) : null;
         if (sessionRouted) {
             this.sessionTracker = new SessionTrackerImpl(
@@ -940,20 +819,19 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
         }
     }
 
-    private @Nullable MigrationContext buildMigrationContext(@NotNull BackendV2 backend) {
-        if (backend instanceof MongoBackendV2 mongo) {
-            MongoDatabase db = mongo.unwrap(MongoDatabase.class).orElse(null);
-            if (db == null) return null;
+    private @NotNull MigrationContext buildMigrationContext(@NotNull Backend backend) {
+        // The Mongo driver is optional. Resolving its class literal can fail on a SQLite-only server.
+        if (!MongoBackend.ID.equals(backend.id())) return NO_OP_MIGRATION_CONTEXT;
+        MongoDatabase db = backend.unwrap(MongoDatabase.class).orElse(null);
+        if (db != null) {
             maybeWarnUnexpectedIdShape(db);
             return new MongoMigrationContext(db, logger);
         }
-        if (backend instanceof PostgresBackendV2
-                || backend instanceof MysqlBackendV2
-                || backend instanceof SqliteBackendV2
-                || backend instanceof RedisBackendV2) {
-            return NO_OP_MIGRATION_CONTEXT;
-        }
-        return null;
+        // SQL/Redis adapters declare no migrations (no legacy v6 data to
+        // migrate). V2BackendBootstrap.install requires a non-null
+        // MigrationContext; a no-op implementation is fine since
+        // Migration.apply() is never called when migrations() returns List.of().
+        return NO_OP_MIGRATION_CONTEXT;
     }
 
     private static final MigrationContext NO_OP_MIGRATION_CONTEXT =
@@ -983,7 +861,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
     }
 
     private void closeV2Backends() {
-        for (BackendV2 v2 : v2Backends) {
+        for (Backend v2 : activeBackends) {
             try { v2.flush(); }
             catch (Exception e) {
                 logger.log(Level.WARNING, "[grim-datastore] v2 flush failed for " + v2.id(), e);
@@ -993,7 +871,8 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
                 logger.log(Level.WARNING, "[grim-datastore] v2 close failed for " + v2.id(), e);
             }
         }
-        v2Backends.clear();
+        activeBackends.clear();
+        backendsByIdSnapshot = Map.of();
     }
 
     private NameResolver buildNameResolver(
@@ -1018,36 +897,71 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
         return new NameResolverChain(links);
     }
 
-    private void maybeMigrateLegacy(Path dataFolder, SqliteBackend sqliteBackend) {
-        if (sqliteBackend == null) return;
-        if (config.migration().skip()) {
-            logger.info("[grim-datastore] migration.skip=true; leaving legacy v0 un-migrated");
+    /** The imported catalog and each row referenced during cleanup must use the same local store. */
+    public @Nullable SqliteBackend legacyMigrationTarget(MaintenanceAccess access) {
+        if (!(access.backends().get("sqlite") instanceof SqliteBackend sqlite)) return null;
+        DataStoreImpl store = dataStore;
+        if (store == null || shutdownPrepared) return null;
+        V2Routes routes = store.v2Routes();
+        for (StoreId id : List.of(BuiltinStores.VIOLATIONS_ID, BuiltinStores.CHECK_CATALOG_ID,
+                BuiltinStores.SESSIONS_ID, BuiltinStores.PLAYER_IDENTITIES_ID)) {
+            if (routes.routeFor(id) == null || routes.routeFor(id).backend() != sqlite) return null;
+        }
+        return sqlite;
+    }
+
+    private void startMaintenance(Path dataFolder) {
+        if (maintenanceWorker != null && !maintenanceWorker.isTerminated()) {
+            logger.warning("[grim-datastore] previous maintenance worker still stopping; maintenance disabled until reload");
             return;
         }
-        V0Sources.V0Source source = V0Sources.detect(
-                dataFolder,
-                GrimAPI.INSTANCE.getConfigManager().getConfig());
-        if (source == null) {
-            logger.info("[grim-datastore] no legacy v0 store detected; nothing to migrate");
-            return;
+        maintenanceWorker = Executors.newSingleThreadExecutor(task -> {
+            Thread worker = new Thread(task, "grim-history-maintenance");
+            worker.setDaemon(true);
+            return worker;
+        });
+        if (config.migration().skip()) return;
+        MaintenanceAccess access = maintenanceAccess();
+        if (access == null) return;
+        SqliteBackend target = legacyMigrationTarget(access);
+        if (target == null) return;
+        DataStoreConfig startupConfig = config;
+        maintenanceWorker.execute(() -> maybeMigrateLegacy(dataFolder, access, target, startupConfig));
+    }
+
+    /** One command can queue behind automatic migration. All other concurrent commands are rejected. */
+    @ApiStatus.Internal
+    public synchronized boolean scheduleMaintenance(MaintenanceAccess access, Runnable work) {
+        if (shutdownPrepared || !loaded || maintenanceWorker == null || maintenanceWorker.isShutdown()
+                || access.backends() != backendsByIdSnapshot || (maintenanceCommand != null && !maintenanceCommand.isDone())) {
+            return false;
         }
-        logger.info("[grim-datastore] legacy v0 source: " + source.summary());
-        V0Reader reader = new V0Reader(source.jdbcUrl(), source.username(), source.password());
-        LegacyMigrator migrator = new LegacyMigrator(
-                reader, sqliteBackend, checkRegistry,
-                ClientVersionResolver::legacyStringToPvn,
-                config.session().gapMs(), logger);
-        long startMs = System.currentTimeMillis();
+        maintenanceCommand = maintenanceWorker.submit(work);
+        return true;
+    }
+
+    private void maybeMigrateLegacy(Path dataFolder, MaintenanceAccess access, SqliteBackend target,
+                                    DataStoreConfig startupConfig) {
         try {
-            LegacyMigrator.Result result = migrator.run(count -> {
-                if (count % 5000 == 0) logger.info("[grim-datastore] migrated " + count + " violations so far");
-            });
-            long elapsed = System.currentTimeMillis() - startMs;
-            logger.info("[grim-datastore] legacy migration: " + result.sessionsWritten() + " sessions, "
-                    + result.violationsWritten() + " violations, " + elapsed + "ms"
-                    + (result.resumed() ? " (resumed)" : ""));
-        } catch (BackendException e) {
-            logger.log(Level.SEVERE, "[grim-datastore] legacy migration failed", e);
+            access.verify().run();
+            long started = System.nanoTime();
+            V0Sources.V0Source source = V0Sources.detect(dataFolder, GrimAPI.INSTANCE.getConfigManager().getConfig());
+            if (source == null) return;
+            access.verify().run();
+            V0Reader reader = new V0Reader(source.jdbcUrl(), source.username(), source.password());
+            if (!reader.isLegacyStorePresent()) return;
+            long limit = TimeUnit.MILLISECONDS.toNanos(startupConfig.migration().maxDurationMs());
+            LegacyMigrator migrator = new LegacyMigrator(reader, target, access.checks(),
+                    ClientVersionResolver::legacyStringToPvn, startupConfig.session().gapMs(), logger);
+            LegacyMigrator.Result result = migrator.run(count -> {}, () -> {
+                access.verify().run();
+                if (limit > 0 && System.nanoTime() - started >= limit) {
+                    throw new IllegalStateException("Legacy migration reached its configured startup time limit");
+                }
+            }, false);
+            logger.info("[grim-datastore] migrated " + result.violationsWritten() + " legacy violations, source retained");
+        } catch (SQLException | BackendException | RuntimeException e) {
+            logger.log(Level.WARNING, "[grim-datastore] legacy migration stopped, source retained", e);
         }
     }
 
@@ -1097,9 +1011,33 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
     synchronized void prepareForShutdown() {
         if (shutdownPrepared) return;
         shutdownPrepared = true;
+        stopRetentionSweeper();
+        stopMaintenance();
         stopDuplicateWarning();
         stopRecoverySweep();
         stopHeartbeatSchedulersForShutdown();
+    }
+
+    private void stopMaintenance() {
+        if (maintenanceWorker == null || maintenanceWorker.isShutdown()) return;
+        if (maintenanceCommand != null) {
+            maintenanceCommand.cancel(true);
+            maintenanceCommand = null;
+        }
+        maintenanceWorker.shutdownNow();
+        try {
+            if (!maintenanceWorker.awaitTermination(config.writePath().shutdownDrainTimeoutMs(), TimeUnit.MILLISECONDS)) {
+                logger.warning("[grim-datastore] history maintenance did not stop within the shutdown timeout");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void stopRetentionSweeper() {
+        if (retentionSweeper == null) return;
+        retentionSweeper.close();
+        retentionSweeper = null;
     }
 
     private void stopHeartbeatSchedulersForShutdown() {
@@ -1153,6 +1091,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
 
     private synchronized void disablePersistenceAfterLostOwnership() {
         stopRecoverySweep();
+        stopRetentionSweeper();
         playerToggleStore.shutdown();
         sessionTracker = SessionTracker.NOOP;
         liveWriteHooks = LiveWriteHooks.NOOP;
@@ -1179,11 +1118,11 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
             V2Routes.Route<K> route, UUID session, Set<UUID> previousStartups, UUID nextStartup) throws Exception {
         long moved = route.adapter().execute(route.storeId(), route.kind(),
                 new EntityOps.ReassignSessionOp(
-                        Categories.SESSION, session, previousStartups, nextStartup));
+                        BuiltinStores.SESSIONS, session, previousStartups, nextStartup));
         if (moved != 0L) return;
         Optional<SessionRecord> current = route.adapter().execute(
                         route.storeId(), route.kind(),
-                        new EntityOps.GetByIdOp<>(Categories.SESSION, session));
+                        new EntityOps.GetByIdOp<>(BuiltinStores.SESSIONS, session));
         if (current.isPresent() && !nextStartup.equals(current.get().startupId())) {
             throw new IllegalStateException("session is owned by a different storage startup: " + session);
         }
@@ -1226,7 +1165,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
                                 currentConfig.ownership().leaseTtlMs() / 3));
                         nextRenewNanos[0] = now + TimeUnit.MILLISECONDS.toNanos(interval);
                     }
-                    reassignLiveSession(currentStore.v2Routes().routeFor(Categories.SESSION), session, previous, target);
+                    reassignLiveSession(currentStore.v2Routes().routeFor(BuiltinStores.SESSIONS), session, previous, target);
                 });
             } catch (Exception e) {
                 throw new IllegalStateException("failed to resume existing sessions", e);
@@ -1256,7 +1195,7 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
 
     @ApiStatus.Internal
     public @Nullable SqliteBackend sqliteBackendForCommands() {
-        return null;
+        return allBackendsForCommands().get("sqlite") instanceof SqliteBackend sqlite ? sqlite : null;
     }
 
     @ApiStatus.Internal
@@ -1266,7 +1205,35 @@ public final class DataStoreLifecycle implements StartableInitable, StoppableIni
 
     @ApiStatus.Internal
     public @NotNull Map<String, Backend> allBackendsForCommands() {
-        return Map.of();
+        return shutdownPrepared || !ownershipGate.allowWrites() ? Map.of() : backendsByIdSnapshot;
+    }
+
+    /** Check installed routes, including sidecars left active after a partial startup. */
+    @ApiStatus.Internal
+    public boolean isHistoryDestinationInUse(@NotNull Backend backend) {
+        DataStoreImpl store = dataStore;
+        if (store == null || shutdownPrepared) return true;
+        V2Routes routes = store.v2Routes();
+        for (StoreId id : routes.storeIds()) {
+            if (id.isBuiltin() && !id.equals(BuiltinStores.SETTINGS_ID) && routes.routeFor(id).backend() == backend) return true;
+        }
+        return false;
+    }
+
+    /** A command must keep its original routes and ownership even if a recovery opens a new lease. */
+    public record MaintenanceAccess(Map<String, Backend> backends, CheckRegistry checks, Runnable verify) {}
+
+    public @Nullable MaintenanceAccess maintenanceAccess() {
+        Map<String, Backend> snapshot = backendsByIdSnapshot;
+        ServerOwnershipGate gate = ownershipGate;
+        long generation = gate.activeLeaseGeneration();
+        if (generation < 0 || shutdownPrepared || !loaded) return null;
+        return new MaintenanceAccess(snapshot, checkRegistry, () -> {
+            if (shutdownPrepared || backendsByIdSnapshot != snapshot || ownershipGate != gate
+                    || !gate.allowWrites(generation)) {
+                throw new IllegalStateException("Storage ownership or routes changed. Maintenance stopped.");
+            }
+        });
     }
 
     private record SimpleContext(BackendConfig config, Logger logger, Path dataDirectory) implements BackendContext {}

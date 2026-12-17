@@ -1,12 +1,5 @@
 # ===========================================================================
 #  Grim 数据存储
-#
-#  将 DataStore 分类（violation / session / player-identity / setting / blob）
-#  路由到具体的后端实例。`routing:` 中列出的每个后端在
-#  `databases/<backend-id>.yml` 下都有自己的设置文件。
-#
-#  首次启动时，如果存在旧版（legacy）数据存储 violations.sqlite，会自动
-#  迁移到新存储。如希望以后手动迁移，可将 migration.skip 设为 true。
 # ===========================================================================
 
 # 所有 datastore 键都位于这个顶层包装下，使键空间天然隔离 — Configuralize
@@ -18,16 +11,16 @@ database:
   # 仍会运行，只是不再持久化 flag。
   enabled: true
 
-  # 分类 → 后端 ID。这里出现的每个不同 ID 都需要对应的
-  # `databases/<id>.yml`（首次启动时会从内置默认值自动创建），并需要在
-  # 运行时注册一个 BackendProvider。`none` 表示完全关闭该分类的持久化。
-  # 允许混用后端 — 例如违规存到联网 SQL，blob 存到对象存储。
+  # 每个分类可以使用不同的数据库，设为 none 可关闭该分类。
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    blob: file
+
+  # file 将文件存储在 data/blobs/ 中。单个文件的大小上限为 0 时表示不限。
+  max-blob-bytes: 0
 
   session:
     # 仅在迁移时使用 — 旧版 V0 reader 没有 join/quit 信号，所以
@@ -55,6 +48,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false
     session:
       enabled: true
       max-age-days: 90
@@ -65,11 +59,13 @@ database:
       enabled: false
     setting:
       enabled: false
+    # 两个开关都开启后，按最后写入时间清理文件，包括扩展写入的文件。
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = 无超时
 
@@ -89,4 +85,4 @@ database:
 
 # 模式标记 — 参见 config.yml 顶部的注释。
 config-flavor: V2
-config-version: 1
+config-version: 2
