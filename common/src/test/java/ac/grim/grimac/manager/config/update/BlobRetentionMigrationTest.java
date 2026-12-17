@@ -32,7 +32,10 @@ class BlobRetentionMigrationTest {
         updater.update(config.toFile(), GrimConfigSpecs.database());
         String updated = Files.readString(config);
         assertTrue(updated.contains("blob: none"), updated);
-        assertTrue(updated.contains("    blob:\n      enabled: false\n      max-age-days: 12"), updated);
+        String expectedContains = "    blob:\n      enabled: false\n      max-age-days: 12";
+        assertTrue(updated.contains(expectedContains)
+                || updated.contains(expectedContains.replace("\n", "\r\n"))
+                || updated.contains(expectedContains.replace("\n", "\r")), updated);
         assertTrue(updated.contains("config-version: 2"), updated);
     }
 
