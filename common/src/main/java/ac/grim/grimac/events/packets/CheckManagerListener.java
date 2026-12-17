@@ -558,7 +558,14 @@ public class CheckManagerListener extends PacketListenerAbstract {
             }
             Location pos = flying.getLocation();
             boolean ignoreRotation = player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.isIgnoreDuplicatePacketRotation();
-            handleFlying(player, pos.getX(), pos.getY(), pos.getZ(), ignoreRotation ? 0 : pos.getYaw(), ignoreRotation ? 0 : pos.getPitch(), flying.hasPositionChanged(), flying.hasRotationChanged() && !ignoreRotation, flying.isOnGround(), teleportData);
+            // That tick can still send its rotation or ground status, just no position
+            boolean unsentPosition = !flying.hasPositionChanged() && player.supportsEndTick()
+                    && !player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate
+                    && endsOnLastSentPositionAfterTeleport(player);
+            Vector3d position = unsentPosition ? player.packetStateData.lastSentPosition : pos.getPosition();
+            handleFlying(player, position.getX(), position.getY(), position.getZ(), ignoreRotation ? 0 : pos.getYaw(), ignoreRotation ? 0 : pos.getPitch(), flying.hasPositionChanged() || unsentPosition, flying.hasRotationChanged() && !ignoreRotation, flying.isOnGround(), teleportData);
+            // It still didn't send one, so it can be anywhere within the movement threshold of that position
+            if (unsentPosition) player.packetStateData.didLastMovementIncludePosition = false;
         }
 
         if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE && player.inVehicle()) {
@@ -804,19 +811,25 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
     // The client sends its position when it differs from the last one it sent, and a teleport doesn't change what it
     // remembers sending. Teleported back to a spot it has already taken one tick from, its first tick ends on that
-    // last sent position again and nothing is sent for it. The tick still moved the client there, so it gets that
-    // movement here. Without it the next packet holds two ticks of movement and is predicted as one
-    private static void handleUnsentTickAfterTeleport(GrimPlayer player) {
-        if (!player.packetStateData.isBackWhereLastSentTickBegan() || player.inVehicle()) return;
+    // last sent position again and no position is sent for it. The tick still moved the client there, so it gets that
+    // position. Without it the next packet holds two ticks of movement and is predicted as one
+    private static boolean endsOnLastSentPositionAfterTeleport(GrimPlayer player) {
+        if (!player.packetStateData.isBackWhereLastSentTickBegan() || player.inVehicle()) return false;
 
-        Vector3d sent = player.packetStateData.lastSentPosition;
         double threshold = player.getMovementThreshold();
         // It didn't leave the spot on that tick either, the tick is idle like any other
-        if (VectorUtils.distanceSquared(player.x, player.y, player.z, sent) <= threshold * threshold) return;
+        return VectorUtils.distanceSquared(player.x, player.y, player.z, player.packetStateData.lastSentPosition) > threshold * threshold;
+    }
 
+    private static void handleUnsentTickAfterTeleport(GrimPlayer player) {
+        if (!endsOnLastSentPositionAfterTeleport(player)) return;
+
+        Vector3d sent = player.packetStateData.lastSentPosition;
         updateKnockbackAndExplosions(player);
         // No ground status packet either, so it is the one it sent last
         handleFlying(player, sent.getX(), sent.getY(), sent.getZ(), player.yaw, player.pitch, true, false, player.packetStateData.packetPlayerOnGround, new TeleportAcceptData());
+        // It still didn't send one, so it can be anywhere within the movement threshold of that position
+        player.packetStateData.didLastMovementIncludePosition = false;
     }
 
     private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {
