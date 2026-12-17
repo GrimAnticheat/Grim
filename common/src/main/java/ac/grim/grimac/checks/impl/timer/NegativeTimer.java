@@ -39,7 +39,7 @@ public class NegativeTimer extends Timer implements PacketReceiveListener, PostP
         if (timerBalanceRealTime < lastMovementPlayerClock - clockDrift) {
             int lostMS = (int) ((System.nanoTime() - timerBalanceRealTime) / 1e6);
             flagWithSetback(V.write(verbose()).ulong(lostMS));
-            timerBalanceRealTime += 50e6;
+            timerBalanceRealTime += player.tickingState.getMaxNanosPerTick();
         }
     }
 
