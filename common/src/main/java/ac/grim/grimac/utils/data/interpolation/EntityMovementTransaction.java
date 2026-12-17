@@ -20,6 +20,8 @@ public final class EntityMovementTransaction implements Runnable {
     private final double x, y, z;
     private final boolean positionSync;
     private final int transaction;
+    // when the server sent this update: the client can't have applied it any earlier
+    private final long sentNanos;
     private boolean started;
 
     @Override
@@ -40,6 +42,7 @@ public final class EntityMovementTransaction implements Runnable {
             rotation.steps = receiver.isBoat && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2) ? 10 : 3;
         }
 
+        receiver.pendingUpdateSentNanos = sentNanos;
         receiver.onFirstTransaction(relative, hasPos, x, y, z, yaw, pitch, player, path, positionSync, transaction);
     }
 }
