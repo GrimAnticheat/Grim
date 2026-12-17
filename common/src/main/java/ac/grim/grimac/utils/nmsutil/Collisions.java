@@ -128,7 +128,12 @@ public final class Collisions {
 
             // At high ping, if you get setback, then you can reach the ground in time. When you are teleported back up by the setback, the game allows you to step up legitimately. By disallowing stepping we prevent a step exploit.
             final boolean disallowStepping = player.getSetbackTeleportUtil().getRequiredSetBack() != null && player.getSetbackTeleportUtil().getRequiredSetBack().getTicksComplete() == 1;
-            if (!disallowStepping && stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)) {
+            // That is a setback into the air. A player the teleport left standing on a block steps like anyone standing there, and
+            // refusing it flags the first tick after any teleport that ends against a step, then again after each setback
+            if (stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)
+                    && (!disallowStepping || stepsFromABlock(player, clientVelY))) {
+                final boolean wasStepMovement = player.uncertaintyHandler.isStepMovement;
+                final Vector3dm withoutStep = collisionResult;
                 player.uncertaintyHandler.isStepMovement = true;
                 // 1.21 significantly refactored this
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)) {
@@ -168,6 +173,9 @@ public final class Collisions {
                         collisionResult = regularStepUp.add(collideBoundingBoxLegacy(new Vector3dm(0, -regularStepUp.getY() + (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) ? desiredY : 0), 0), player.boundingBox.copy().offset(regularStepUp.getX(), regularStepUp.getY(), regularStepUp.getZ()), desiredMovementCollisionBoxes, order));
                     }
                 }
+
+                // On that tick only a step that was taken counts as one, so the rest of the tick stays as it was
+                if (disallowStepping && collisionResult == withoutStep) player.uncertaintyHandler.isStepMovement = wasStepMovement;
             }
 
             double resultAccuracy = collisionResult.distanceSquared(bestTheoreticalCollisionResult);
@@ -372,6 +380,27 @@ public final class Collisions {
         }
 
         return new Vector3dm(x, y, z);
+    }
+
+    // The first tick after a teleport, whether the client can step: its box rests on a block, and it was on the ground before
+    // the teleport or is moving down onto the block. A teleport leaves no vertical speed, so a player it caught in the air
+    // does not step on this tick (clientVelY is that speed, desiredY has been nudged off 0 to find the ground)
+    private static boolean stepsFromABlock(GrimPlayer player, double clientVelY) {
+        if (!player.lastOnGround && clientVelY >= 0) return false;
+
+        // as far under the feet as the 1.21 step looks. A setback before 1.9 is put COLLISION_EPSILON over the block, every time
+        final double reach = 1.0E-5F;
+        SimpleCollisionBox feet = player.boundingBox.copy();
+        feet.maxY = feet.minY;
+
+        List<SimpleCollisionBox> boxes = new ArrayList<>();
+        getCollisionBoxes(player, feet.copy().expandMin(0, -reach, 0), boxes, false);
+
+        for (SimpleCollisionBox box : boxes) {
+            if (box.collideY(feet, -reach) != -reach) return true;
+        }
+
+        return false;
     }
 
     public static boolean isEmpty(GrimPlayer player, SimpleCollisionBox playerBB) {
