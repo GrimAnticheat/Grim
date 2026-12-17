@@ -558,8 +558,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
             }
             Location pos = flying.getLocation();
             boolean ignoreRotation = player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.isIgnoreDuplicatePacketRotation();
-            // That tick can still send its rotation or ground status, just no position
-            boolean unsentPosition = !flying.hasPositionChanged() && player.supportsEndTick()
+            // That tick can still send its rotation or ground status, just no position. Any client from 1.18.2 on, tick
+            // end or not, before that the 0.03 a tick without a position gets already covers where it ended
+            boolean unsentPosition = !flying.hasPositionChanged() && !player.isPointThree()
                     && !player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate
                     && endsOnLastSentPositionAfterTeleport(player);
             Vector3d position = unsentPosition ? player.packetStateData.lastSentPosition : pos.getPosition();
