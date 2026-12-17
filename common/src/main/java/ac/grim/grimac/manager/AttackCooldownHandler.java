@@ -9,7 +9,6 @@ import ac.grim.grimac.utils.math.GrimMath;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
-import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
@@ -34,9 +33,8 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     private boolean stackChanged;
     // If the client sent a slot change since its last tick end
     private boolean slotChanged;
-    // What the client surely had in its main hand on the last tick we can tell, by item type like Player#tick compares
-    // it. null while we can't tell
-    private ItemType sureItem;
+    // What the client surely had in its main hand on the last tick we can tell. null while we can't tell
+    private ItemStack sureItem;
     // Tick ends since our copy first held a different item than that, -1 while it holds the same. Our copy has a
     // change no later than the client, so the client reset no earlier than this
     private int ticksSinceDifferent = -1;
@@ -49,14 +47,14 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
     public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (isAnimation(event.getPacketType())) {
             // FIXME: should only run when the click misses
-            reset();
+            resetMinimum();
         }
 
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING) {
             WrapperPlayClientPlayerDigging packet = new WrapperPlayClientPlayerDigging(event);
             if (packet.getAction() == DiggingAction.CANCELLED_DIGGING && packet.getBlockFace() == BlockFace.DOWN) {
                 // FIXME: this could also be triggered by switching targets while looking at the bottom face of a block
-                reset();
+                resetMinimum();
             }
         }
 
@@ -73,7 +71,7 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         // the stab. Not before via: FastStab reads the charge for this stab first, in its pre prediction listener
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING
                 && new WrapperPlayClientPlayerDigging(event).getAction() == DiggingAction.STAB) {
-            reset();
+            resetMinimum();
             resetMaximum();
         }
 
@@ -92,14 +90,14 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         // A new LocalPlayer starts at 0 and doesn't tick until it has loaded, so both counts start over. Only 1.21.4+
         // clients send this once they have, on older ones skipping it only keeps the maximum higher
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_LOADED && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)) {
-            reset();
+            resetMinimum();
             resetMaximum();
             sureItem = null;
             ticksSinceDifferent = -1;
         }
     }
 
-    public void reset() {
+    public void resetMinimum() {
         minTicksSinceLastSwing = 0;
     }
 
@@ -118,20 +116,20 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         }
 
         Inventory inventory = player.inventory.inventory;
-        ItemType held = inventory.getHeldItem().getType();
+        ItemStack held = inventory.getHeldItem();
         if (ticksSinceDifferent >= 0) {
             ++ticksSinceDifferent;
-        } else if (held != sureItem) {
+        } else if (sureItem == null || isDifferentItem(sureItem, held)) {
             // The client ends the tick it resets on at 0. A hotbar key changes the slot a tick before its packet goes
             // out, the scroll wheel and every other change on the tick we see it
             ticksSinceDifferent = slot ? 1 : 0;
         }
 
         if (inventory.getInventoryStorage().isSlotOnClient(inventory.getSelected() + Inventory.HOTBAR_OFFSET)) {
-            if (sureItem != null && held != sureItem) {
+            if (sureItem != null && isDifferentItem(sureItem, held)) {
                 maxTicksSinceLastSwing = Math.min(maxTicksSinceLastSwing, ticksSinceDifferent);
             }
-            sureItem = held;
+            sureItem = held.copy();
             ticksSinceDifferent = -1;
         }
     }
@@ -146,12 +144,16 @@ public class AttackCooldownHandler extends GrimProcessor implements PreViaPacket
         if (!tick && player.supportsEndTick()) return;
         ItemStack held = player.inventory.getHeldItem().copy();
 
-        if (!(stack.isEmpty() && held.isEmpty() || stack.getType() == held.getType() && (stack.isDamageableItem() || stack.getLegacyData() == held.getLegacyData()))) {
-            reset();
+        if (isDifferentItem(stack, held)) {
+            resetMinimum();
             stackChanged = true;
         }
 
         stack = held;
+    }
+
+    private static boolean isDifferentItem(ItemStack previous, ItemStack held) {
+        return !(previous.isEmpty() && held.isEmpty() || previous.getType() == held.getType() && (previous.isDamageableItem() || previous.getLegacyData() == held.getLegacyData()));
     }
 
     /** Player#getAttackStrengthScale(partialTick) on the lowest count the client could have */
