@@ -10,6 +10,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.enums.Type;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 
 // In 1.12, chests don't have data that say what type of chest they are, other than direction
 // In 1.13, chests store whether they are left or right
@@ -37,29 +38,18 @@ public class DynamicChest implements CollisionFactory {
 
 
         // 1.12 clients on 1.12 servers
-        // 1.12 clients on 1.12 servers
+        // 1.12 clients on 1.13 servers
         // 1.13 clients on 1.12 servers
-        if (chest.getFacing() == BlockFace.EAST || chest.getFacing() == BlockFace.WEST) {
-            WrappedBlockState westState = player.compensatedWorld.getBlock(x - 1, y, z);
-
-            if (westState.getType() == chest.getType()) {
-                return new HexCollisionBox(0.0D, 0.0D, 1.0D, 15.0D, 14.0D, 15.0D); // Connected to the west face
-            }
-
-            WrappedBlockState eastState = player.compensatedWorld.getBlock(x + 1, y, z);
-            if (eastState.getType() == chest.getType()) {
-                return new HexCollisionBox(1.0D, 0.0D, 1.0D, 16.0D, 14.0D, 15.0D); // Connected to the east face
-            }
-        } else {
-            WrappedBlockState northState = player.compensatedWorld.getBlock(x, y, z - 1);
-            if (northState.getType() == chest.getType()) {
-                return new HexCollisionBox(1.0D, 0.0D, 0.0D, 15.0D, 14.0D, 15.0D); // Connected to the north face
-            }
-
-            WrappedBlockState southState = player.compensatedWorld.getBlock(x, y, z + 1);
-            if (southState.getType() == chest.getType()) {
-                return new HexCollisionBox(1.0D, 0.0D, 1.0D, 15.0D, 14.0D, 16.0D); // Connected to the south face
-            }
+        // The client joins it with any chest of the same type next to it, it doesn't check which way they face
+        StateType type = chest.getType();
+        if (player.compensatedWorld.getBlockType(x, y, z - 1) == type) {
+            return new HexCollisionBox(1.0D, 0.0D, 0.0D, 15.0D, 14.0D, 15.0D); // Connected to the north face
+        } else if (player.compensatedWorld.getBlockType(x, y, z + 1) == type) {
+            return new HexCollisionBox(1.0D, 0.0D, 1.0D, 15.0D, 14.0D, 16.0D); // Connected to the south face
+        } else if (player.compensatedWorld.getBlockType(x - 1, y, z) == type) {
+            return new HexCollisionBox(0.0D, 0.0D, 1.0D, 15.0D, 14.0D, 15.0D); // Connected to the west face
+        } else if (player.compensatedWorld.getBlockType(x + 1, y, z) == type) {
+            return new HexCollisionBox(1.0D, 0.0D, 1.0D, 16.0D, 14.0D, 15.0D); // Connected to the east face
         }
 
         // Single chest
