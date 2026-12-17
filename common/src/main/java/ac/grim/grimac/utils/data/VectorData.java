@@ -9,6 +9,19 @@ import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import java.util.Objects;
 
 public class VectorData {
+    // Records the forward/strafe input used to produce this movement vector, for checks that need to know
+    // whether the player was actually sending movement input (e.g. InventoryD).
+    public static final class MoveVectorData extends VectorData {
+        public final int x;
+        public final int z;
+
+        public MoveVectorData(Vector3dm vector, VectorData lastVector, VectorType vectorType, int x, int z) {
+            super(vector, lastVector, vectorType);
+            this.x = x;
+            this.z = z;
+        }
+    }
+
     public final VectorType vectorType;
     public VectorData lastVector;
     public VectorData preUncertainty;

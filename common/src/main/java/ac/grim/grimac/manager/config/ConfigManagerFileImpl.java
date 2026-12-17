@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
 
@@ -119,12 +120,93 @@ public class ConfigManagerFileImpl implements ConfigManager, BasicReloadable {
         // backups (<name>.v<oldVersion>.bak) preserve operator-rollback
         // evidence across stacked migration steps.
         runConfigUpdates();
+        ensureMissingPunishmentGroups();
 
         try {
             config.loadAll();
         } catch (Exception e) {
             throw new RuntimeException("Failed to load config", e);
         }
+    }
+
+    private void ensureMissingPunishmentGroups() {
+        File punishments = getConfigFile("punishments.yml");
+        if (!punishments.exists()) return;
+        try {
+            String before = Files.readString(punishments.toPath());
+            String after = ensureMissingPunishmentGroups(before);
+            if (!after.equals(before)) {
+                Files.writeString(punishments.toPath(), after);
+                LogUtil.info("Added missing WallHit/EntityPierce/Inventory punishment groups to punishments.yml");
+            }
+        } catch (IOException e) {
+            LogUtil.warn("Failed to add missing punishment groups: " + e);
+        }
+    }
+
+    /**
+     * Adds the punishment groups for the checks that were added on top of upstream Grim.
+     * punishments.yml is intentionally outside the versioned config updater, so existing
+     * installations need these groups appended once to enable alerts/punishments.
+     */
+    static String ensureMissingPunishmentGroups(String configString) {
+        if (!Pattern.compile("(?m)^Punishments:\\s*$").matcher(configString).find()) return configString;
+
+        String newline = configString.contains("\r\n") ? "\r\n" : "\n";
+        StringBuilder out = new StringBuilder(configString);
+        if (!configString.endsWith("\n") && !configString.endsWith("\r\n")) out.append(newline);
+
+        boolean changed = false;
+        for (Map.Entry<String, String> group : PUNISHMENT_GROUPS.entrySet()) {
+            if (!hasPunishmentGroup(configString, group.getKey())) {
+                out.append(group.getValue().replace("\n", newline));
+                changed = true;
+            }
+        }
+
+        return changed ? out.toString() : configString;
+    }
+
+    private static boolean hasPunishmentGroup(String configString, String groupName) {
+        return Pattern.compile("(?m)^  " + Pattern.quote(groupName) + ":\\s*$").matcher(configString).find();
+    }
+
+    private static final Map<String, String> PUNISHMENT_GROUPS = new LinkedHashMap<>();
+
+    static {
+        PUNISHMENT_GROUPS.put("WallHit", """
+                  WallHit:
+                    remove-violations-after: 300
+                    checks:
+                      - "WallHit"
+                    commands:
+                      - "10:5 [alert]"
+                      - "10:5 [webhook]"
+                      - "10:5 [proxy]"
+                      - "10:5 [log]"
+                """);
+        PUNISHMENT_GROUPS.put("EntityPierce", """
+                  EntityPierce:
+                    remove-violations-after: 300
+                    checks:
+                      - "EntityPierce"
+                    commands:
+                      - "15:10 [alert]"
+                      - "15:10 [webhook]"
+                      - "15:10 [proxy]"
+                      - "15:10 [log]"
+                """);
+        PUNISHMENT_GROUPS.put("Inventory", """
+                  Inventory:
+                    remove-violations-after: 300
+                    checks:
+                      - "Inventory"
+                    commands:
+                      - "10:10 [alert]"
+                      - "10:10 [log]"
+                      - "20:20 [webhook]"
+                      - "20:20 [proxy]"
+                """);
     }
 
     private void upgrade() {

@@ -819,9 +819,9 @@ public class PredictionEngine {
                     for (int strafe = strafeMin; strafe <= strafeMax; strafe++) {
                         for (int forward = forwardMin; forward <= forwardMax; forward++) {
                             Input input = inputTransformer.transformInputsToVector(player, strafe, 0, forward);
-                            VectorData result = new VectorData(possibleLastTickOutput.vector.clone()
+                            VectorData result = new VectorData.MoveVectorData(possibleLastTickOutput.vector.clone()
                                     .add(inputTransformer.getMovementResultFromInput(player, input, speed, player.yaw)),
-                                    possibleLastTickOutput, VectorData.VectorType.InputResult);
+                                    possibleLastTickOutput, VectorData.VectorType.InputResult, forward, strafe);
                             result.input = input.vector();
 
                             if (!doStuckSpeed) {

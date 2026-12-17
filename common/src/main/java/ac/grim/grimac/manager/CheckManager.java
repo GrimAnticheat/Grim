@@ -20,6 +20,7 @@ import ac.grim.grimac.checks.impl.elytra.*;
 import ac.grim.grimac.checks.impl.exploit.ExploitA;
 import ac.grim.grimac.checks.impl.exploit.ExploitB;
 import ac.grim.grimac.checks.impl.groundspoof.NoFall;
+import ac.grim.grimac.checks.impl.inventory.*;
 import ac.grim.grimac.checks.impl.misc.ClientBrand;
 import ac.grim.grimac.checks.impl.misc.GhostBlockMitigation;
 import ac.grim.grimac.checks.impl.misc.Post;
@@ -161,6 +162,8 @@ public class CheckManager implements BasicReloadable {
 
                 // combat
                 .put(Hitboxes.class, new Hitboxes(player)) // invoked by Reach
+                .put(WallHit.class, new WallHit(player))
+                .put(EntityPierce.class, new EntityPierce(player))
                 .put(InvalidInteractCursor.class, new InvalidInteractCursor(player))
                 .put(InvalidInteractTarget.class, new InvalidInteractTarget(player))
                 .put(MultiInteractA.class, new MultiInteractA(player))
@@ -191,6 +194,10 @@ public class CheckManager implements BasicReloadable {
                 .put(ElytraI.class, new ElytraI(player))
                 .put(ExploitA.class, new ExploitA(player))
                 .put(ExploitB.class, new ExploitB(player))
+
+                // inventory
+                .put(InventoryA.class, new InventoryA(player))
+                .put(InventoryD.class, new InventoryD(player))
 
                 // movement
                 .put(ExplosionHandler.class, new ExplosionHandler(player))

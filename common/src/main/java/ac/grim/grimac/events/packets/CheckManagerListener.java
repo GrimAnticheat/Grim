@@ -61,7 +61,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         Objects.requireNonNull(toPlace, "toPlace");
         Objects.requireNonNull(hand, "hand");
 
-        HitData data = WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true);
+        BlockHitData data = WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true);
         if (data != null) {
             BlockPlace blockPlace = new BlockPlace(player, hand, data.position(), data.closestDirection().getFaceValue(), data.closestDirection(), held, data, sequence);
 
@@ -222,7 +222,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         final float lookPitch = player.pitch;
         player.yaw = yaw;
         player.pitch = pitch;
-        HitData data = fills
+        BlockHitData data = fills
                 ? WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true)
                 : WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
         player.yaw = lookYaw;
@@ -341,7 +341,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(hand, "hand");
 
-        HitData data = WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
+        BlockHitData data = WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
 
         if (data != null) {
             BlockPlace blockPlace = new BlockPlace(player, hand, data.position(), data.closestDirection().getFaceValue(), data.closestDirection(), ItemStack.EMPTY, data, sequence);
@@ -428,7 +428,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(hand, "hand");
 
-        HitData data = WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
+        BlockHitData data = WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
 
         if (data != null) {
             // A lilypad cannot replace a fluid
