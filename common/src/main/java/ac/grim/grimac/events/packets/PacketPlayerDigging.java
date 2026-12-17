@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.protocol.item.enchantment.type.Enchantm
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
@@ -23,6 +24,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
 public class PacketPlayerDigging extends PacketListenerAbstract {
@@ -58,7 +60,27 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
             player.packetStateData.setSlowedByUsingItem(true);
             player.packetStateData.itemInUseHand = hand;
+
+            if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
+
+                player.packetStateData.remainingItemUsageTicks = getLegacyItemUseTicks(item);
+            }
         }
+    }
+
+    @Contract(pure = true)
+    private static int getLegacyItemUseTicks(ItemStack itemStack) {
+        ItemType material = itemStack.getType();
+
+        if (material == ItemTypes.BOW || material.hasAttribute(ItemTypes.ItemAttribute.SWORD)) return 72000;
+
+        if (material.hasAttribute(ItemTypes.ItemAttribute.EDIBLE)
+                || material == ItemTypes.POTION
+                || material == ItemTypes.MILK_BUCKET) {
+            return 32;
+        }
+
+        return 0;
     }
 
     @Override
@@ -124,6 +146,12 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                     player.packetStateData.setSlowedByUsingItem(false);
                     player.checkManager.getNoSlow().didSlotChangeLastTick = true;
                 }
+
+                if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)
+                        && player.packetStateData.remainingItemUsageTicks > 0
+                        && --player.packetStateData.remainingItemUsageTicks == 0) {
+                    player.packetStateData.setSlowedByUsingItem(false);
+                }
             }
         } else if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             final int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
@@ -146,8 +174,9 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                 boolean usingInMainHand = player.packetStateData.isSlowedByUsingItem() && player.packetStateData.itemInUseHand == InteractionHand.MAIN_HAND;
                 if (usingInMainHand && player.canSkipTicks() && !player.isTickingReliablyFor(3)) {
                     player.packetStateData.setSlowedByUsingItem(false);
-                    player.checkManager.getNoSlow().didSlotChangeLastTick = true;
                 }
+
+                player.checkManager.getNoSlow().didSlotChangeLastTick = true;
             }
             player.packetStateData.lastSlotSelected = slot;
         } else if (event.getPacketType() == PacketType.Play.Client.USE_ITEM || (event.getPacketType() == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT && new WrapperPlayClientPlayerBlockPlacement(event).getFace() == BlockFace.OTHER)) {
