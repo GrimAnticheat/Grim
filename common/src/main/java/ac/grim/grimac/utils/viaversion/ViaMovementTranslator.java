@@ -29,7 +29,7 @@ public final class ViaMovementTranslator {
 
     public static VecDelta convert(ClientVersion clientVersion, ServerVersion serverVersion, EntityType type, VecDelta delta) {
         if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_3) && serverVersion.isOlderThan(ServerVersion.V_26_3)) {
-            return legacyToModern((LinearVecDelta) delta, type);
+            return legacyToModern(clientVersion, (LinearVecDelta) delta, type);
         } else if (clientVersion.isOlderThan(ClientVersion.V_26_3) && serverVersion.isNewerThanOrEquals(ServerVersion.V_26_3)) {
             return modernToLegacy(delta);
         }
@@ -43,7 +43,7 @@ public final class ViaMovementTranslator {
 
     public static PositionPath convert(ClientVersion clientVersion, ServerVersion serverVersion, EntityType type, PositionPath path) {
         if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_3) && serverVersion.isOlderThan(ServerVersion.V_26_3)) {
-            return legacyToModern(path, type);
+            return legacyToModern(clientVersion, path, type);
         } else if (clientVersion.isOlderThan(ClientVersion.V_26_3) && serverVersion.isNewerThanOrEquals(ServerVersion.V_26_3)) {
             return modernToLegacy(path);
         }
@@ -55,8 +55,14 @@ public final class ViaMovementTranslator {
         return path;
     }
 
-    public static SteppedVecDelta legacyToModern(LinearVecDelta delta, EntityType type) {
-        return new SteppedVecDelta(List.of(new SteppedVecDelta.DeltaStep(interpolationStepTicks(type), delta.dxRaw(), delta.dyRaw(), delta.dzRaw())));
+    private static boolean startsImmediately(ClientVersion clientVersion) {
+        // ViaVersion starts stepped interpolation from servers older than 26.3 immediately, like the old linear handler
+        // https://github.com/ViaVersion/ViaVersion/pull/5195
+        return clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4);
+    }
+
+    public static SteppedVecDelta legacyToModern(ClientVersion clientVersion, LinearVecDelta delta, EntityType type) {
+        return new SteppedVecDelta(List.of(new SteppedVecDelta.DeltaStep(interpolationStepTicks(type), delta.dxRaw(), delta.dyRaw(), delta.dzRaw())), startsImmediately(clientVersion));
     }
 
     public static LinearVecDelta modernToLegacy(VecDelta delta) {
@@ -76,8 +82,8 @@ public final class ViaMovementTranslator {
         return new LinearVecDelta((short) deltaX, (short) deltaY, (short) deltaZ);
     }
 
-    public static SteppedPositionPath legacyToModern(PositionPath path, EntityType type) {
-        return new SteppedPositionPath(List.of(new SteppedPositionPath.Step(path.getEndPosition(), interpolationStepTicks(type))));
+    public static SteppedPositionPath legacyToModern(ClientVersion clientVersion, PositionPath path, EntityType type) {
+        return new SteppedPositionPath(List.of(new SteppedPositionPath.Step(path.getEndPosition(), interpolationStepTicks(type))), startsImmediately(clientVersion));
     }
 
     public static PositionPath modernToLegacy(PositionPath path) {
