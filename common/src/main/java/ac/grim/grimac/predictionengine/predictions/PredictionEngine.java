@@ -536,7 +536,7 @@ public class PredictionEngine {
         if ((player.inVehicle() ? player.clientControlledVerticalCollision : player.onGround) && b.vector.getY() >= 0)
             bScore += 2;
 
-        // prefer no input where possible (avoid falsing MultiActionsH)
+        // prefer no input where possible (avoid falsing InventoryMove)
         if (a.input != null && !a.input.isZero() || a.isJump())
             aScore += 1;
 

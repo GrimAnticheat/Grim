@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -7,10 +7,10 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.BlockBreak;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 
-@CheckData(name = "MultiActionsL", stableKey = "grim.multiactions.inventory_break", description = "Breaking a block while in an inventory", experimental = true)
-public class MultiActionsL extends Check implements BlockBreakListener {
+@CheckData(name = "InventoryBreak", stableKey = "grim.inventory.break", description = "Breaking a block while in an inventory", experimental = true)
+public class InventoryBreak extends Check implements BlockBreakListener {
 
-    public MultiActionsL(GrimPlayer player) {
+    public InventoryBreak(GrimPlayer player) {
         super(player);
     }
 

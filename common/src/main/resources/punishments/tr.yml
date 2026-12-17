@@ -86,6 +86,7 @@ Punishments:
       - "NoSlow"
       - "Sprint"
       - "MultiActions"
+      - "Inventory"
       - "Place"
       - "Baritone"
       - "Break"
@@ -102,6 +103,7 @@ Punishments:
     remove-violations-after: 300
     checks:
       - "Interact"
+      - "!InventoryInteract"
       - "Aim"
     commands:
       - "20:40 [alert]"

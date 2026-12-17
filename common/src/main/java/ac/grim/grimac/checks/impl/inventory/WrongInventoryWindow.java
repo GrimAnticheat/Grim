@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.badpackets;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
@@ -11,11 +11,11 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "BadPacketsW", stableKey = "grim.badpackets.wrong_window", description = "Clicked in an unopen window")
-public class BadPacketsW extends Check implements PreViaPacketReceiveListener {
+@CheckData(name = "WrongInventoryWindow", stableKey = "grim.inventory.wrong_window", description = "Clicked in an unopen window")
+public class WrongInventoryWindow extends Check implements PreViaPacketReceiveListener {
     private static final Verbose V = Verbose.of("windowId={sint}");
 
-    public BadPacketsW(final GrimPlayer player) {
+    public WrongInventoryWindow(final GrimPlayer player) {
         super(player);
     }
 

@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -8,12 +8,10 @@ import ac.grim.grimac.utils.anticheat.update.RotationUpdate;
 import org.jetbrains.annotations.NotNull;
 
 // cinematic camera doesn't apply in inventories.
-@CheckData(name = "MultiActionsO", stableKey = "grim.multiactions.inventory_rotation", description = "Rotating while in an inventory", experimental = true)
-public class MultiActionsO extends Check implements RotationListener {
+@CheckData(name = "InventoryRotate", stableKey = "grim.inventory.rotation", description = "Rotating while in an inventory", experimental = true)
+public class InventoryRotate extends Check implements RotationListener {
 
-    private boolean exempt;
-
-    public MultiActionsO(GrimPlayer player) {
+    public InventoryRotate(GrimPlayer player) {
         super(player);
     }
 

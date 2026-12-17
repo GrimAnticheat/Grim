@@ -17,6 +17,7 @@ import ac.grim.grimac.checks.impl.elytra.*;
 import ac.grim.grimac.checks.impl.exploit.ExploitA;
 import ac.grim.grimac.checks.impl.exploit.ExploitB;
 import ac.grim.grimac.checks.impl.groundspoof.NoFall;
+import ac.grim.grimac.checks.impl.inventory.*;
 import ac.grim.grimac.checks.impl.misc.ClientBrand;
 import ac.grim.grimac.checks.impl.misc.GhostBlockMitigation;
 import ac.grim.grimac.checks.impl.misc.Post;
@@ -125,14 +126,12 @@ public class CheckManager implements BasicReloadable {
                 .put(BadPacketsM.class, new BadPacketsM(player))
                 .put(BadPacketsN.class, new BadPacketsN(player))
                 .put(BadPacketsO.class, new BadPacketsO(player))
-                .put(BadPacketsP.class, new BadPacketsP(player))
                 .put(BadPacketsQ.class, new BadPacketsQ(player))
                 .put(BadPacketsR.class, new BadPacketsR(player))
                 .put(BadPacketsS.class, new BadPacketsS(player))
                 .put(BadPacketsT.class, new BadPacketsT(player))
                 .put(BadPacketsU.class, new BadPacketsU(player))
                 .put(BadPacketsV.class, new BadPacketsV(player))
-                .put(BadPacketsW.class, new BadPacketsW(player))
                 .put(BadPacketsX.class, new BadPacketsX(player))
                 .put(BadPacketsY.class, new BadPacketsY(player))
                 .put(BadPacketsZ.class, new BadPacketsZ(player))
@@ -199,23 +198,27 @@ public class CheckManager implements BasicReloadable {
                 // multiactions
                 .put(MultiActionsA.class, new MultiActionsA(player))
                 .put(MultiActionsB.class, new MultiActionsB(player))
-                .put(MultiActionsC.class, new MultiActionsC(player))
-                .put(MultiActionsD.class, new MultiActionsD(player))
                 .put(MultiActionsE.class, new MultiActionsE(player))
                 .put(MultiActionsF.class, new MultiActionsF(player))
                 .put(MultiActionsG.class, new MultiActionsG(player))
-                .put(MultiActionsH.class, new MultiActionsH(player))
-                .put(MultiActionsI.class, new MultiActionsI(player))
-                .put(MultiActionsJ.class, new MultiActionsJ(player))
-                .put(MultiActionsK.class, new MultiActionsK(player))
-                .put(MultiActionsL.class, new MultiActionsL(player))
-                .put(MultiActionsM.class, new MultiActionsM(player))
-                .put(MultiActionsN.class, new MultiActionsN(player))
-                .put(MultiActionsO.class, new MultiActionsO(player))
-                .put(MultiActionsP.class, new MultiActionsP(player))
-                .put(MultiActionsQ.class, new MultiActionsQ(player))
-                .put(MultiActionsR.class, new MultiActionsR(player))
-                .put(MultiActionsS.class, new MultiActionsS(player))
+
+                // inventory
+                .put(InvalidInventoryClick.class, new InvalidInventoryClick(player))
+                .put(InventoryAlreadyOpen.class, new InventoryAlreadyOpen(player))
+                .put(InventoryBreak.class, new InventoryBreak(player))
+                .put(InventoryDrop.class, new InventoryDrop(player))
+                .put(InventoryInteract.class, new InventoryInteract(player))
+                .put(InventoryMove.class, new InventoryMove(player))
+                .put(InventoryMoveClick.class, new InventoryMoveClick(player))
+                .put(InventoryMoveClose.class, new InventoryMoveClose(player))
+                .put(InventoryPlace.class, new InventoryPlace(player))
+                .put(InventoryRotate.class, new InventoryRotate(player))
+                .put(InventorySneak.class, new InventorySneak(player))
+                .put(InventorySwap.class, new InventorySwap(player))
+                .put(InventorySwing.class, new InventorySwing(player))
+                .put(InventoryUse.class, new InventoryUse(player))
+                .put(PortalInventory.class, new PortalInventory(player))
+                .put(WrongInventoryWindow.class, new WrongInventoryWindow(player))
 
                 // packetorder
                 .put(Post.class, new Post(player))

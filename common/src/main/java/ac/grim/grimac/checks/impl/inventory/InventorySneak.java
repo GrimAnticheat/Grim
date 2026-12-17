@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
@@ -13,8 +13,8 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "MultiActionsM", stableKey = "grim.multiactions.inventory_sneak", description = "Sneaking while in an inventory", experimental = true)
-public class MultiActionsM extends Check implements PreViaPacketReceiveListener, PacketReceiveListener {
+@CheckData(name = "InventorySneak", stableKey = "grim.inventory.sneak", description = "Sneaking while in an inventory", experimental = true)
+public class InventorySneak extends Check implements PreViaPacketReceiveListener, PacketReceiveListener {
     private static final int TICK = 0;
     private static final int START = 1;
     private static final int STOP = 2;
@@ -23,7 +23,7 @@ public class MultiActionsM extends Check implements PreViaPacketReceiveListener,
             .or("start")
             .or("stop");
 
-    public MultiActionsM(GrimPlayer player) {
+    public InventorySneak(GrimPlayer player) {
         super(player);
     }
 
@@ -75,7 +75,7 @@ public class MultiActionsM extends Check implements PreViaPacketReceiveListener,
     }
 
     private void onTick() {
-        if (MultiActionsC.isVerboseSneaking(player)
+        if (InventoryMoveClick.isVerboseSneaking(player)
                 && player.openWindow.mustBeOpen()
                 && flag(V.write(verbose(), TICK))
                 && shouldModifyPackets()) {

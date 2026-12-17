@@ -263,7 +263,7 @@ public class GrimPlayer implements GrimUser {
     @Getter @Setter private ResyncHandler resyncHandler = GrimAPI.INSTANCE.getConfigManager().getConfig().getBooleanElse("disable-default-resync-handler", false) ? NoOpResyncHandler.INSTANCE : new DefaultResyncHandler(this);
     @Getter private final @NotNull FeatureManagerImpl featureManager = new FeatureManagerImpl(this);
     public boolean serverOpenedInventoryThisTick;
-    // Whether this tick's movement intersected a nether portal block (see MultiActionsD)
+    // Whether this tick's movement intersected a nether portal block (see InventoryMoveClose)
     public boolean intersectedWithNetherPortal;
     public boolean touchedWaterWhileMoving;
     // start config

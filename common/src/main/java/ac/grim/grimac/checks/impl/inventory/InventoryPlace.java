@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.type.BlockPlaceCheck;
@@ -6,10 +6,10 @@ import ac.grim.grimac.checks.type.BlockPlaceListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 
-@CheckData(name = "MultiActionsK", stableKey = "grim.multiactions.inventory_place", description = "Placed a block while in an inventory", experimental = true)
-public class MultiActionsK extends BlockPlaceCheck implements BlockPlaceListener {
+@CheckData(name = "InventoryPlace", stableKey = "grim.inventory.place", description = "Placed a block while in an inventory", experimental = true)
+public class InventoryPlace extends BlockPlaceCheck implements BlockPlaceListener {
 
-    public MultiActionsK(GrimPlayer player) {
+    public InventoryPlace(GrimPlayer player) {
         super(player);
     }
 

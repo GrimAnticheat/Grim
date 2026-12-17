@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -13,13 +13,13 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import org.jetbrains.annotations.NotNull;
 
 // This can false in 1.8 due to the twitch button. I don't care; nobody uses it.
-// Separate from MultiActionsC because that cancels the clicks, this can't.
-@CheckData(name = "MultiActionsH", stableKey = "grim.multiactions.inventory_move", description = "Moving while in an inventory", experimental = true)
-public class MultiActionsH extends Check implements PreViaPacketReceiveListener, PostPredictionListener {
+// Separate from InventoryMoveClick because that cancels the clicks, this can't.
+@CheckData(name = "InventoryMove", stableKey = "grim.inventory.move", description = "Moving while in an inventory", experimental = true)
+public class InventoryMove extends Check implements PreViaPacketReceiveListener, PostPredictionListener {
 
     public boolean vehicleJumping;
 
-    public MultiActionsH(GrimPlayer player) {
+    public InventoryMove(GrimPlayer player) {
         super(player);
     }
 

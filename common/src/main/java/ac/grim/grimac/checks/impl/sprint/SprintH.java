@@ -3,7 +3,7 @@ package ac.grim.grimac.checks.impl.sprint;
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.impl.multiactions.MultiActionsC;
+import ac.grim.grimac.checks.impl.inventory.InventoryMoveClick;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
@@ -40,7 +40,7 @@ public class SprintH extends Check implements PreViaPacketReceiveListener, Packe
 
         boolean sprinting = player.packetStateData.knownInput.sprint()
                 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_9)
-                || MultiActionsC.isVerboseSprinting(player);
+                || InventoryMoveClick.isVerboseSprinting(player);
         if (sprinting && flag(V.write(verbose(), TICK)) && shouldModifyPackets()) {
             player.closeInventory();
         }
@@ -53,7 +53,7 @@ public class SprintH extends Check implements PreViaPacketReceiveListener, Packe
                 || player.packetStateData.lastPacketWasTeleport
                 || !player.openWindow.mustBeOpen()) return;
 
-        if (MultiActionsC.isVerboseSprinting(player) && flag(V.write(verbose(), TICK)) && shouldModifyPackets()) {
+        if (InventoryMoveClick.isVerboseSprinting(player) && flag(V.write(verbose(), TICK)) && shouldModifyPackets()) {
             player.closeInventory();
         }
     }

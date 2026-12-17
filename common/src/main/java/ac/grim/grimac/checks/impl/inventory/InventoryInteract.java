@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -10,10 +10,10 @@ import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "MultiActionsI", stableKey = "grim.multiactions.inventory_attack", description = "Interacted with an entity while in an inventory", experimental = true)
-public class MultiActionsI extends Check implements PreViaPacketReceiveListener {
+@CheckData(name = "InventoryInteract", stableKey = "grim.inventory.entity_interact", description = "Interacted with an entity while in an inventory", experimental = true)
+public class InventoryInteract extends Check implements PreViaPacketReceiveListener {
 
-    public MultiActionsI(GrimPlayer player) {
+    public InventoryInteract(GrimPlayer player) {
         super(player);
     }
 

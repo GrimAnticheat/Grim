@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -9,10 +9,10 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import org.jetbrains.annotations.NotNull;
 
 // TODO: 0.03?
-@CheckData(name = "MultiActionsR", stableKey = "grim.multiactions.inventory_portal", description = "Clicking in inventory while in a nether portal", experimental = true)
-public class MultiActionsR extends Check implements PreViaPacketReceiveListener {
+@CheckData(name = "PortalInventory", stableKey = "grim.inventory.portal", description = "Clicking in inventory while in a nether portal", experimental = true)
+public class PortalInventory extends Check implements PreViaPacketReceiveListener {
 
-    public MultiActionsR(GrimPlayer player) {
+    public PortalInventory(GrimPlayer player) {
         super(player);
     }
 

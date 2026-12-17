@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -11,10 +11,10 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "MultiActionsN", stableKey = "grim.multiactions.inventory_inventory", description = "Opened an inventory while in an inventory", experimental = true)
-public class MultiActionsN extends Check implements PreViaPacketReceiveListener {
+@CheckData(name = "InventoryAlreadyOpen", stableKey = "grim.inventory.already_inventory", description = "Opened an inventory while in an inventory", experimental = true)
+public class InventoryAlreadyOpen extends Check implements PreViaPacketReceiveListener {
 
-    public MultiActionsN(GrimPlayer player) {
+    public InventoryAlreadyOpen(GrimPlayer player) {
         super(player);
     }
 

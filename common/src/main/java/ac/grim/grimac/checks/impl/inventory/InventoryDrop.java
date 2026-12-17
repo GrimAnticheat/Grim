@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -10,10 +10,10 @@ import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "MultiActionsQ", stableKey = "grim.multiactions.inventory_swap", description = "Swapping items with offhand without using click packets while in an inventory", experimental = true)
-public class MultiActionsQ extends Check implements PreViaPacketReceiveListener {
+@CheckData(name = "InventoryDrop", stableKey = "grim.inventory.drop", description = "Dropping items without using click packets while in an inventory", experimental = true)
+public class InventoryDrop extends Check implements PreViaPacketReceiveListener {
 
-    public MultiActionsQ(GrimPlayer player) {
+    public InventoryDrop(GrimPlayer player) {
         super(player);
     }
 
@@ -21,7 +21,9 @@ public class MultiActionsQ extends Check implements PreViaPacketReceiveListener 
     public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.PLAYER_DIGGING) {
             DiggingAction action = new WrapperPlayClientPlayerDigging(event).getAction();
-            if (action == DiggingAction.SWAP_ITEM_WITH_OFFHAND && player.openWindow.mustBeOpen()
+            // the client uses this packet outside of inventories,
+            // but a window click packet inside inventories.
+            if (isDrop(action) && player.openWindow.mustBeOpen()
                     && flag() && shouldModifyPackets()) {
                 if (canCancel(action)) {
                     event.setCancelled(true);

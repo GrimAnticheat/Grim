@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
@@ -10,13 +10,13 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "MultiActionsS", stableKey = "grim.multiactions.inventory_swing", description = "Swinging in an inventory", experimental = true)
-public class MultiActionsS extends Check implements PreViaPacketReceiveListener {
+@CheckData(name = "InventorySwing", stableKey = "grim.inventory.swing", description = "Swinging in an inventory", experimental = true)
+public class InventorySwing extends Check implements PreViaPacketReceiveListener {
 
     private final boolean dropsWithSwing = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_15);
     private boolean swing;
 
-    public MultiActionsS(GrimPlayer player) {
+    public InventorySwing(GrimPlayer player) {
         super(player);
     }
 
