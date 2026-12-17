@@ -55,10 +55,14 @@ public class CorrectingPlayerInventoryStorage extends InventoryStorage {
     // A list of predictions the client has made for inventory changes
     // Remove if the server rejects these changes
     private final Map<Integer, Integer> pendingFinalizedSlot = new ConcurrentHashMap<>();
+    // lastTransactionReceived at the last write to each slot. A write from the server gets here as soon as the client
+    // could have it, so the client surely has it once it has answered one more transaction
+    private final int[] lastWrite;
 
     public CorrectingPlayerInventoryStorage(GrimPlayer player, int size) {
         super(size);
         this.player = player;
+        this.lastWrite = new int[size];
     }
 
     // 1.17+ clients send what slots they have changed.  This makes our jobs much easier.
@@ -91,10 +95,16 @@ public class CorrectingPlayerInventoryStorage extends InventoryStorage {
         }
 
         super.setItem(item, stack);
+        lastWrite[item] = Math.max(lastWrite[item], player.lastTransactionReceived.get());
 
         if (item == player.inventory.inventory.getSelected() + Inventory.HOTBAR_OFFSET) {
             player.attackCooldown.updateHeldItem(false);
         }
+    }
+
+    /** If the client has every write this slot got */
+    public boolean isSlotOnClient(int slot) {
+        return player.lastTransactionReceived.get() > lastWrite[slot];
     }
 
     private boolean isServerChangeInFlight(int slot) {
@@ -124,6 +134,8 @@ public class CorrectingPlayerInventoryStorage extends InventoryStorage {
                 GrimAPI.INSTANCE.getScheduler().getEntityScheduler().execute(player.platformPlayer, GrimAPI.INSTANCE.getGrimPlugin(),
                         () -> player.platformPlayer.updateInventory(), null, 0);
                 setItem(slot, serverside);
+                // The server's own inventory can be ahead of what it has sent, only a transaction sent from here on tells
+                lastWrite[slot] = player.lastTransactionSent.get();
             }
         }
     }

@@ -32,8 +32,8 @@ public class GroundSpoof extends Check implements PostPredictionListener {
         if (player.packetStateData.lastPacketWasTeleport) return;
 
         boolean claimed = player.clientClaimsLastOnGround;
-        if (claimed != player.onGround) {
-            flagWithSetback(V.write(verbose()).bool(claimed));
+        if (claimed != player.onGround && flagWithSetback(V.write(verbose()).bool(claimed))
+                && shouldModifyPackets()) {
             player.checkManager.getNoFall().flipPlayerGroundStatus = true;
         }
     }

@@ -132,6 +132,7 @@ public class CheckManager implements BasicReloadable {
                 .put(BadPacketsT.class, new BadPacketsT(player))
                 .put(BadPacketsU.class, new BadPacketsU(player))
                 .put(BadPacketsV.class, new BadPacketsV(player))
+                .put(BadPacketsW.class, new BadPacketsW(player))
                 .put(BadPacketsX.class, new BadPacketsX(player))
                 .put(BadPacketsY.class, new BadPacketsY(player))
                 .put(BadPacketsZ.class, new BadPacketsZ(player))
@@ -160,6 +161,7 @@ public class CheckManager implements BasicReloadable {
                 .put(MultiInteractA.class, new MultiInteractA(player))
                 .put(MultiInteractB.class, new MultiInteractB(player))
                 .put(SelfInteract.class, new SelfInteract(player))
+                .put(FastStab.class, new FastStab(player))
 
                 // crash
                 .put(CrashA.class, new CrashA(player))

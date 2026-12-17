@@ -94,6 +94,7 @@ Punishments:
       - "Interact"
       - "!InventoryInteract"
       - "Aim"
+      - "FastStab"
     commands:
       - "20:40 [alert]"
       - "1:1 [log]"
