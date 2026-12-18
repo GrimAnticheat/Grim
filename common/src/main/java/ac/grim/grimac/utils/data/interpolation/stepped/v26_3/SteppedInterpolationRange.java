@@ -1,4 +1,4 @@
-package ac.grim.grimac.utils.data.interpolation.stepped;
+package ac.grim.grimac.utils.data.interpolation.stepped.v26_3;
 
 public final class SteppedInterpolationRange {
 

@@ -21,16 +21,17 @@ public final class EntityMovementTransaction implements Runnable {
     private final boolean positionSync;
     private final int transaction;
     private boolean started;
+    private PacketEntity receiver;
 
     @Override
     public void run() {
-        PacketEntity receiver = player.compensatedEntities.getEntity(entityId);
         if (started) {
             if (receiver != null) receiver.onSecondTransaction(transaction);
             return;
         }
 
         started = true;
+        receiver = player.compensatedEntities.getEntity(entityId);
         if (receiver == null) {
             return;
         }
