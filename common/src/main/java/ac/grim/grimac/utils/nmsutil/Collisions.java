@@ -14,6 +14,7 @@ import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.functions.BlockAndPositionConsumer;
 import ac.grim.grimac.utils.functions.BlockAndPositionPredicate;
@@ -254,12 +255,37 @@ public final class Collisions {
         return false;
     }
 
+    // A shulker a plugin holds still is a solid box on the client, the same as a block. Only once the client has it for
+    // sure, and only the part its lid has reached for sure (PacketEntityShulker#isUncertain for the rest)
+    private static boolean addShulkerBoxes(GrimPlayer player, SimpleCollisionBox wantedBB, List<SimpleCollisionBox> listOfBlocks, boolean onlyCheckCollide) {
+        List<PacketEntityShulker> shulkers = player.compensatedEntities.shulkers;
+        if (shulkers.isEmpty()) return false;
+
+        PacketEntity root = player.compensatedEntities.self.getRootVehicle();
+        SimpleCollisionBox nearby = null;
+        for (PacketEntityShulker shulker : shulkers) {
+            // Entities in our own vehicle stack can't be collided with
+            if (!shulker.hasExactBox() || shulker.getRootVehicle() == root) continue;
+
+            SimpleCollisionBox box = shulker.getSolidBox();
+            if (onlyCheckCollide) {
+                if (box.isCollided(wantedBB)) return true;
+            } else {
+                if (nearby == null) nearby = wantedBB.copy().expand(1);
+                if (box.isCollided(nearby)) listOfBlocks.add(box);
+            }
+        }
+        return false;
+    }
+
     // This is mostly taken from Tuinity collisions
     public static boolean getCollisionBoxes(GrimPlayer player, SimpleCollisionBox wantedBB, List<SimpleCollisionBox> listOfBlocks, boolean onlyCheckCollide) {
         SimpleCollisionBox expandedBB = wantedBB.copy();
 
         boolean collided = addWorldBorder(player, wantedBB, listOfBlocks, onlyCheckCollide);
         if (onlyCheckCollide && collided) return true;
+
+        if (addShulkerBoxes(player, wantedBB, listOfBlocks, onlyCheckCollide)) return true;
 
         int minBlockX = (int) Math.floor(expandedBB.minX - COLLISION_EPSILON) - 1;
         int maxBlockX = (int) Math.floor(expandedBB.maxX + COLLISION_EPSILON) + 1;
