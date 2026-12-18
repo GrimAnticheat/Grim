@@ -1,6 +1,7 @@
-package ac.grim.grimac.utils.data.interpolation.stepped;
+package ac.grim.grimac.utils.data.interpolation.stepped.v26_3;
 
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.interpolation.stepped.SteppedInterpolationUtils;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
 import com.github.retrooper.packetevents.util.Vector3d;

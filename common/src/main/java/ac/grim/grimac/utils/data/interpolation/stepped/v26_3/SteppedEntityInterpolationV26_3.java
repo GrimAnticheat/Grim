@@ -1,12 +1,13 @@
-package ac.grim.grimac.utils.data.interpolation.stepped;
+package ac.grim.grimac.utils.data.interpolation.stepped.v26_3;
 
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.interpolation.EntityInterpolation;
+import ac.grim.grimac.utils.data.interpolation.stepped.SteppedInterpolationUtils;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
 import com.github.retrooper.packetevents.util.Vector3d;
 
-public final class SteppedEntityInterpolation implements EntityInterpolation {
+public final class SteppedEntityInterpolationV26_3 implements EntityInterpolation {
     private static final double SNAP_DISTANCE_SQUARED = 4096;
 
     private final int interpolationInterval;
@@ -27,7 +28,7 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
     private boolean hasUncertainty;
     private boolean rotationUncertain;
 
-    public SteppedEntityInterpolation(int interpolationInterval, SimpleCollisionBox position) {
+    public SteppedEntityInterpolationV26_3(int interpolationInterval, SimpleCollisionBox position) {
         if (interpolationInterval <= 0) {
             throw new IllegalArgumentException("Interpolation interval must be positive");
         }
@@ -116,9 +117,9 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
     }
 
     @Override
-    public void tick(boolean tickingReliably) {
+    public boolean tick(boolean tickingReliably) {
         if (!state.hasSteps()) {
-            return;
+            return false;
         }
 
         // Even a step with no duration needs its packet to reach the client first
@@ -129,14 +130,14 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
 
         if (!hasUncertainty) {
             tickExactSampler();
-            return;
+            return true;
         }
 
         double optionalDuration = skipOptionalStepsForUpperBound();
         if (!tickingReliably) {
             progressRange.skipTicks(state.availableDuration, retiredDuration, interpolationInterval);
             samplePositionBounds(retiredDuration, state.availableDuration);
-            return;
+            return true;
         }
 
         progressRange.tick(confirmedDuration, state.availableDuration, retiredDuration, interpolationInterval, optionalDuration);
@@ -150,6 +151,13 @@ public final class SteppedEntityInterpolation implements EntityInterpolation {
         } else {
             retireCompletedSteps(minimumProgress);
         }
+        return true;
+    }
+
+    @Override
+    public boolean tickUncertain() {
+        // Skipped ticks already keep the lower bound in place, which allows for no ticks at all
+        return tick(false);
     }
 
     @Override
