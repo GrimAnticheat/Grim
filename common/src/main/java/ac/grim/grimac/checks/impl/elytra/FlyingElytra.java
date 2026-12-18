@@ -11,11 +11,11 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 
-@CheckData(name = "ElytraF", stableKey = "grim.elytra.grounded", description = "Started gliding while on ground")
-public class ElytraF extends Check implements PacketReceiveListener, PostPredictionListener {
+@CheckData(name = "FlyingElytra", stableKey = "grim.elytra.flying", description = "Started gliding while flying", experimental = true)
+public class FlyingElytra extends Check implements PacketReceiveListener, PostPredictionListener {
     private boolean setback;
 
-    public ElytraF(GrimPlayer player) {
+    public FlyingElytra(GrimPlayer player) {
         super(player);
     }
 
@@ -28,7 +28,7 @@ public class ElytraF extends Check implements PacketReceiveListener, PostPredict
     public void onPacketReceive(PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.ENTITY_ACTION
                 && new WrapperPlayClientEntityAction(event).getAction() == WrapperPlayClientEntityAction.Action.START_FLYING_WITH_ELYTRA
-                && player.clientClaimsLastOnGround
+                && player.isFlying
                 && flag()) {
             setback = true;
             if (shouldModifyPackets()) {

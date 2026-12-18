@@ -12,11 +12,11 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEn
 
 import static com.github.retrooper.packetevents.protocol.potion.PotionTypes.BLINDNESS;
 
-@CheckData(name = "SprintD", stableKey = "grim.sprint.blindness", description = "Started sprinting while having blindness", setback = 5, experimental = true)
-public class SprintD extends Check implements PacketReceiveListener, PostPredictionListener {
+@CheckData(name = "BlindSprint", stableKey = "grim.sprint.blindness", description = "Started sprinting while having blindness", setback = 5, experimental = true)
+public class BlindSprint extends Check implements PacketReceiveListener, PostPredictionListener {
     public boolean startedSprintingBeforeBlind = false;
 
-    public SprintD(GrimPlayer player) {
+    public BlindSprint(GrimPlayer player) {
         super(player);
     }
 
