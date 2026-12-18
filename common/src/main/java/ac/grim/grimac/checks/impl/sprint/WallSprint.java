@@ -11,11 +11,11 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 
-@CheckData(name = "SprintE", stableKey = "grim.sprint.wall", description = "Sprinting while colliding with a wall", setback = 5, experimental = true)
-public class SprintE extends Check implements PacketReceiveListener, PostPredictionListener {
+@CheckData(name = "WallSprint", stableKey = "grim.sprint.wall", description = "Sprinting while colliding with a wall", setback = 5, experimental = true)
+public class WallSprint extends Check implements PacketReceiveListener, PostPredictionListener {
     private boolean startedSprintingThisTick, wasHardHorizontalCollision;
 
-    public SprintE(GrimPlayer player) {
+    public WallSprint(GrimPlayer player) {
         super(player);
     }
 

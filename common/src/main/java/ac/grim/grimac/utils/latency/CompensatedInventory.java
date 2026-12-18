@@ -420,14 +420,15 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
         // This packet replaces SET_SLOT for player inventory for 1.21.2+
         if (event.getPacketType() == PacketType.Play.Server.SET_PLAYER_INVENTORY) {
             WrapperPlayServerSetPlayerInventory slot = new WrapperPlayServerSetPlayerInventory(event);
-            final int slotID = slot.getSlot();
+            final int slotID = mapDirectInventorySlot(slot.getSlot());
+            if (slotID == -1) return;
             final ItemStack item = slot.getStack();
 
             inventory.getInventoryStorage().handleServerCorrectSlot(slotID);
 
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                 if (!isPacketInventoryActive) return;
-                inventory.getSlot(slotID).set(item);
+                inventory.getInventoryStorage().setItem(slotID, item);
             });
         }
 
@@ -471,6 +472,13 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
                 }
             });
         }
+    }
+
+    private static int mapDirectInventorySlot(int slot) {
+        if (slot >= 0 && slot < 9) return slot + 36;
+        if (slot >= 9 && slot < 36) return slot;
+        if (slot >= 36 && slot < 40) return 43 - slot;
+        return slot == 40 ? 45 : -1;
     }
 
     /**

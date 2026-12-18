@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
     build:
-        runs-on: ix
+        runs-on: ubuntu-latest
 
         steps:
             - name: Checkout

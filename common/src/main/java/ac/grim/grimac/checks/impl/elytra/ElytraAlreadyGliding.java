@@ -8,11 +8,11 @@ import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
-@CheckData(name = "ElytraA", stableKey = "grim.elytra.already_gliding", description = "Started gliding while already gliding")
-public class ElytraA extends Check implements PostPredictionListener {
+@CheckData(name = "ElytraAlreadyGliding", stableKey = "grim.elytra.already_gliding", description = "Started gliding while already gliding")
+public class ElytraAlreadyGliding extends Check implements PostPredictionListener {
     private boolean setback;
 
-    public ElytraA(GrimPlayer player) {
+    public ElytraAlreadyGliding(GrimPlayer player) {
         super(player);
     }
 

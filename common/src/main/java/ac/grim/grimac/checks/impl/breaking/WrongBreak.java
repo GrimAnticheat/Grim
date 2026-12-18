@@ -20,6 +20,7 @@ public class WrongBreak extends Check implements BlockBreakListener {
 
     // MultiPlayerGameMode's initial destroyBlockPos, until it starts a non-instant break.
     private static final Vector3i INITIAL_MINING_POSITION = new Vector3i(-1, -1, -1);
+    // Only a non-instant start sets the position that can be resumed.
     private Vector3i rememberedTarget;
 
     private final int exemptedY = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 255 : -1;
@@ -57,13 +58,14 @@ public class WrongBreak extends Check implements BlockBreakListener {
     @Override
     public void onBlockBreak(BlockBreak blockBreak) {
         if (blockBreak.action == DiggingAction.START_DIGGING) {
+            if (blockBreak.isCancelled()) return;
             final Vector3i pos = blockBreak.position;
-
-            // getBlockDamage might not return the correct value if the player
-            // switched slots before this, check all slots just to be safe
-            lastBlockWasInstantBreak = BlockBreakSpeed.couldInstantlyBreakBlock(player, player.getClientMiningBlockType(blockBreak.block));
+            BlockBreak.MiningStart start = blockBreak.getMiningStart();
+            lastBlockWasInstantBreak = start.isInstant();
             if (!lastBlockWasInstantBreak) {
-                rememberedTarget = pos;
+                rememberedTarget = start.type().isAir() ? null : pos;
+            } else if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
+                rememberedTarget = null;
             }
             lastCancelledBlock = null;
             lastLastBlock = lastBlock;
@@ -88,7 +90,6 @@ public class WrongBreak extends Check implements BlockBreakListener {
                 }
             }
 
-            if (pos.equals(lastBlock)) rememberedTarget = pos;
             lastCancelledBlock = pos;
             lastLastBlock = null;
             lastBlock = null;
@@ -101,7 +102,6 @@ public class WrongBreak extends Check implements BlockBreakListener {
             // when a player looks away from the mined block, they send a cancel, and if they look at it again, they don't send another start. (thanks mojang!)
             // A modern instant break can also leave the previous mining position intact.
             if (isExpectedFinish(pos)) {
-                rememberedTarget = pos;
                 lastBlock = pos;
             } else {
                 var buf = V.write(verbose()).uint(VerboseCodecs.enumId(DiggingAction.FINISHED_DIGGING))

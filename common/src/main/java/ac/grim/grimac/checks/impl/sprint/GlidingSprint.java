@@ -7,9 +7,9 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
-@CheckData(name = "SprintF", stableKey = "grim.sprint.gliding", description = "Sprinting while gliding", experimental = true)
-public class SprintF extends Check implements PostPredictionListener {
-    public SprintF(GrimPlayer player) {
+@CheckData(name = "GlidingSprint", stableKey = "grim.sprint.gliding", description = "Sprinting while gliding", experimental = true)
+public class GlidingSprint extends Check implements PostPredictionListener {
+    public GlidingSprint(GrimPlayer player) {
         super(player);
     }
 

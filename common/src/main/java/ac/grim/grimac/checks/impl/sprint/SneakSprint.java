@@ -10,9 +10,9 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
 import java.util.Collections;
 
-@CheckData(name = "SprintB", stableKey = "grim.sprint.sneaking", description = "Sprinting while sneaking or crawling", setback = 5, experimental = true)
-public class SprintB extends Check implements PostPredictionListener {
-    public SprintB(GrimPlayer player) {
+@CheckData(name = "SneakSprint", stableKey = "grim.sprint.sneaking", description = "Sprinting while sneaking or crawling", setback = 5, experimental = true)
+public class SneakSprint extends Check implements PostPredictionListener {
+    public SneakSprint(GrimPlayer player) {
         super(player);
     }
 
