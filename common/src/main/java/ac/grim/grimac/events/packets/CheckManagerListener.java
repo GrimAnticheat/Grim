@@ -510,7 +510,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
             if (player.packetStateData.isReceivingQueuedDuplicate) {
                 teleportData = new TeleportAcceptData();
-                player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = player.packetStateData.queuedDuplicateIsDuplicate;
                 break flying;
             }
 
