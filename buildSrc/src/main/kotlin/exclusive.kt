@@ -40,3 +40,18 @@ fun RepositoryHandler.exclusive(
         filter(filterConfig)
     }
 }
+
+/** The public Grim API and PacketEvents share release, snapshot and historical repositories. */
+fun RepositoryHandler.grimPublicArtifacts() {
+    val local = if (BuildConfig.mavenLocalOverride) mavenLocal() else null
+    val releases = maven("https://maven.grim.ac/public/releases") { mavenContent { releasesOnly() } }
+    val snapshots = maven("https://maven.grim.ac/public/snapshots") { mavenContent { snapshotsOnly() } }
+    val legacy = maven("https://repo.grim.ac/snapshots")
+    exclusiveContent {
+        forRepositories(*listOfNotNull(local, releases, snapshots, legacy).toTypedArray())
+        filter {
+            includeGroup("ac.grim.grimac")
+            includeGroup("com.github.retrooper")
+        }
+    }
+}

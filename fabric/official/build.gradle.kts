@@ -33,7 +33,6 @@ dependencies {
     }
     implementation(libs.cloud.core)
 
-    compileOnly("me.lucko:fabric-permissions-api:0.7.0")
     implementation(fabricApi.module("fabric-lifecycle-events-v1", fabric_version))
     compileOnly("net.fabricmc.fabric-api:fabric-api:$fabric_version")
 
@@ -57,10 +56,7 @@ allprojects {
             includeGroup("net.fabricmc.fabric-api")
         }
 
-        exclusive("https://repo.grim.ac/snapshots") {
-            includeGroup("ac.grim.grimac")
-            includeGroup("com.github.retrooper")
-        }
+        grimPublicArtifacts()
 
         exclusive("https://jitpack.io", { mavenContent { releasesOnly() } }) {
             includeGroup("com.github.Fallen-Breath.conditional-mixin")

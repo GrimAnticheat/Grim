@@ -1,14 +1,5 @@
 # ===========================================================================
 #  Datastore de Grim
-#
-#  Route les catégories du DataStore (violation / session / player-identity /
-#  setting / blob) vers des instances de backend concrètes. Chaque backend
-#  listé dans `routing:` possède son propre fichier de paramètres sous
-#  `databases/<backend-id>.yml`.
-#
-#  Au premier démarrage, si le store legacy (violations.sqlite) est présent,
-#  il est migré automatiquement vers le nouveau store. Mettez migration.skip
-#  à true si vous préférez migrer manuellement plus tard.
 # ===========================================================================
 
 # Toutes les clés du datastore vivent sous ce wrapper de plus haut niveau
@@ -23,18 +14,16 @@ database:
   # continuent de tourner ; les flags ne sont simplement pas persistés.
   enabled: true
 
-  # Catégories → ids de backend. Chaque id distinct ici doit avoir un
-  # fichier `databases/<id>.yml` correspondant (créé automatiquement à partir
-  # des défauts intégrés au premier démarrage) et un BackendProvider
-  # enregistré au runtime. `none` désactive complètement la persistance
-  # pour cette catégorie. Mélanger les backends est permis — p. ex.
-  # violations dans un SQL en réseau et blobs dans un object store.
+  # Chaque catégorie peut utiliser sa propre base. Utilisez none pour la désactiver.
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    blob: file
+
+  # file écrit dans data/blobs/. La valeur 0 autorise toute taille de fichier.
+  max-blob-bytes: 0
 
   session:
     # Utilisé uniquement à la migration — le reader V0 legacy n'a pas de
@@ -67,6 +56,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false
     session:
       enabled: true
       max-age-days: 90
@@ -77,11 +67,13 @@ database:
       enabled: false
     setting:
       enabled: false
+    # Activez les deux options pour supprimer les fichiers selon leur dernière modification, y compris ceux des extensions.
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = pas de timeout
 
@@ -102,4 +94,4 @@ database:
 
 # Marqueurs de schéma — voir le commentaire d'en-tête dans config.yml.
 config-flavor: V2
-config-version: 1
+config-version: 2
