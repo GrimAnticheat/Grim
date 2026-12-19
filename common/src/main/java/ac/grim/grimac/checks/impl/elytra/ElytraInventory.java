@@ -9,10 +9,10 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 
-@CheckData(name = "ElytraJ", stableKey = "grim.elytra.inventory", description = "Started gliding in an inventory", experimental = true)
-public class ElytraJ extends Check implements PacketReceiveListener {
+@CheckData(name = "ElytraInventory", stableKey = "grim.elytra.inventory", description = "Started gliding in an inventory", experimental = true)
+public class ElytraInventory extends Check implements PacketReceiveListener {
 
-    public ElytraJ(GrimPlayer player) {
+    public ElytraInventory(GrimPlayer player) {
         super(player);
     }
 

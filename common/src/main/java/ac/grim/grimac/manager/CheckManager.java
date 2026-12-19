@@ -184,7 +184,7 @@ public class CheckManager implements BasicReloadable {
                 .put(MissingElytra.class, new MissingElytra(player))
                 .put(VehicleElytra.class, new VehicleElytra(player))
                 .put(WaterElytra.class, new WaterElytra(player))
-                .put(ElytraJ.class, new ElytraJ(player))
+                .put(ElytraInventory.class, new ElytraInventory(player))
 
                 // exploit
                 .put(ExploitA.class, new ExploitA(player))
@@ -263,7 +263,7 @@ public class CheckManager implements BasicReloadable {
                 .put(SneakSprint.class, new SneakSprint(player))
                 .put(WallSprint.class, new WallSprint(player))
                 .put(WaterSprint.class, new WaterSprint(player))
-                .put(SprintH.class, new SprintH(player))
+                .put(InventorySprint.class, new InventorySprint(player))
 
                 // timer
                 .put(NegativeTimer.class, new NegativeTimer(player))

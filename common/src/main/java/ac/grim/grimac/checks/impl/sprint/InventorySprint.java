@@ -14,13 +14,13 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEn
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "SprintH", stableKey = "grim.sprint.inventory", description = "Sprinting while in an inventory", experimental = true)
-public class SprintH extends Check implements PreViaPacketReceiveListener, PacketReceiveListener {
+@CheckData(name = "InventorySprint", stableKey = "grim.sprint.inventory", description = "Sprinting while in an inventory", experimental = true)
+public class InventorySprint extends Check implements PreViaPacketReceiveListener, PacketReceiveListener {
     private static final int TICK = 0;
     private static final int START = 1;
     private static final Verbose V = Verbose.of("tick").or("start");
 
-    public SprintH(@NotNull GrimPlayer player) {
+    public InventorySprint(@NotNull GrimPlayer player) {
         super(player);
     }
 
