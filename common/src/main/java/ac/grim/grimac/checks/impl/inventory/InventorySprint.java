@@ -1,9 +1,8 @@
-package ac.grim.grimac.checks.impl.sprint;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.impl.inventory.InventoryMoveClick;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
@@ -14,7 +13,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEn
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "InventorySprint", stableKey = "grim.sprint.inventory", description = "Sprinting while in an inventory", experimental = true)
+@CheckData(name = "InventorySprint", stableKey = "grim.inventory.sprint", description = "Sprinting while in an inventory", experimental = true)
 public class InventorySprint extends Check implements PreViaPacketReceiveListener, PacketReceiveListener {
     private static final int TICK = 0;
     private static final int START = 1;

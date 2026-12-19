@@ -218,6 +218,7 @@ public class CheckManager implements BasicReloadable {
                 .put(InventoryPlace.class, new InventoryPlace(player))
                 .put(InventoryRotate.class, new InventoryRotate(player))
                 .put(InventorySneak.class, new InventorySneak(player))
+                .put(InventorySprint.class, new InventorySprint(player))
                 .put(InventorySwap.class, new InventorySwap(player))
                 .put(InventorySwing.class, new InventorySwing(player))
                 .put(InventoryUse.class, new InventoryUse(player))
@@ -263,7 +264,6 @@ public class CheckManager implements BasicReloadable {
                 .put(SneakSprint.class, new SneakSprint(player))
                 .put(WallSprint.class, new WallSprint(player))
                 .put(WaterSprint.class, new WaterSprint(player))
-                .put(InventorySprint.class, new InventorySprint(player))
 
                 // timer
                 .put(NegativeTimer.class, new NegativeTimer(player))
