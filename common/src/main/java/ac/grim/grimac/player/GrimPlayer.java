@@ -259,10 +259,11 @@ public class GrimPlayer implements GrimUser {
     public final @NotNull PlayerBlockHistory blockHistory = new PlayerBlockHistory();
     public final @NotNull ArrayDeque<@NotNull RotationData> pendingRotations = new ArrayDeque<>();
     public final @NotNull CompensatedCameraEntity cameraEntity;
+    public final @NotNull CompensatedOpenWindow openWindow;
     @Getter @Setter private ResyncHandler resyncHandler = GrimAPI.INSTANCE.getConfigManager().getConfig().getBooleanElse("disable-default-resync-handler", false) ? NoOpResyncHandler.INSTANCE : new DefaultResyncHandler(this);
     @Getter private final @NotNull FeatureManagerImpl featureManager = new FeatureManagerImpl(this);
     public boolean serverOpenedInventoryThisTick;
-    // Whether this tick's movement intersected a nether portal block (see MultiActionsD)
+    // Whether this tick's movement intersected a nether portal block (see InventoryMoveClose)
     public boolean intersectedWithNetherPortal;
     public boolean touchedWaterWhileMoving;
     // start config
@@ -306,6 +307,7 @@ public class GrimPlayer implements GrimUser {
         this.compensatedEntities = new CompensatedEntities(this);
         this.dashableEntities = new CompensatedDashableEntities();
         this.cameraEntity = new CompensatedCameraEntity(this);
+        this.openWindow = new CompensatedOpenWindow(this);
 
         this.lastInstanceManager = new LastInstanceManager(this);
         this.attackCooldown = new AttackCooldownHandler(this);
@@ -900,6 +902,12 @@ public class GrimPlayer implements GrimUser {
 
     public void resyncGlidingState() {
         if (platformPlayer != null) platformPlayer.resyncSharedFlags();
+    }
+
+    public void closeInventory() {
+        if (platformPlayer != null) {
+            platformPlayer.closeInventory();
+        }
     }
 
     public boolean canPlaceGameMasterBlocks() {

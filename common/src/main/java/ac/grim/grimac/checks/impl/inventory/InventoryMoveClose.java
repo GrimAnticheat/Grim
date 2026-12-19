@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
@@ -9,11 +9,11 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
-@CheckData(name = "MultiActionsD", stableKey = "grim.multiactions.inventory_close_while_moving", description = "Closed inventory while moving")
-public class MultiActionsD extends Check implements PacketReceiveListener {
+@CheckData(name = "InventoryMoveClose", stableKey = "grim.multiactions.inventory_close_while_moving", description = "Closed inventory while moving")
+public class InventoryMoveClose extends Check implements PacketReceiveListener {
     private static final Verbose V = Verbose.of("sprinting={bool}, sneaking={bool}, input={bool}");
 
-    public MultiActionsD(GrimPlayer player) {
+    public InventoryMoveClose(GrimPlayer player) {
         super(player);
     }
 
@@ -22,9 +22,9 @@ public class MultiActionsD extends Check implements PacketReceiveListener {
         if (event.getPacketType() != PacketType.Play.Client.CLOSE_WINDOW) return;
         if (player.serverOpenedInventoryThisTick) return;
 
-        boolean sprinting = MultiActionsC.isVerboseSprinting(player);
-        boolean sneaking = MultiActionsC.isVerboseSneaking(player);
-        boolean input = MultiActionsC.isVerboseInput(player);
+        boolean sprinting = InventoryMoveClick.isVerboseSprinting(player);
+        boolean sneaking = InventoryMoveClick.isVerboseSneaking(player);
+        boolean input = InventoryMoveClick.isVerboseInput(player);
         if (!sprinting && !sneaking && !input) return;
 
         // The client force-closes the inventory while inside a nether portal, sending this close
