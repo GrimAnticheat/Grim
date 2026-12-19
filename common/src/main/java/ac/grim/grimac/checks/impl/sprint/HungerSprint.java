@@ -8,11 +8,11 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 
-@CheckData(name = "SprintA", stableKey = "grim.sprint.hunger", description = "Sprinting with too low hunger", setback = 0)
-public class SprintA extends Check implements PostPredictionListener {
+@CheckData(name = "HungerSprint", stableKey = "grim.sprint.hunger", description = "Sprinting with too low hunger", setback = 0)
+public class HungerSprint extends Check implements PostPredictionListener {
     private static final Verbose V = Verbose.of("hunger={uint}");
 
-    public SprintA(GrimPlayer player) {
+    public HungerSprint(GrimPlayer player) {
         super(player);
     }
 

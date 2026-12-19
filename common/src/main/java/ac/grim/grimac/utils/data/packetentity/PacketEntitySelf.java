@@ -1,7 +1,7 @@
 package ac.grim.grimac.utils.data.packetentity;
 
+import ac.grim.grimac.checks.impl.sprint.BlindSprint;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
-import ac.grim.grimac.checks.impl.sprint.SprintD;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
@@ -161,7 +161,7 @@ public class PacketEntitySelf extends PacketEntity {
                     : GrimMath.clamp(amplifier, Byte.MIN_VALUE, Byte.MAX_VALUE);
         }
         if (effect == PotionTypes.BLINDNESS && !hasPotionEffect(PotionTypes.BLINDNESS)) {
-            player.checkManager.get(SprintD.class).startedSprintingBeforeBlind = player.isSprinting;
+            player.checkManager.get(BlindSprint.class).startedSprintingBeforeBlind = player.isSprinting;
         }
 
         player.pointThreeEstimator.updatePlayerPotions(effect, amplifier);

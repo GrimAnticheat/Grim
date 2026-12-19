@@ -11,14 +11,14 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 
-@CheckData(name = "ElytraB", stableKey = "grim.elytra.no_jump", description = "Started gliding without jumping")
-public class ElytraB extends Check implements PacketReceiveListener, PostPredictionListener {
+@CheckData(name = "ElytraInput", stableKey = "grim.elytra.no_jump", description = "Started gliding without jumping")
+public class ElytraInput extends Check implements PacketReceiveListener, PostPredictionListener {
     private static final Verbose V = Verbose.of("[no release|no jump]");
 
     private boolean glide;
     private boolean setback;
 
-    public ElytraB(GrimPlayer player) {
+    public ElytraInput(GrimPlayer player) {
         super(player);
     }
 
