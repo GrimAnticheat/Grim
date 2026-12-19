@@ -12,15 +12,15 @@ repositories {
         includeGroup("net.fabricmc")
         includeGroup("net.fabricmc.fabric-api")
     }
-    exclusive("https://repo.grim.ac/snapshots") {
-        includeGroup("ac.grim.grimac")
-        includeGroup("com.github.retrooper")
-    }
+    grimPublicArtifacts()
     exclusive("https://jitpack.io", { mavenContent { releasesOnly() } }) {
         includeGroup("com.github.Fallen-Breath.conditional-mixin")
     }
     exclusive("https://nexus.scarsz.me/content/repositories/releases", { mavenContent { releasesOnly() } }) {
         includeGroup("github.scarsz")
+    }
+    exclusive("https://libraries.minecraft.net", { mavenContent { releasesOnly() } }) {
+        includeModule("com.mojang", "brigadier")
     }
     mavenCentral()
 }
@@ -37,6 +37,8 @@ dependencies {
     compileOnly(libs.fabric.loader)
 
     compileOnly(libs.cloud.fabric)
+    // javac 22+ reads the type annotations in cloud's class files and fails on Brigadier types it can't resolve
+    compileOnly("com.mojang:brigadier:1.0.18")
     compileOnly(libs.luckperms)
 
     compileOnly("org.yaml:snakeyaml:2.2")
