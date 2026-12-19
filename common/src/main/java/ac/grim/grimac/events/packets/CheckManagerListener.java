@@ -712,7 +712,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         // positions and rotations must be the same for all duplicates sent in the same tick
         if (player.isStrictDuplicateHandling() && player.lastDuplicateLocationThisTick != null
-                && player.lastDuplicateLocationThisTick.equals(location)) return false;
+                && !player.lastDuplicateLocationThisTick.equals(location)) return false;
 
         // if the player was in a vehicle, has position and look, and wasn't a teleport, then this was a duplicate packet
         if (player.inVehicle()) return true;
