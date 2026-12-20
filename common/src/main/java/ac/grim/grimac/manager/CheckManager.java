@@ -163,7 +163,7 @@ public class CheckManager implements BasicReloadable {
                 .put(Hitboxes.class, new Hitboxes(player)) // invoked by Reach
                 .put(InvalidInteractCursor.class, new InvalidInteractCursor(player))
                 .put(InvalidInteractTarget.class, new InvalidInteractTarget(player))
-				.put(MultiInteractCursor.class, new MultiInteractCursor(player))
+                .put(MultiInteractCursor.class, new MultiInteractCursor(player))
                 .put(MultiInteractTarget.class, new MultiInteractTarget(player))
                 .put(SelfInteract.class, new SelfInteract(player))
                 .put(FastStab.class, new FastStab(player))
