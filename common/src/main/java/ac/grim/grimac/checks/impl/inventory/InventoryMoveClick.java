@@ -13,6 +13,7 @@ import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "InventoryMoveClick", stableKey = "grim.multiactions.inventory_click_while_moving", description = "Clicked in inventory while moving")
 public class InventoryMoveClick extends Check implements PacketReceiveListener {
+
     private static final Verbose V = Verbose.of("sprinting={bool}, sneaking={bool}, input={bool}");
 
     public InventoryMoveClick(GrimPlayer player) {

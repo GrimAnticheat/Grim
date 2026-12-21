@@ -17,6 +17,7 @@ import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "InvalidInventoryClick", stableKey = "grim.badpackets.invalid_click", description = "Invalid window click packet", experimental = true)
 public class InvalidInventoryClick extends Check implements PreViaPacketReceiveListener, PreViaPacketSendListener {
+
     private static final Verbose V =
             Verbose.of("clickType={clicktype_lower}, button={sint}[, container={sint}]");
 

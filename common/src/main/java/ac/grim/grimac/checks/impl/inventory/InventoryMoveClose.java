@@ -11,6 +11,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
 @CheckData(name = "InventoryMoveClose", stableKey = "grim.multiactions.inventory_close_while_moving", description = "Closed inventory while moving")
 public class InventoryMoveClose extends Check implements PacketReceiveListener {
+
     private static final Verbose V = Verbose.of("sprinting={bool}, sneaking={bool}, input={bool}");
 
     public InventoryMoveClose(GrimPlayer player) {

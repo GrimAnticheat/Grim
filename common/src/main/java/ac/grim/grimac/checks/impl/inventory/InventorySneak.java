@@ -15,9 +15,11 @@ import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "InventorySneak", stableKey = "grim.inventory.sneak", description = "Sneaking while in an inventory", experimental = true)
 public class InventorySneak extends Check implements PreViaPacketReceiveListener, PacketReceiveListener {
+
     private static final int TICK = 0;
     private static final int START = 1;
     private static final int STOP = 2;
+
     private static final Verbose V = Verbose
             .of("tick")
             .or("start")

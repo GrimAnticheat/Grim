@@ -9,12 +9,20 @@ import ac.grim.grimac.utils.latency.CompensatedOpenWindow;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindowButton;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCloseWindow;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "WrongInventoryWindow", stableKey = "grim.inventory.wrong_window", description = "Clicked in an unopen window")
+@CheckData(name = "WrongInventoryWindow", stableKey = "grim.inventory.wrong_window", description = "Interacted with an unopen window")
 public class WrongInventoryWindow extends Check implements PreViaPacketReceiveListener {
-    private static final Verbose V = Verbose.of("windowId={sint}, action=[click|close]");
+
+    private static final int CLICK = 0;
+    private static final int CLOSE = 1;
+    private static final int BUTTON = 2;
+
+    private static final Verbose V = Verbose.of("type=click, windowId={sint}")
+            .or("type=close, windowId={sint}")
+            .or("type=button, windowId={sint}");
 
     public WrongInventoryWindow(final GrimPlayer player) {
         super(player);
@@ -28,7 +36,7 @@ public class WrongInventoryWindow extends Check implements PreViaPacketReceiveLi
 
             if (couldHaveWindowOpen(windowId)) return;
 
-            if (flag(V.write(verbose()).sint(windowId).bool(true)) && shouldModifyPackets()) {
+            if (flag(V.write(verbose(), CLICK).sint(windowId)) && shouldModifyPackets()) {
                 event.setCancelled(true);
                 player.onPacketCancel();
                 player.closeInventory();
@@ -39,7 +47,18 @@ public class WrongInventoryWindow extends Check implements PreViaPacketReceiveLi
 
             if (couldHaveWindowOpen(windowId)) return;
 
-            flag(V.write(verbose()).sint(windowId).bool(false));
+            flag(V.write(verbose(), CLOSE).sint(windowId));
+        } else if (event.getPacketType() == PacketType.Play.Client.CLICK_WINDOW_BUTTON) {
+            WrapperPlayClientClickWindowButton packet = new WrapperPlayClientClickWindowButton(event);
+            int windowId = packet.getWindowId();
+
+            if (couldHaveWindowOpen(windowId)) return;
+
+            if (flag(V.write(verbose(), BUTTON).sint(windowId)) && shouldModifyPackets()) {
+                event.setCancelled(true);
+                player.onPacketCancel();
+                player.closeInventory();
+            }
         }
     }
 
