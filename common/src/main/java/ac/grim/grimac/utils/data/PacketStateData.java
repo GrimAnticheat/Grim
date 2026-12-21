@@ -23,7 +23,7 @@ public class PacketStateData {
     public boolean riptideUseUnproven;
     // The tick ends since PlayerBaseTick last ran, 2 for any more: 1 while the client's last tick was our last base tick.
     // Never 1 for a client that sends no tick end
-    public int tickEndsSinceBaseTick = 2;
+    public byte tickEndsSinceBaseTick = 2;
     public int slowedByUsingItemTransaction = Integer.MIN_VALUE;
     // The ping the server's last gliding change was applied on. It went out in front of that packet
     public int glidingChangeTransaction = Integer.MIN_VALUE;
@@ -35,7 +35,7 @@ public class PacketStateData {
     public boolean didSendMovementBeforeTickEnd = false;
     public KnownInput knownInput = KnownInput.DEFAULT;
     public Vector3d lastClaimedPosition = Vector3d.zero();
-    public float lastHealth, lastSaturation;
+    public boolean lastHealthUpdateWasDead;
     public byte lastFood;
     public boolean lastServerTransWasValid = false;
     @Getter

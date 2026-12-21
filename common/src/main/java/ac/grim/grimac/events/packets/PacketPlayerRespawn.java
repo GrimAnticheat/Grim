@@ -10,7 +10,6 @@ import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.TrackerData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
 import ac.grim.grimac.utils.enums.Pose;
-import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
@@ -94,16 +93,16 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             }
 
             byte newFood = (byte) health.getFood();
+            boolean isDead = health.getHealth() <= 0;
 
             if (player.packetStateData.lastFood == newFood
-                    && player.packetStateData.lastHealth == health.getHealth()
-                    && player.packetStateData.lastSaturation == health.getFoodSaturation()
+                    && !isDead // BadPacketsM needs all packets where the player dies for accuracy
+                    && !player.packetStateData.lastHealthUpdateWasDead
                     && IGNORE_SAME_VALUE_HEALTH_UPDATE)
                 return;
 
             player.packetStateData.lastFood = newFood;
-            player.packetStateData.lastHealth = health.getHealth();
-            player.packetStateData.lastSaturation = health.getFoodSaturation();
+            player.packetStateData.lastHealthUpdateWasDead = isDead;
 
             player.sendTransaction();
 
@@ -113,7 +112,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> player.food = newFood);
             }
 
-            if (health.getHealth() <= 0) {
+            if (isDead) {
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                     player.compensatedEntities.self.isDead = true;
                     player.checkManager.get(BadPacketsM.class).onDeath();
