@@ -70,10 +70,6 @@ public final class ValuedAttribute {
         return this;
     }
 
-    public Attribute attribute() {
-        return null;
-    }
-
     public void reset() {
         this.value = defaultValue;
         this.lastProperty =
