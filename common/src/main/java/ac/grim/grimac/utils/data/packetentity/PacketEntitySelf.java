@@ -19,7 +19,6 @@ import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
 import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -69,7 +68,7 @@ public class PacketEntitySelf extends PacketEntity {
         });
 
         final ValuedAttribute movementSpeed = ValuedAttribute.ranged(0.1f, 0, 1024);
-        movementSpeed.with(new WrapperPlayServerUpdateAttributes.Property(Attributes.MOVEMENT_SPEED, 0.1f, new ArrayList<>()));
+        movementSpeed.with(new ValuedAttribute.LastProperty(0.1f, new ArrayList<>()));
         trackAttribute(Attributes.MOVEMENT_SPEED, movementSpeed);
         trackAttribute(Attributes.ATTACK_DAMAGE, ValuedAttribute.ranged(2, 0, 2048)); // NOTE: Not synced to client currently.
         trackAttribute(Attributes.ATTACK_SPEED, ValuedAttribute.ranged(4, 0, 1024)

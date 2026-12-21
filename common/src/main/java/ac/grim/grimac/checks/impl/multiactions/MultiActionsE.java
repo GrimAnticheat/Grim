@@ -29,7 +29,7 @@ public class MultiActionsE extends Check implements PreViaPacketReceiveListener 
     @Override
     public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (!dropping && player.packetStateData.isSlowedByUsingItem()
-                && (player.packetStateData.lastSlotSelected == player.packetStateData.getSlowedByUsingItemSlot() || player.packetStateData.itemInUseHand == InteractionHand.OFF_HAND)
+                && (player.packetStateData.lastSlotSelected == player.packetStateData.getSlowedByUsingItemSlot() || player.packetStateData.isUsingItemInOffHand())
                 && isAnimation(event.getPacketType())) {
             if (flag() && shouldModifyPackets()) {
                 event.setCancelled(true);
