@@ -17,7 +17,6 @@ public final class ValuedAttribute {
 
     private static final DoubleUnaryOperator DEFAULT_GET_REWRITE = DoubleUnaryOperator.identity();
 
-    private final Attribute attribute;
     // Attribute limits defined by https://minecraft.wiki/w/Attribute
     // These seem to be clamped on the client, but not the server
     private final double min, max;
@@ -29,12 +28,11 @@ public final class ValuedAttribute {
     private DoubleBinaryOperator setRewriter;
     private DoubleUnaryOperator getRewriter;
 
-    private ValuedAttribute(Attribute attribute, double defaultValue, double min, double max) {
+    private ValuedAttribute(double defaultValue, double min, double max) {
         if (defaultValue < min || defaultValue > max) {
             throw new IllegalArgumentException("Default value must be between min and max!");
         }
 
-        this.attribute = attribute;
         this.defaultValue = defaultValue;
         this.value = defaultValue;
         this.min = min;
@@ -42,9 +40,8 @@ public final class ValuedAttribute {
         this.getRewriter = DEFAULT_GET_REWRITE;
     }
 
-    public static ValuedAttribute ranged(Attribute attribute, double defaultValue, double min,
-                                         double max) {
-        return new ValuedAttribute(attribute, defaultValue, min, max);
+    public static ValuedAttribute ranged(double defaultValue, double min, double max) {
+        return new ValuedAttribute(defaultValue, min, max);
     }
 
     public ValuedAttribute withSetRewriter(DoubleBinaryOperator rewriteFunction) {
@@ -74,7 +71,7 @@ public final class ValuedAttribute {
     }
 
     public Attribute attribute() {
-        return attribute;
+        return null;
     }
 
     public void reset() {
