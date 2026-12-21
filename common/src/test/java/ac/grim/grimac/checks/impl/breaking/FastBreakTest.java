@@ -92,6 +92,7 @@ class FastBreakTest {
         when(player.getClientVersion()).thenReturn(CLIENT);
         doCallRealMethod().when(player).getClientMiningBlockType(any());
         setPlayerField("lastTransactionSent", new AtomicInteger());
+        setPlayerField("lastTransactionReceived", new AtomicInteger());
         setPlayerField("pointThreeEstimator", new PointThreeEstimator(player));
         entities = new CompensatedEntities(player);
         tool = ItemStack.EMPTY;

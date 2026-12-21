@@ -105,8 +105,8 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
             final boolean hasNegativeKB = knockbackLevel < 0;
 
             final boolean isLegacyPlayer = player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8);
-            // assume cooldown is full on 1.8 servers
-            final boolean sufficientCooldownProgress = isLegacyPlayer || player.attackCooldown.getMinimumProgress() > 0.9F;
+            // assume cooldown is full on 1.8 servers. Player#attack reads getAttackStrengthScale(0.5F)
+            final boolean sufficientCooldownProgress = isLegacyPlayer || player.attackCooldown.getMinimumProgress(0.5F) > 0.9F;
 
             if (!isLegacyPlayer) {
                 knockbackLevel = Math.max(knockbackLevel, 0);
@@ -117,8 +117,8 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
             // Players with knockback enchantments always get slowed
 
             if (player.lastSprinting && !hasNegativeKB && sufficientCooldownProgress || knockbackLevel > 0) {
-                player.minAttackSlow++;
-                player.maxAttackSlow++;
+                if (player.minAttackSlow != Byte.MAX_VALUE) player.minAttackSlow++;
+                if (player.maxAttackSlow != Byte.MAX_VALUE) player.maxAttackSlow++;
 
                 // Players cannot slow themselves twice in one tick without a knockback sword
                 if (knockbackLevel == 0) {
@@ -133,12 +133,15 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
                 }
 
                 // 1.9+ player who might have been slowed, but we can't be sure
-                player.maxAttackSlow++;
+                if (player.maxAttackSlow != Byte.MAX_VALUE) player.maxAttackSlow++;
             }
         }
 
+        // MultiPlayerGameMode#attack resets the charge right after it sends an attack. A 1.21.11 spectator's click goes
+        // out as an attack but doesn't reset it
         if (player.gamemode != GameMode.SPECTATOR) {
-            player.attackCooldown.reset();
+            player.attackCooldown.resetMinimum();
+            player.attackCooldown.resetMaximum();
         }
     }
 

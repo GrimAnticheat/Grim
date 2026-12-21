@@ -8,7 +8,6 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
-import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import org.jetbrains.annotations.NotNull;
 
@@ -29,7 +28,7 @@ public class MultiActionsE extends Check implements PreViaPacketReceiveListener 
     @Override
     public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (!dropping && player.packetStateData.isSlowedByUsingItem()
-                && (player.packetStateData.lastSlotSelected == player.packetStateData.getSlowedByUsingItemSlot() || player.packetStateData.itemInUseHand == InteractionHand.OFF_HAND)
+                && (player.packetStateData.lastSlotSelected == player.packetStateData.getSlowedByUsingItemSlot() || player.packetStateData.isUsingItemInOffHand())
                 && isAnimation(event.getPacketType())) {
             if (flag() && shouldModifyPackets()) {
                 event.setCancelled(true);
