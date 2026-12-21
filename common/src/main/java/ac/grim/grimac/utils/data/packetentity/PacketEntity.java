@@ -59,7 +59,7 @@ public class PacketEntity extends TypedPacketEntity {
     public boolean isDead = false;
     public boolean isBaby = false;
     public boolean hasGravity = true;
-    private final GrimPlayer player;
+    protected final GrimPlayer player;
     private EntityInterpolation interpolation;
     private Object2IntMap<PotionType> potionsMap = null;
     public boolean trackEntityEquipment = false;

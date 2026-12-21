@@ -26,13 +26,11 @@ import java.util.ArrayList;
 
 public class PacketEntitySelf extends PacketEntity {
 
-    private final GrimPlayer player;
     public int opLevel;
 
     public PacketEntitySelf(GrimPlayer player) {
         super(player, EntityTypes.PLAYER);
         this.trackEntityEquipment = true;
-        this.player = player;
     }
 
     public PacketEntitySelf(GrimPlayer player, PacketEntitySelf old) {
