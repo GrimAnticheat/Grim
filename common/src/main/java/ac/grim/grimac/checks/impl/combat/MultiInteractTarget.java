@@ -23,9 +23,10 @@ public class MultiInteractTarget extends Check implements PacketReceiveListener,
 
     private final ArrayList<FlagData> flags = new ArrayList<>();
     private int lastEntity;
-    // Null until a packet of this tick says it, an attack and a spectate don't
-    private @Nullable Boolean lastSneaking;
+    private boolean lastSneaking;
     private boolean hasInteracted;
+    // Whether a packet of this tick said if the player sneaks, an attack and a spectate don't
+    private boolean hasInteractedWithSneak;
 
     public MultiInteractTarget(final GrimPlayer player) {
         super(player);
@@ -52,27 +53,29 @@ public class MultiInteractTarget extends Check implements PacketReceiveListener,
 
         if (!player.cameraEntity.isSelf() || isTickPacket(event.getPacketType())) {
             hasInteracted = false;
+            hasInteractedWithSneak = false;
         }
     }
 
     private void onInteract(PacketReceiveEvent event, int entity, @Nullable Boolean sneaking) {
-        if (!hasInteracted) lastSneaking = null;
+        boolean isSneaking = hasInteractedWithSneak && sneaking != null ? sneaking : lastSneaking;
 
-        if (hasInteracted && (entity != lastEntity || sneaking != null && lastSneaking != null && !sneaking.equals(lastSneaking))) {
-            boolean wasSneaking = Boolean.TRUE.equals(lastSneaking);
-            boolean isSneaking = sneaking == null ? wasSneaking : sneaking;
+        if (hasInteracted && (entity != lastEntity || isSneaking != lastSneaking)) {
             if (!player.canSkipTicks()) {
-                if (flag(V.write(verbose()).sint(lastEntity).sint(entity).bool(wasSneaking).bool(isSneaking)) && shouldModifyPackets()) {
+                if (flag(V.write(verbose()).sint(lastEntity).sint(entity).bool(lastSneaking).bool(isSneaking)) && shouldModifyPackets()) {
                     event.setCancelled(true);
                     player.onPacketCancel();
                 }
             } else {
-                flags.add(new FlagData(lastEntity, entity, wasSneaking, isSneaking));
+                flags.add(new FlagData(lastEntity, entity, lastSneaking, isSneaking));
             }
         }
 
         lastEntity = entity;
-        if (sneaking != null) lastSneaking = sneaking;
+        if (sneaking != null) {
+            lastSneaking = sneaking;
+            hasInteractedWithSneak = true;
+        }
         hasInteracted = true;
     }
 
