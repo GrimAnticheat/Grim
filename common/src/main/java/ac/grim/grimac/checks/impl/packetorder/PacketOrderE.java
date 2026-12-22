@@ -12,7 +12,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 
 import java.util.ArrayDeque;
 
-@CheckData(name = "PacketOrderE", stableKey = "grim.packetorder.slot_order", description = "Changed held item slot during another conflicting action", experimental = true)
+@CheckData(name = "PacketOrderE", stableKey = "grim.packetorder.slot_order", description = "Changed held item slot during another conflicting action")
 public class PacketOrderE extends Check implements PacketReceiveListener, PostPredictionListener {
     private static final Verbose V = Verbose.of(
             "attacking={bool}, rightClicking={bool}, openingInventory={bool}, releasing={bool}"

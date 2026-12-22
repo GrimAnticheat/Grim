@@ -15,7 +15,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSp
 
 import java.util.ArrayList;
 
-@CheckData(name = "MultiInteractTarget", stableKey = "grim.multiinteract.multiple_targets", description = "Interacted with multiple entities in the same tick", experimental = true)
+@CheckData(name = "MultiInteractTarget", stableKey = "grim.multiinteract.multiple_targets", description = "Interacted with multiple entities in the same tick")
 public class MultiInteractTarget extends Check implements PacketReceiveListener, PostPredictionListener {
     private static final Verbose V =
             Verbose.of("lastEntity={sint}, entity={sint}, lastSneaking={bool}, sneaking={bool}");
