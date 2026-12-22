@@ -152,6 +152,10 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
         // and the client returns from the attack before it gets to the slowdown
         if (EntityTypes.isTypeInstanceOf(entity.getType(), EntityTypes.ABSTRACT_HANGING)) return false;
 
+        // The client never slows down after hitting an interaction entity: without the response tag it returns
+        // from the attack early, and with it the client-side hurt still returns false
+        if (entity.getType() == EntityTypes.INTERACTION) return false;
+
         return !entity.isLivingEntity || entity.getType() == EntityTypes.PLAYER
                 || entity.getType() == EntityTypes.ENDER_DRAGON && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2);
     }
