@@ -13,6 +13,7 @@ import ac.grim.grimac.manager.LastInstanceManager;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.UncertaintyHandler;
 import ac.grim.grimac.utils.anticheat.PlayerDataManager;
+import ac.grim.grimac.utils.anticheat.update.BlockBreak;
 import ac.grim.grimac.utils.anticheat.update.RotationUpdate;
 import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.RotationData;
@@ -37,6 +38,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -185,6 +189,20 @@ class CheckManagerListenerTest {
         assertTrue(move(true, 1, 91).isCancelled());
         verify(check, never()).flag(any(Verbose.Writer.class));
         verify(player, never()).onPacketCancel();
+    }
+
+    // The two packets of one tick can get here any time apart
+    @Test
+    void lateMovementPacketStillGivesTheDigItsLook() {
+        List<Float> looks = new ArrayList<>();
+        doAnswer(call -> {
+            Collections.addAll(looks, player.lastYaw, player.yaw);
+            return null;
+        }).when(manager).onPostFlyingBlockBreak(any());
+        player.queuedBreaks.add(mock(BlockBreak.class));
+
+        move(false, 0, 10);
+        assertEquals(List.of(30f, 60f), looks);
     }
 
     @Test

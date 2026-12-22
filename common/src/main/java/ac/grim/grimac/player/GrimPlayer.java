@@ -248,7 +248,6 @@ public class GrimPlayer implements GrimUser {
     public @Nullable String worldName;
     public @MonotonicNonNull Vector3d bedPosition;
     public long lastBlockPlaceUseItem;
-    public long lastBlockBreak;
     public final @NotNull AtomicInteger cancelledPackets = new AtomicInteger(0);
     public @NotNull MainSupportingBlockData mainSupportingBlockData = MainSupportingBlockData.AIR_OFF_GROUND;
     public final @NotNull Object2DoubleMap<FluidTag> fluidHeight = new Object2DoubleArrayMap<>(2);
@@ -465,7 +464,7 @@ public class GrimPlayer implements GrimUser {
 
             // A transaction means a new tick, so handle any block interactions
             CheckManagerListener.handleQueuedPlaces(this, false, 0, 0, System.currentTimeMillis());
-            CheckManagerListener.handleQueuedBreaks(this, false, 0, 0, System.currentTimeMillis());
+            CheckManagerListener.handleQueuedBreaks(this, false, 0, 0);
             latencyUtils.handleNettySyncTransaction(lastTransactionReceived.get());
         }
 

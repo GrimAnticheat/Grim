@@ -12,6 +12,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSpectateEntity;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 
@@ -22,7 +23,8 @@ public class MultiInteractTarget extends Check implements PacketReceiveListener,
 
     private final ArrayList<FlagData> flags = new ArrayList<>();
     private int lastEntity;
-    private boolean lastSneaking;
+    // Null until a packet of this tick says it, an attack and a spectate don't
+    private @Nullable Boolean lastSneaking;
     private boolean hasInteracted;
 
     public MultiInteractTarget(final GrimPlayer player) {
@@ -34,19 +36,18 @@ public class MultiInteractTarget extends Check implements PacketReceiveListener,
         if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
             int entity = packet.getEntityId();
-            boolean sneaking = packet.isSneaking().orElse(false);
-            onInteract(event, entity, sneaking);
+            onInteract(event, entity, packet.isSneaking().orElse(null));
         }
 
         if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
             WrapperPlayClientAttack packet = new WrapperPlayClientAttack(event);
-            onInteract(event, packet.getEntityId(), lastSneaking);
+            onInteract(event, packet.getEntityId(), null);
         }
 
         if (event.getPacketType() == PacketType.Play.Client.SPECTATE_ENTITY) {
             WrapperPlayClientSpectateEntity packet = new WrapperPlayClientSpectateEntity(event);
             if (!packet.hasEntityId()) return;
-            onInteract(event, packet.getEntityId(), lastSneaking);
+            onInteract(event, packet.getEntityId(), null);
         }
 
         if (!player.cameraEntity.isSelf() || isTickPacket(event.getPacketType())) {
@@ -54,20 +55,24 @@ public class MultiInteractTarget extends Check implements PacketReceiveListener,
         }
     }
 
-    private void onInteract(PacketReceiveEvent event, int entity, boolean sneaking) {
-        if (hasInteracted && (entity != lastEntity || sneaking != lastSneaking)) {
+    private void onInteract(PacketReceiveEvent event, int entity, @Nullable Boolean sneaking) {
+        if (!hasInteracted) lastSneaking = null;
+
+        if (hasInteracted && (entity != lastEntity || sneaking != null && lastSneaking != null && !sneaking.equals(lastSneaking))) {
+            boolean wasSneaking = Boolean.TRUE.equals(lastSneaking);
+            boolean isSneaking = sneaking == null ? wasSneaking : sneaking;
             if (!player.canSkipTicks()) {
-                if (flag(V.write(verbose()).sint(lastEntity).sint(entity).bool(lastSneaking).bool(sneaking)) && shouldModifyPackets()) {
+                if (flag(V.write(verbose()).sint(lastEntity).sint(entity).bool(wasSneaking).bool(isSneaking)) && shouldModifyPackets()) {
                     event.setCancelled(true);
                     player.onPacketCancel();
                 }
             } else {
-                flags.add(new FlagData(lastEntity, entity, lastSneaking, sneaking));
+                flags.add(new FlagData(lastEntity, entity, wasSneaking, isSneaking));
             }
         }
 
         lastEntity = entity;
-        lastSneaking = sneaking;
+        if (sneaking != null) lastSneaking = sneaking;
         hasInteracted = true;
     }
 
