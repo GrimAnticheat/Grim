@@ -101,9 +101,10 @@ public class CheckManager implements BasicReloadable {
                 .put(PredictionRunner.class, new PredictionRunner(player))
                 .put(CompensatedCooldown.class, new CompensatedCooldown(player))
                 .put(VehiclePredictionRunner.class, new VehiclePredictionRunner(player))
-                .put(CompensatedInventory.class, player.inventory)
                 .put(Reach.class, new Reach(player))
                 .put(PacketEntityReplication.class, player.packetEntityReplication)
+                // after PacketEntityReplication, which compares what the player holds with what a slot update brings
+                .put(CompensatedInventory.class, player.inventory)
                 .put(CompensatedCameraEntity.class, player.cameraEntity)
                 .put(AttackCooldownHandler.class, player.attackCooldown)
                 .put(PacketChangeGameState.class, new PacketChangeGameState(player))
