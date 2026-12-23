@@ -534,14 +534,16 @@ public class BlockPlace {
         set(blockPos, state);
     }
 
-    public void set(Vector3i position, WrappedBlockState state) {
-        if (!isObstructed(position, state) && update(position, state)) {
-            player.inventory.onBlockPlace(this);
-        }
+    // Returns whether the block went in
+    public boolean set(Vector3i position, WrappedBlockState state) {
+        if (isObstructed(position, state) || !update(position, state)) return false;
+
+        player.inventory.onBlockPlace(this);
+        return true;
     }
 
     // Whether this player or another entity is in the way of the block
-    public boolean isObstructed(Vector3i position, WrappedBlockState state) {
+    private boolean isObstructed(Vector3i position, WrappedBlockState state) {
         // Hack for scaffolding to be the correct bounding box
         CollisionBox box = CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, position.getX(), position.getY(), position.getZ());
 

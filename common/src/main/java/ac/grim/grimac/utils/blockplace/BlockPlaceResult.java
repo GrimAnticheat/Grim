@@ -960,9 +960,8 @@ public enum BlockPlaceResult {
             }
 
             door.setHalf(Half.LOWER);
-            // The client only looks for entities in the way of the bottom half
-            if (place.isObstructed(placedPos, door)) return;
-            place.set(door);
+            // The client only looks for entities in the way of the bottom half, and if that one can't go in neither does the top
+            if (!place.set(placedPos, door)) return;
 
             if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) { // Only works on 1.13+
                 door.setHalf(Half.UPPER);
