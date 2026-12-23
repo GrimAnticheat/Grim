@@ -214,8 +214,14 @@ public class MovementTicker {
             player.vehicleData.lastYd = collide.getY();
         }
 
-        if (xAxis) player.clientVelocity.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, player.clientVelocity.getX()));
-        if (zAxis) player.clientVelocity.setZ(BlockProperties.getVelocityAfterHorizontalCollision(player, player.clientVelocity.getZ()));
+        // An uncertain start gets stretched to where the player stopped, so it's only past the wall by the collision epsilon.
+        // The client was going faster than that and lost its speed
+        Vector3dm start = player.predictedVelocity.preUncertainty.vector;
+        boolean xWall = xAxis || inputVel.getX() != collide.getX() && deltaX != start.getX();
+        boolean zWall = zAxis || inputVel.getZ() != collide.getZ() && deltaZ != start.getZ();
+
+        if (xWall) player.clientVelocity.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, player.clientVelocity.getX()));
+        if (zWall) player.clientVelocity.setZ(BlockProperties.getVelocityAfterHorizontalCollision(player, player.clientVelocity.getZ()));
 
         // Striders call the method for inside blocks AGAIN!
         if (riding instanceof PacketEntityStrider) {
