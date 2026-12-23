@@ -11,8 +11,8 @@ import ac.grim.grimac.utils.latency.CompensatedOpenWindow;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindowButton;
+import it.unimi.dsi.fastutil.ints.IntIntImmutablePair;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 @CheckData(name = "InvalidInventoryButton", stableKey = "grim.badpackets.invalid_button", description = "Invalid click window button packet", experimental = true)
 public class InvalidInventoryButton extends Check implements PreViaPacketReceiveListener {
@@ -29,7 +29,7 @@ public class InvalidInventoryButton extends Check implements PreViaPacketReceive
             WrapperPlayClientClickWindowButton wrapper = new WrapperPlayClientClickWindowButton(event);
             int button = wrapper.getButtonId();
 
-            CompensatedOpenWindow.Window window = getWindow(wrapper.getWindowId());
+            CompensatedOpenWindow.Window window = player.openWindow.getWindow(wrapper.getWindowId());
             if (window == null) return;
 
             MenuType menuType = window.type() == null ? MenuType.UNKNOWN : window.type();
@@ -37,7 +37,27 @@ public class InvalidInventoryButton extends Check implements PreViaPacketReceive
             // TODO
             boolean flag = switch (menuType) {
                 case ENCHANTMENT -> button > 2 || button < 0;
-                case LECTERN, LOOM, STONECUTTER -> false;
+                // this can technically false with bad click events
+                // this should be fixable if we check the page content
+                // TODO: fix
+                case LECTERN -> {
+                    if (button < 1 || button > 3 && button < 100) yield true;
+
+                    if (button == 1) {
+                        IntIntImmutablePair data = window.getData(0);
+                        if (data == null) yield false;
+                        yield Math.max(data.firstInt(), data.secondInt()) == 0;
+                    }
+
+                    if (button == 2) {
+                        IntIntImmutablePair data = window.getData(0);
+                        if (data == null) yield false;
+                        yield Math.min(data.firstInt(), data.secondInt()) == -1; // TODO: replace with last page id (page number - 1)
+                    }
+
+                    yield false;
+                }
+                case LOOM, STONECUTTER -> false;
                 default -> true;
             };
 
@@ -49,13 +69,5 @@ public class InvalidInventoryButton extends Check implements PreViaPacketReceive
                 }
             }
         }
-    }
-
-    private CompensatedOpenWindow.@Nullable Window getWindow(int windowId) {
-        for (CompensatedOpenWindow.Window window : player.openWindow.getPossibilities()) {
-            if (window != null && window.id() == windowId) return window;
-        }
-
-        return null;
     }
 }

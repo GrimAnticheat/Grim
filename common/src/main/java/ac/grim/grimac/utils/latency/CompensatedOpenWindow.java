@@ -18,6 +18,9 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenHorseWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowProperty;
+import it.unimi.dsi.fastutil.ints.Int2IntArrayMap;
+import it.unimi.dsi.fastutil.ints.IntIntImmutablePair;
 import lombok.Getter;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
@@ -29,7 +32,7 @@ import java.util.Set;
 // TODO: books, signs, etc
 public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacketReceiveListener, PreViaPacketSendListener, PacketReceiveListener {
 
-    private static final Window PLAYER_INVENTORY = new Window(0, Long.MIN_VALUE, null);
+    private static final Window PLAYER_INVENTORY = new Window(0, Long.MIN_VALUE, null, null, null);
 
     private final HashSet<@Nullable Window> possibleOpenWindows = new HashSet<>(2);
     public final boolean clientSendsOpenInventoryPacket = player.getClientVersion().isOlderThan(ClientVersion.V_1_12);
@@ -89,6 +92,32 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
         } else if (event.getPacketType() == PacketType.Play.Server.OPEN_HORSE_WINDOW) {
             WrapperPlayServerOpenHorseWindow packet = new WrapperPlayServerOpenHorseWindow(event);
             openHorseWindow(event, packet.getWindowId(), packet.getEntityId());
+        } else if (event.getPacketType() == PacketType.Play.Server.WINDOW_PROPERTY) {
+            WrapperPlayServerWindowProperty packet = new WrapperPlayServerWindowProperty(event);
+
+            player.sendTransaction();
+            event.getTasksAfterSend().add(player::sendTransaction);
+
+            int windowId = packet.getContainerId();
+            int id = packet.getId();
+            int value = packet.getValue();
+
+            player.addRealTimeTaskNow(() -> {
+                Window window = getWindow(windowId);
+                if (window == null) return; // the client probably closed this window
+                if (window.data == null || window.splitData == null) return; // client ignores this
+
+                window.splitData.put(id, window.data.get(id));
+                window.data.put(id, value);
+            });
+
+            player.addRealTimeTaskNext(() -> {
+                Window window = getWindow(windowId);
+                if (window == null) return; // the client probably closed this window
+                if (window.data == null || window.splitData == null) return; // client ignores this
+
+                window.splitData.remove(id);
+            });
         }
     }
 
@@ -114,7 +143,7 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
         player.sendTransaction();
         event.getTasksAfterSend().add(player::sendTransaction);
         int transaction = player.getLastTransactionSent();
-        Window window = type == null ? null : new Window(windowId, transaction, type);
+        Window window = type == null ? null : new Window(windowId, transaction, type, new Int2IntArrayMap(), new Int2IntArrayMap());
         player.addRealTimeTaskNow(() -> possibleOpenWindows.add(window));
         player.addRealTimeTaskNext(() -> closeBefore(transaction, window != null));
     }
@@ -173,10 +202,28 @@ public class CompensatedOpenWindow extends GrimProcessor implements PreViaPacket
         return new HashSet<>(possibleOpenWindows);
     }
 
-    public record Window(int id, long transaction, @Nullable MenuType type) {
+    // this COULD get the wrong window if the server opens a window
+    // with the same id as the one the client already had open,
+    // but I don't think the vanilla server will ever do this. TODO: verify
+    public CompensatedOpenWindow.@Nullable Window getWindow(int windowId) {
+        for (CompensatedOpenWindow.Window window : player.openWindow.getPossibilities()) {
+            if (window != null && window.id() == windowId) return window;
+        }
+
+        return null;
+    }
+
+    public record Window(int id, long transaction, @Nullable MenuType type, @Nullable Int2IntArrayMap data, @Nullable Int2IntArrayMap splitData) {
         @Contract(pure = true)
         public boolean canDesync(@NotNull GrimPlayer player) {
             return player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8) && type == MenuType.BEACON;
+        }
+
+        @Contract(pure = true)
+        public @Nullable IntIntImmutablePair getData(int id) {
+            if (data == null) return null;
+            int value = data.get(id);
+            return new IntIntImmutablePair(value, splitData == null ? value : splitData.getOrDefault(id, value));
         }
     }
 }
