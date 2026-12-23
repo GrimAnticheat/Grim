@@ -838,11 +838,23 @@ public class CheckManagerListener extends PacketListenerAbstract {
             //
             // This may need to be secured better, but limiting the new setback positions seems good enough for now...
             boolean canFeasiblyPointThree = Collisions.slowCouldPointThreeHitGround(player, player.x, player.y, player.z);
+            double clientVelocityY = player.clientVelocity.getY();
+            boolean acceptGroundStatus = true;
             if (!canFeasiblyPointThree && !player.compensatedWorld.isNearHardEntity(player.boundingBox.copy().expand(4))
-                    || player.clientVelocity.getY() > 0.06 && !player.uncertaintyHandler.wasAffectedByStuckSpeed()) { // TODO: still needed?
-                // Ghost block/0.03 abuse
-                player.getSetbackTeleportUtil().executeForceResync();
-            } else {
+                    || clientVelocityY > 0.06 && !player.uncertaintyHandler.wasAffectedByStuckSpeed()) { // TODO: still needed?
+                // Players can trigger this by breaking the block below them whilst in a liquid
+                // They start sinking slower than the movement threshold (-0.02 on 1.8, less on newer
+                // versions) and therefore do not send a movement packet until they've moved further, so allow it.
+                boolean sinkingInLiquid = !onGround && (player.wasTouchingWater || player.wasTouchingLava)
+                        && clientVelocityY < 0 && clientVelocityY > -player.getMovementThreshold();
+                if (!sinkingInLiquid) {
+                    // Ghost block/0.03 abuse
+                    player.getSetbackTeleportUtil().executeForceResync();
+                    acceptGroundStatus = false;
+                }
+            }
+
+            if (acceptGroundStatus) {
                 // Accept the new ground status
                 player.lastOnGround = onGround;
                 player.clientClaimsLastOnGround = onGround;
