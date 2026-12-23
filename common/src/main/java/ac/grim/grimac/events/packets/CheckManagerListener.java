@@ -167,7 +167,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    public static void handleQueuedBreaks(@NotNull GrimPlayer player, boolean hasLook, float pitch, float yaw, long now) {
+    public static void handleQueuedBreaks(@NotNull GrimPlayer player, boolean hasLook, float pitch, float yaw) {
         Objects.requireNonNull(player, "player");
 
         BlockBreak blockBreak;
@@ -187,10 +187,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 player.z = posFromVehicle.getZ();
             }
 
-            // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
-            // Or mojang had the idle packet... for the 1.7/1.8 clients
-            // No idle packet on 1.9+
-            if ((now - player.lastBlockBreak < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
+            // The client dug with this look, or with the one before it if it sent nothing on that tick. How far apart the
+            // two packets got here doesn't tell which, and RotationBreak tries both
+            if (hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
@@ -823,7 +822,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         CheckManagerListener.handleQueuedPlaces(player, hasLook, pitch, yaw, now);
-        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw, now);
+        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw);
 
         // We can set the new pos after the places
         if (hasPosition) {
@@ -908,8 +907,6 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void handleDigging(@NotNull GrimPlayer player, @NotNull PacketReceiveEvent event) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(event, "event");
-
-        player.lastBlockBreak = System.currentTimeMillis();
 
         final WrapperPlayClientPlayerDigging packet = new WrapperPlayClientPlayerDigging(event);
         final DiggingAction action = packet.getAction();

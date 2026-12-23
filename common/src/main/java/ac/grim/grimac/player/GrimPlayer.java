@@ -142,8 +142,8 @@ public class GrimPlayer implements GrimUser {
     private long playerClockAtLeast = System.nanoTime();
     public double lastWasClimbing;
     public boolean canSwimHop;
-    public int riptideSpinAttackTicks;
-    public int powderSnowFrozenTicks;
+    public byte riptideSpinAttackTicks;
+    public short powderSnowFrozenTicks;
     public boolean hasGravity = true;
     public final long joinTime = System.currentTimeMillis();
     public boolean playerEntityHasGravity = true;
@@ -193,7 +193,7 @@ public class GrimPlayer implements GrimUser {
     public boolean isSlowMovement;
     public boolean isInBed;
     public boolean lastInBed;
-    public int food = 20;
+    public byte food = 20;
     public float depthStriderLevel;
     public float sneakingSpeedMultiplier = 0.3f;
     public float flySpeed;
@@ -241,14 +241,13 @@ public class GrimPlayer implements GrimUser {
     public @Nullable VelocityData likelyKB;
     public @Nullable VelocityData firstBreadExplosion;
     public @Nullable VelocityData likelyExplosions;
-    public int minAttackSlow;
-    public int maxAttackSlow;
+    public byte minAttackSlow;
+    public byte maxAttackSlow;
     public @MonotonicNonNull GameMode gamemode;
     public @MonotonicNonNull DimensionType dimensionType;
     public @Nullable String worldName;
     public @MonotonicNonNull Vector3d bedPosition;
     public long lastBlockPlaceUseItem;
-    public long lastBlockBreak;
     public final @NotNull AtomicInteger cancelledPackets = new AtomicInteger(0);
     public @NotNull MainSupportingBlockData mainSupportingBlockData = MainSupportingBlockData.AIR_OFF_GROUND;
     public final @NotNull Object2DoubleMap<FluidTag> fluidHeight = new Object2DoubleArrayMap<>(2);
@@ -268,8 +267,8 @@ public class GrimPlayer implements GrimUser {
     public boolean touchedWaterWhileMoving;
     // start config
     private boolean debugPacketCancel;
-    private int spamThreshold = 100;
-    private int maxTransactionTime = 60;
+    private short spamThreshold = 100;
+    private short maxTransactionTime = 60;
     @Getter private boolean ignoreDuplicatePacketRotation;
     @Getter @Setter private boolean experimentalChecks;
     @Getter private boolean cancelDuplicatePacket = true;
@@ -467,7 +466,7 @@ public class GrimPlayer implements GrimUser {
 
             // A transaction means a new tick, so handle any block interactions
             CheckManagerListener.handleQueuedPlaces(this, false, 0, 0, System.currentTimeMillis());
-            CheckManagerListener.handleQueuedBreaks(this, false, 0, 0, System.currentTimeMillis());
+            CheckManagerListener.handleQueuedBreaks(this, false, 0, 0);
             latencyUtils.handleNettySyncTransaction(lastTransactionReceived.get());
         }
 
@@ -1025,8 +1024,8 @@ public class GrimPlayer implements GrimUser {
         updatePermissions();
         featureManager.onReload(config);
         debugPacketCancel = config.getBooleanElse("debug-packet-cancel", false);
-        spamThreshold = config.getIntElse("packet-spam-threshold", 100);
-        maxTransactionTime = GrimMath.clamp(config.getIntElse("max-transaction-time", 60), 1, 180);
+        spamThreshold = (short) GrimMath.clamp(config.getIntElse("packet-spam-threshold", 100), -1, Short.MAX_VALUE);
+        maxTransactionTime = (short) GrimMath.clamp(config.getIntElse("max-transaction-time", 60), 1, 180);
         ignoreDuplicatePacketRotation = config.getBooleanElse("ignore-duplicate-packet-rotation", false);
         cancelDuplicatePacket = config.getBooleanElse("cancel-duplicate-packet", true);
 

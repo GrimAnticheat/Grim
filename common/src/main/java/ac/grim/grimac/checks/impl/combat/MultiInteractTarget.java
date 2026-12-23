@@ -12,10 +12,11 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSpectateEntity;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 
-@CheckData(name = "MultiInteractTarget", stableKey = "grim.multiinteract.multiple_targets", description = "Interacted with multiple entities in the same tick", experimental = true)
+@CheckData(name = "MultiInteractTarget", stableKey = "grim.multiinteract.multiple_targets", description = "Interacted with multiple entities in the same tick")
 public class MultiInteractTarget extends Check implements PacketReceiveListener, PostPredictionListener {
     private static final Verbose V =
             Verbose.of("lastEntity={sint}, entity={sint}, lastSneaking={bool}, sneaking={bool}");
@@ -24,6 +25,8 @@ public class MultiInteractTarget extends Check implements PacketReceiveListener,
     private int lastEntity;
     private boolean lastSneaking;
     private boolean hasInteracted;
+    // Whether a packet of this tick said if the player sneaks, an attack and a spectate don't
+    private boolean hasInteractedWithSneak;
 
     public MultiInteractTarget(final GrimPlayer player) {
         super(player);
@@ -34,40 +37,45 @@ public class MultiInteractTarget extends Check implements PacketReceiveListener,
         if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
             WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
             int entity = packet.getEntityId();
-            boolean sneaking = packet.isSneaking().orElse(false);
-            onInteract(event, entity, sneaking);
+            onInteract(event, entity, packet.isSneaking().orElse(null));
         }
 
         if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
             WrapperPlayClientAttack packet = new WrapperPlayClientAttack(event);
-            onInteract(event, packet.getEntityId(), lastSneaking);
+            onInteract(event, packet.getEntityId(), null);
         }
 
         if (event.getPacketType() == PacketType.Play.Client.SPECTATE_ENTITY) {
             WrapperPlayClientSpectateEntity packet = new WrapperPlayClientSpectateEntity(event);
             if (!packet.hasEntityId()) return;
-            onInteract(event, packet.getEntityId(), lastSneaking);
+            onInteract(event, packet.getEntityId(), null);
         }
 
         if (!player.cameraEntity.isSelf() || isTickPacket(event.getPacketType())) {
             hasInteracted = false;
+            hasInteractedWithSneak = false;
         }
     }
 
-    private void onInteract(PacketReceiveEvent event, int entity, boolean sneaking) {
-        if (hasInteracted && (entity != lastEntity || sneaking != lastSneaking)) {
+    private void onInteract(PacketReceiveEvent event, int entity, @Nullable Boolean sneaking) {
+        boolean isSneaking = hasInteractedWithSneak && sneaking != null ? sneaking : lastSneaking;
+
+        if (hasInteracted && (entity != lastEntity || isSneaking != lastSneaking)) {
             if (!player.canSkipTicks()) {
-                if (flag(V.write(verbose()).sint(lastEntity).sint(entity).bool(lastSneaking).bool(sneaking)) && shouldModifyPackets()) {
+                if (flag(V.write(verbose()).sint(lastEntity).sint(entity).bool(lastSneaking).bool(isSneaking)) && shouldModifyPackets()) {
                     event.setCancelled(true);
                     player.onPacketCancel();
                 }
             } else {
-                flags.add(new FlagData(lastEntity, entity, lastSneaking, sneaking));
+                flags.add(new FlagData(lastEntity, entity, lastSneaking, isSneaking));
             }
         }
 
         lastEntity = entity;
-        lastSneaking = sneaking;
+        if (sneaking != null) {
+            lastSneaking = sneaking;
+            hasInteractedWithSneak = true;
+        }
         hasInteracted = true;
     }
 

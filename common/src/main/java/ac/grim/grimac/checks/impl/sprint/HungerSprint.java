@@ -24,7 +24,7 @@ public class HungerSprint extends Check implements PostPredictionListener {
         // Players can also sprint if they are on a camel, regardless of their hunger level
         if (player.canFly || EntityTypes.isTypeInstanceOf(player.getVehicleType(), EntityTypes.CAMEL)) return;
 
-        if (player.food <= 6.0F) {
+        if (player.food <= 6) {
             if (player.isSprinting) {
                 flagWithSetback(V.write(verbose()).uint(player.food));
             } else {
