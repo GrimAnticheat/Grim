@@ -432,7 +432,7 @@ public final class Collisions {
 
     public static boolean isAboveGround(GrimPlayer player) {
         // https://bugs.mojang.com/browse/MC-2404
-        // With slow falling the client resets its fall distance right before it moves, ours still has last tick's fall in it here
+        // With slow falling the client resets its fall distance right before it moves, here ours still has last tick's fall in it
         double fallDistance = player.compensatedEntities.getSlowFallingAmplifier().isPresent() ? 0 : player.fallDistance;
         return player.lastOnGround || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16_2) && (fallDistance < player.getMaxUpStep() &&
                 !canFallAtLeast(player, 0.0, 0.0, player.getMaxUpStep() - fallDistance)));
