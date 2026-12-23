@@ -127,7 +127,7 @@ public class ConnectionUtils {
         wrapper.write();
         wrapper.buffer = prevBuffer;
         wrapper.setServerVersion(prevVersion);
-        injectPacketPreVia(player, buffer, side);
+        injectPacketPostVia(player, buffer, side);
     }
 
     private void injectPacketPostVia(@NotNull GrimPlayer player, @NotNull Object buffer, @NotNull PacketSide side) {
