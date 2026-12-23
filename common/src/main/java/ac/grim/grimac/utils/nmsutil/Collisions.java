@@ -437,7 +437,7 @@ public final class Collisions {
     }
 
     // Whether a sneaking player has nothing to stand on within this height, this far from where it is
-    private static boolean canFallAtLeast(GrimPlayer player, double x, double z, double height) {
+    public static boolean canFallAtLeast(GrimPlayer player, double x, double z, double height) {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5)) {
             // 1.20.5+ only looks at the space under the feet (Player#canFallAtLeast), so a wall next to the
             // player is not ground. In from the sides and the top because isEmpty counts touching as colliding

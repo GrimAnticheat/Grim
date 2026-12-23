@@ -546,7 +546,7 @@ public final class PlayerBaseTick {
                 // However, do this after the multiplier, so that we don't have to recompute it
                 player.baseTickAddWaterPushing(vec3);
                 if (Math.abs(player.clientVelocity.getX()) < 0.003 && Math.abs(player.clientVelocity.getZ()) < 0.003 && vec3.length() < 0.0045000000000000005D) {
-                    vec3 = raiseWeakCurrent(player, vec3, VectorUtils.normalize(player, vec3).multiply(0.0045000000000000005));
+                    vec3 = raiseWeakCurrent(player, VectorUtils.normalize(player, vec3).multiply(0.0045000000000000005));
                 }
 
                 player.baseTickAddVector(vec3);
@@ -558,19 +558,18 @@ public final class PlayerBaseTick {
     }
 
     // The client only raises a weak current while it barely moves. Held back at an edge it keeps its speed, and we don't
-    // know how much that is, so it could be either one
-    static Vector3dm raiseWeakCurrent(GrimPlayer player, Vector3dm current, Vector3dm raised) {
+    // know how much that is, so it can also be the weak one. Up to 1.21.4 the movement threshold can take all of that away
+    static Vector3dm raiseWeakCurrent(GrimPlayer player, Vector3dm raised) {
         SimpleCollisionBox hidden = player.checkManager.get(SneakingEstimator.class).getSneakingPotentialHiddenVelocity();
         if (hidden.minX == 0 && hidden.minZ == 0 && hidden.maxX == 0 && hidden.maxZ == 0) return raised;
 
-        Vector3dm difference = raised.clone().subtract(current);
-        player.uncertaintyHandler.xNegativeUncertainty += Math.min(0, difference.getX());
-        player.uncertaintyHandler.xPositiveUncertainty += Math.max(0, difference.getX());
-        player.uncertaintyHandler.yNegativeUncertainty += Math.min(0, difference.getY());
-        player.uncertaintyHandler.yPositiveUncertainty += Math.max(0, difference.getY());
-        player.uncertaintyHandler.zNegativeUncertainty += Math.min(0, difference.getZ());
-        player.uncertaintyHandler.zPositiveUncertainty += Math.max(0, difference.getZ());
-        return current;
+        player.uncertaintyHandler.xNegativeUncertainty -= Math.max(0, raised.getX());
+        player.uncertaintyHandler.xPositiveUncertainty -= Math.min(0, raised.getX());
+        player.uncertaintyHandler.yNegativeUncertainty -= Math.max(0, raised.getY());
+        player.uncertaintyHandler.yPositiveUncertainty -= Math.min(0, raised.getY());
+        player.uncertaintyHandler.zNegativeUncertainty -= Math.max(0, raised.getZ());
+        player.uncertaintyHandler.zPositiveUncertainty -= Math.min(0, raised.getZ());
+        return raised;
     }
 
     public static boolean updateFluidInteraction(GrimPlayer player) {

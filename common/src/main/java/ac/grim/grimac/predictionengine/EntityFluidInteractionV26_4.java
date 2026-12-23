@@ -43,7 +43,7 @@ public class EntityFluidInteractionV26_4 extends EntityFluidInteractionV26_3 {
         double movedZ = entity.clientVelocity.getZ() + impulse.getZ();
         double length = impulse.length();
         if (movedX * movedX + movedZ * movedZ < 9.0E-6 && length > 1.0E-5F && length < 0.0045000000000000005) {
-            impulse = PlayerBaseTick.raiseWeakCurrent(entity, impulse, VectorUtils.normalize(ClientVersion.V_26_1, impulse).multiply(0.0045000000000000005));
+            impulse = PlayerBaseTick.raiseWeakCurrent(entity, VectorUtils.normalize(ClientVersion.V_26_1, impulse).multiply(0.0045000000000000005));
         }
 
         entity.baseTickAddVector(impulse);

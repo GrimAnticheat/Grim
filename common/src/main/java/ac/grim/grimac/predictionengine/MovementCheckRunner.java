@@ -193,8 +193,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
             // Once the block under the player is gone, any step too short to reach another block is held back. The steps
             // above can already reach the side of a one block hole
-            Vector3dm shortStep = Collisions.maybeBackOffFromEdge(new Vector3dm(0.001, 0, 0.001), player, true);
-            boolean nothingBelow = shortStep.getX() == 0 && shortStep.getZ() == 0;
+            boolean nothingBelow = Collisions.canFallAtLeast(player, 0, 0, player.getMaxUpStep());
 
             boolean isEast = nothingBelow || NE.getX() != posX || SE.getX() != posX;
             boolean isWest = nothingBelow || NW.getX() != negX || SW.getX() != negX;
