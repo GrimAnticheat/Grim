@@ -270,8 +270,7 @@ public class PredictionEngine {
         if (player.pointThreeEstimator.isNearClimbable() && (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) || !Collisions.isEmpty(player, player.boundingBox.copy().expand(
                 player.clientVelocity.getX(), 0, player.clientVelocity.getZ()).expand(0.5, -SimpleCollisionBox.COLLISION_EPSILON, 0.5)))) {
 
-            // Calculate the Y velocity after friction. Slow falling goes by the Y before climbing sets 0.2, like the climb in
-            // PredictionEngineNormal#endOfTick
+            // Calculate the Y velocity after friction
             Vector3dm hackyClimbVector = new Vector3dm(0, 0.2, 0);
             PredictionEngineNormal.staticVectorEndOfTick(player, hackyClimbVector, player.clientVelocity.getY());
 

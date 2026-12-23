@@ -95,7 +95,6 @@ public class PredictionEngineWater extends PredictionEngine {
     public void endOfTick(GrimPlayer player, double playerGravity) {
         super.endOfTick(player, playerGravity);
 
-        // Vanilla's fluid travel picks falling and slow falling before the move, from the Y going into it, on every version
         boolean falling = player.preMoveY <= 0;
         double gravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
         for (VectorData vector : player.getPossibleVelocitiesMinusKnockback()) {

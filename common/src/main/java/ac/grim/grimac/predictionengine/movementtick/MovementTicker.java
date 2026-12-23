@@ -479,7 +479,6 @@ public class MovementTicker {
 
             player.friction = swimFriction; // Not vanilla, just useful for other grim stuff
             doWaterMove(swimSpeed, isFalling, swimFriction);
-            // The move is picked now, so falling and slow falling go by the Y going into it, like vanilla's fluid travel
             isFalling = player.preMoveY <= 0;
             playerGravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
 
