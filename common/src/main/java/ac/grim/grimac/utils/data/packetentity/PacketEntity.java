@@ -105,9 +105,9 @@ public class PacketEntity extends TypedPacketEntity {
                 .withGetRewriter(this::clampScale));
         trackAttribute(Attributes.STEP_HEIGHT, ValuedAttribute.ranged(0.6f, 0, 10)
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(Attributes.GRAVITY, ValuedAttribute.ranged(0.08, -1, 1)
+        trackAttribute(Attributes.GRAVITY, ValuedAttribute.ranged(isBoat ? 0.04 : 0.08, -1, 1)
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(Attributes.AIR_DRAG_MODIFIER, ValuedAttribute.ranged(1.0, 0, 2048)
+        trackAttribute(Attributes.AIR_DRAG_MODIFIER, ValuedAttribute.ranged(isBoat ? 0.0 : 1.0, 0, 2048)
                 .requiredVersion(player, ClientVersion.V_26_2));
         trackAttribute(Attributes.BOUNCINESS, ValuedAttribute.ranged(0.0, 0, 1)
                 .requiredVersion(player, ClientVersion.V_26_2));
