@@ -130,7 +130,7 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
 
     // If the old and new packet location are split, we need to combine bounding boxes
     @Override
-    public void tick(boolean tickingReliably) {
+    public boolean tick(boolean tickingReliably) {
         newPacketLocation.tickMovement(oldPacketLocation == null, tickingReliably);
 
         // Handle uncertainty of second transaction spanning over multiple ticks
@@ -138,6 +138,19 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             oldPacketLocation.tickMovement(true, tickingReliably);
             newPacketLocation.updatePossibleStartingLocation(oldPacketLocation.getPossibleLocationCombined());
         }
+        return true;
+    }
+
+    @Override
+    public boolean tickUncertain() {
+        // Keep the low bound where it is, as the entity may not have moved
+        newPacketLocation.tickMovement(false, false);
+
+        if (oldPacketLocation != null) {
+            oldPacketLocation.tickMovement(false, false);
+            newPacketLocation.updatePossibleStartingLocation(oldPacketLocation.getPossibleLocationCombined());
+        }
+        return true;
     }
 
     // This is for handling riding and entities attached to one another.
