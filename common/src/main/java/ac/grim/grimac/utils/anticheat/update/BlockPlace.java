@@ -535,6 +535,13 @@ public class BlockPlace {
     }
 
     public void set(Vector3i position, WrappedBlockState state) {
+        if (!isObstructed(position, state) && update(position, state)) {
+            player.inventory.onBlockPlace(this);
+        }
+    }
+
+    // Whether this player or another entity is in the way of the block
+    public boolean isObstructed(Vector3i position, WrappedBlockState state) {
         // Hack for scaffolding to be the correct bounding box
         CollisionBox box = CollisionData.getData(state.getType()).getMovementCollisionBox(player, player.getClientVersion(), state, position.getX(), position.getY(), position.getZ());
 
@@ -546,7 +553,7 @@ public class BlockPlace {
             // 0.03 can desync quite easily
             // 0.002 desync must be done with teleports, it is very difficult to do with slightly moving.
             if (box.isIntersected(player.boundingBox)) {
-                return;
+                return true;
             }
 
             // Other entities can also block block-placing
@@ -574,21 +581,25 @@ public class BlockPlace {
                     }
 
                     if (box.isIntersected(interpBox)) {
-                        return; // Blocking the block placement
+                        return true; // Blocking the block placement
                     }
                 }
             }
         }
 
+        return false;
+    }
+
+    private boolean update(Vector3i position, WrappedBlockState state) {
         // If a block already exists here, then we can't override it.
         WrappedBlockState existingState = player.compensatedWorld.getBlock(position);
         if (!replaceClicked && !canBeReplaced(material, existingState, face)) {
-            return;
+            return false;
         }
 
         // Check for min and max bounds of world
         if (player.compensatedWorld.getMaxHeight() <= position.getY() || position.getY() < player.compensatedWorld.getMinHeight()) {
-            return;
+            return false;
         }
 
         // Check for waterlogged
@@ -598,8 +609,8 @@ public class BlockPlace {
             }
         }
 
-        player.inventory.onBlockPlace(this);
         player.compensatedWorld.updateBlock(position, state);
+        return true;
     }
 
     public boolean isZAxis() {
@@ -674,14 +685,11 @@ public class BlockPlace {
     }
 
     public void setAbove() {
-        Vector3i placed = getPlacedBlockPos();
-        placed = placed.add(0, 1, 0);
-        set(placed, material.createBlockState(CompensatedWorld.blockVersion));
+        setAbove(material.createBlockState(CompensatedWorld.blockVersion));
     }
 
+    // The top half goes in with the bottom one. Nobody can be in its way, and it doesn't use up another item
     public void setAbove(WrappedBlockState toReplaceWith) {
-        Vector3i placed = getPlacedBlockPos();
-        placed = placed.add(0, 1, 0);
-        set(placed, toReplaceWith);
+        update(getPlacedBlockPos().add(0, 1, 0), toReplaceWith);
     }
 }

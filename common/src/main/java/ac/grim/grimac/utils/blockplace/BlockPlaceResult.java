@@ -911,7 +911,8 @@ public enum BlockPlaceResult {
             WrappedBlockState ccwState = place.getDirectionalState(ccw);
             CollisionBox ccwBox = CollisionData.getData(ccwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), ccwState);
 
-            Vector3dm aboveCCWPos = place.getClickedLocation().add(ccw.getModX(), ccw.getModY(), ccw.getModZ()).add(0, 1, 0);
+            Vector3i placedPos = place.getPlacedBlockPos();
+            Vector3i aboveCCWPos = placedPos.add(ccw.getModX(), 1, ccw.getModZ());
             WrappedBlockState aboveCCWState = player.compensatedWorld.getBlock(aboveCCWPos);
             CollisionBox aboveCCWBox = CollisionData.getData(aboveCCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCCWState);
 
@@ -919,7 +920,7 @@ public enum BlockPlaceResult {
             WrappedBlockState cwState = place.getDirectionalState(cw);
             CollisionBox cwBox = CollisionData.getData(cwState.getType()).getMovementCollisionBox(player, player.getClientVersion(), cwState);
 
-            Vector3dm aboveCWPos = place.getClickedLocation().add(cw.getModX(), cw.getModY(), cw.getModZ()).add(0, 1, 0);
+            Vector3i aboveCWPos = placedPos.add(cw.getModX(), 1, cw.getModZ());
             WrappedBlockState aboveCWState = player.compensatedWorld.getBlock(aboveCWPos);
             CollisionBox aboveCWBox = CollisionData.getData(aboveCWState.getType()).getMovementCollisionBox(player, player.getClientVersion(), aboveCWState);
 
@@ -931,7 +932,7 @@ public enum BlockPlaceResult {
 
             boolean isCWLower = false;
             if (BlockTags.DOORS.contains(cwState.getType()))
-                isCWLower = ccwState.getHalf() == Half.LOWER;
+                isCWLower = cwState.getHalf() == Half.LOWER;
 
             Hinge hinge;
             if ((!isCCWLower || isCWLower) && i <= 0) {
@@ -939,8 +940,8 @@ public enum BlockPlaceResult {
                     int j = playerFacing.getModX();
                     int k = playerFacing.getModZ();
                     Vector3dm vec3 = place.getClickedLocation();
-                    double d0 = vec3.getX();
-                    double d1 = vec3.getY();
+                    double d0 = vec3.getX() + place.position.getX() - placedPos.getX();
+                    double d1 = vec3.getZ() + place.position.getZ() - placedPos.getZ();
                     hinge = (j >= 0 || d1 >= 0.5D) && (j <= 0 || d1 <= 0.5D) && (k >= 0 || d0 <= 0.5D) && (k <= 0 || d0 >= 0.5D) ? Hinge.LEFT : Hinge.RIGHT;
                 } else {
                     hinge = Hinge.LEFT;
@@ -959,6 +960,8 @@ public enum BlockPlaceResult {
             }
 
             door.setHalf(Half.LOWER);
+            // The client only looks for entities in the way of the bottom half
+            if (place.isObstructed(placedPos, door)) return;
             place.set(door);
 
             if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_13)) { // Only works on 1.13+
