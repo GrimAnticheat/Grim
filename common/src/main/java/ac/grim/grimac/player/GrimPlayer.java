@@ -237,6 +237,7 @@ public class GrimPlayer implements GrimUser {
     public final @NotNull Vector3dm baseTickWaterPushing = new Vector3dm();
     public final @NotNull Vector3dm baseTickApplied = new Vector3dm();
     public @NotNull Vector3dm startTickClientVel = new Vector3dm();
+    public double preMoveY = Double.NaN;
     public @Nullable VelocityData firstBreadKB;
     public @Nullable VelocityData likelyKB;
     public @Nullable VelocityData firstBreadExplosion;
