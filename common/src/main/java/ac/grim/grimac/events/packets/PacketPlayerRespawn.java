@@ -228,6 +228,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.worldName = respawn.getWorldName().orElse(null);
 
                 player.compensatedEntities.serverPlayerVehicle = null; // All entities get removed on respawn
+                player.compensatedEntities.untrackedVehicle = null;
                 player.compensatedEntities.self = new PacketEntitySelf(player, player.compensatedEntities.self);
                 player.compensatedEntities.selfTrackedEntity = new TrackerData(0, 0, 0, 0, 0, EntityTypes.PLAYER, player.lastTransactionSent.get());
 

@@ -77,6 +77,7 @@ import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -788,6 +789,15 @@ public class GrimPlayer implements GrimUser {
 
     public SetbackTeleportUtil getSetbackTeleportUtil() {
         return checkManager.getSetbackUtil();
+    }
+
+    public @Nullable RotationData getPendingRotation(@NotNull WrapperPlayClientPlayerFlying flying) {
+        if (!flying.hasRotationChanged() || flying.hasPositionChanged() || flying.isOnGround() || flying.isHorizontalCollision()) {
+            return null;
+        }
+
+        RotationData data = pendingRotations.peek();
+        return data != null && data.transaction() == getLastTransactionReceived() ? data : null;
     }
 
     public boolean wouldCollisionResultFlagGroundSpoof(double inputY, double collisionY) {
