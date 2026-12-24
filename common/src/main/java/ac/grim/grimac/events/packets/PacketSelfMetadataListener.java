@@ -198,7 +198,7 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
 
                 // Player might have gotten this packet
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
-                    player.packetStateData.setSlowedByUsingItem(false);
+                    if (!isActive) player.packetStateData.setSlowedByUsingItem(false);
                     startedUse.run();
                 });
 

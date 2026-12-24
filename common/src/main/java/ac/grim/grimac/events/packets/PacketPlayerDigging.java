@@ -62,7 +62,6 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             player.packetStateData.itemInUseHand = hand;
 
             if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
-
                 player.packetStateData.remainingItemUsageTicks = getLegacyItemUseTicks(item);
             }
         }
