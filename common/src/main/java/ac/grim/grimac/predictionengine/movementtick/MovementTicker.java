@@ -197,10 +197,8 @@ public class MovementTicker {
         // This is how the player checks for fall damage
         // By running fluid pushing for the player
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        // 1.21.4 never checks its own player for fall damage, so it doesn't push here and doesn't count its fall distance
-        boolean checksFallDamage = player.getClientVersion() != ClientVersion.V_1_21_4;
-        // 26.4 no longer does this
-        if (checksFallDamage && player.getClientVersion().isOlderThan(ClientVersion.V_26_4)
+        // 1.21.4 never checks its own player for fall damage, and 26.4 no longer does this
+        if (player.getClientVersion() != ClientVersion.V_1_21_4 && player.getClientVersion().isOlderThan(ClientVersion.V_26_4)
                 && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
             if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_21_11)) {
                 PlayerBaseTick.updateInWaterStateAndDoWaterCurrentPushing(player);
@@ -209,11 +207,13 @@ public class MovementTicker {
             }
         }
 
-        if (player.onGround) {
-            player.fallDistance = 0;
-        } else if (collide.getY() < 0) {
-            if (checksFallDamage) player.fallDistance -= collide.getY();
+        if (!player.onGround && collide.getY() < 0) {
             player.vehicleData.lastYd = collide.getY();
+        }
+
+        // 26.4 counts it after the block effects
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_26_4)) {
+            Collisions.updateFallDistance(player, collide.getY());
         }
 
         if (xAxis) player.clientVelocity.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, player.clientVelocity.getX()));
