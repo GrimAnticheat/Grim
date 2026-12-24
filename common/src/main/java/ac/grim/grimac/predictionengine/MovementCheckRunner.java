@@ -113,6 +113,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastY = player.y;
         player.lastZ = player.z;
 
+        player.checkManager.get(SneakingEstimator.class).forgetHeldBackVelocity();
+
         // Reset velocities
         // Teleporting a vehicle does not reset its velocity
         //
@@ -169,6 +171,11 @@ public class MovementCheckRunner extends GrimProcessor {
         player.intersectedWithNetherPortal = false;
         player.onGround = update.isOnGround();
 
+        // Ticks without a position aren't predicted, the speed an edge held back could be anything after one
+        if (!player.packetStateData.didLastMovementIncludePosition) {
+            player.checkManager.get(SneakingEstimator.class).forgetHeldBackVelocity();
+        }
+
         // This is here to prevent abuse of sneaking
         // Without this, players could sneak on a flat plane to avoid velocity
         // That would be bad so this prevents it
@@ -191,14 +198,10 @@ public class MovementCheckRunner extends GrimProcessor {
             Vector3dm SE = Collisions.maybeBackOffFromEdge(new Vector3dm(posX, 0, posZ), player, true);
             Vector3dm SW = Collisions.maybeBackOffFromEdge(new Vector3dm(negX, 0, posZ), player, true);
 
-            // Once the block under the player is gone, any step too short to reach another block is held back. The steps
-            // above can already reach the side of a one block hole
-            boolean nothingBelow = Collisions.canFallAtLeast(player, 0, 0, player.getMaxUpStep());
-
-            boolean isEast = nothingBelow || NE.getX() != posX || SE.getX() != posX;
-            boolean isWest = nothingBelow || NW.getX() != negX || SW.getX() != negX;
-            boolean isNorth = nothingBelow || NE.getZ() != negZ || NW.getZ() != negZ;
-            boolean isSouth = nothingBelow || SE.getZ() != posZ || SW.getZ() != posZ;
+            boolean isEast = NE.getX() != posX || SE.getX() != posX;
+            boolean isWest = NW.getX() != negX || SW.getX() != negX;
+            boolean isNorth = NE.getZ() != negZ || NW.getZ() != negZ;
+            boolean isSouth = SE.getZ() != posZ || SW.getZ() != posZ;
 
             if (isEast) player.uncertaintyHandler.lastStuckEast.reset();
             if (isWest) player.uncertaintyHandler.lastStuckWest.reset();

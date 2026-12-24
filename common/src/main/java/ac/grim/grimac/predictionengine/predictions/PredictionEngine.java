@@ -84,6 +84,11 @@ public class PredictionEngine {
 
         player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities);
 
+        if (player.supportsEndTick() && !player.inVehicle()
+                && (player.isSneaking || player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(1))) {
+            possibleVelocities = simulateEdge(player, possibleVelocities);
+        }
+
         double bestInput = Double.MAX_VALUE;
 
         VectorData bestCollisionVel = null;
@@ -189,6 +194,8 @@ public class PredictionEngine {
         Objects.requireNonNull(realBeforeCollisionMovement, "realBeforeCollisionMovement");
 
         player.clientVelocity = realBeforeCollisionMovement.clone();
+        player.checkManager.get(SneakingEstimator.class).keepHeldBackVelocity(bestCollisionVel.preUncertainty);
+
         player.predictedVelocity = bestCollisionVel; // Set predicted vel to get the vector types later in the move method
         player.stuckSpeedMultiplier = bestCollisionVel.stuckSpeedMultiplier;
         player.boundingBox = originalBB;
@@ -235,6 +242,19 @@ public class PredictionEngine {
         }
 
         return new Triple<>(testPrimaryPushMovement, outputVel, primaryPushMovement);
+    }
+
+    // Sneaking only holds back the movement, the client keeps its speed. Try exactly that before guessing the speed
+    private List<VectorData> simulateEdge(GrimPlayer player, List<VectorData> possibleVelocities) {
+        List<VectorData> simulated = new ArrayList<>(possibleVelocities.size() * 2);
+        for (VectorData data : possibleVelocities) {
+            if (data.isFlipItem()) continue;
+            Vector3dm movement = data.vector.getY() > 0 ? data.vector : Collisions.maybeBackOffFromEdge(data.vector, player, false);
+            simulated.add(data.returnNewModified(movement, VectorData.VectorType.EdgeBackOff));
+        }
+
+        simulated.addAll(possibleVelocities);
+        return simulated;
     }
 
     // 0.03 has some quite bad interactions with velocity + explosions (one extremely stupid line of code... thanks mojang)
@@ -677,11 +697,15 @@ public class PredictionEngine {
         box.combineToMinimum(box.minX, levitation, box.minZ);
 
 
-        SneakingEstimator sneaking = player.checkManager.get(SneakingEstimator.class);
-        box.minX += sneaking.getSneakingPotentialHiddenVelocity().minX;
-        box.minZ += sneaking.getSneakingPotentialHiddenVelocity().minZ;
-        box.maxX += sneaking.getSneakingPotentialHiddenVelocity().maxX;
-        box.maxZ += sneaking.getSneakingPotentialHiddenVelocity().maxZ;
+        boolean edgeSimulated = vector.vectorType == VectorData.VectorType.EdgeBackOff;
+        if (!edgeSimulated) {
+            SneakingEstimator sneaking = player.checkManager.get(SneakingEstimator.class);
+            box.minX += sneaking.getSneakingPotentialHiddenVelocity().minX;
+            box.minZ += sneaking.getSneakingPotentialHiddenVelocity().minZ;
+            box.maxX += sneaking.getSneakingPotentialHiddenVelocity().maxX;
+            box.maxZ += sneaking.getSneakingPotentialHiddenVelocity().maxZ;
+            box.offset(-sneaking.getHeldBackVelocity().getX(), 0, -sneaking.getHeldBackVelocity().getZ());
+        }
 
         SimpleCollisionBox rod = player.uncertaintyHandler.fishingRodPullBox;
         if (rod != null) {
@@ -695,7 +719,7 @@ public class PredictionEngine {
         //
         // Stuck on edge also reduces the player's movement.  It's wrong by 0.05 so hard to implement.
         boolean slimeSimulated = Collisions.simulatesSlime(player);
-        if (player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(0) || (player.uncertaintyHandler.influencedBySlime() && !slimeSimulated)) {
+        if ((!edgeSimulated && player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(0)) || (player.uncertaintyHandler.influencedBySlime() && !slimeSimulated)) {
             // Avoid changing Y axis
             box.expandToAbsoluteCoordinates(0, box.maxY, 0);
         }

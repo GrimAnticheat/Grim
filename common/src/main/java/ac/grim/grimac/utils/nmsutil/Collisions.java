@@ -383,7 +383,8 @@ public final class Collisions {
     }
 
     public static Vector3dm maybeBackOffFromEdge(Vector3dm vec3, GrimPlayer player, boolean overrideVersion) {
-        if (!player.isFlying && player.isSneaking && isAboveGround(player)) {
+        // Goes in .05 steps, a huge velocity would take forever
+        if (!player.isFlying && player.isSneaking && vec3.lengthSquared() < 32 * 32 && isAboveGround(player)) {
             double x = vec3.getX();
             double z = vec3.getZ();
 
@@ -437,7 +438,7 @@ public final class Collisions {
     }
 
     // Whether a sneaking player has nothing to stand on within this height, this far from where it is
-    public static boolean canFallAtLeast(GrimPlayer player, double x, double z, double height) {
+    private static boolean canFallAtLeast(GrimPlayer player, double x, double z, double height) {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5)) {
             // 1.20.5+ only looks at the space under the feet (Player#canFallAtLeast), so a wall next to the
             // player is not ground. In from the sides and the top because isEmpty counts touching as colliding
