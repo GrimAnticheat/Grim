@@ -249,7 +249,7 @@ public class PredictionEngine {
         List<VectorData> simulated = new ArrayList<>(possibleVelocities.size() * 2);
         for (VectorData data : possibleVelocities) {
             if (data.isFlipItem()) continue;
-            Vector3dm movement = data.vector.getY() > 0 ? data.vector : Collisions.maybeBackOffFromEdge(data.vector, player, false);
+            Vector3dm movement = Collisions.maybeBackOffFromEdge(data.vector, player, false);
             simulated.add(data.returnNewModified(movement, VectorData.VectorType.EdgeBackOff));
         }
 

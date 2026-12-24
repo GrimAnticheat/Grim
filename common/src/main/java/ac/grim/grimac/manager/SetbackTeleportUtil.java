@@ -195,7 +195,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
         // Mini prediction engine - simulate collisions
         if (simulateNextTickPosition) {
-            Vector3dm movement = clientVel.getY() > 0 ? clientVel : Collisions.maybeBackOffFromEdge(clientVel, player, false);
+            Vector3dm movement = Collisions.maybeBackOffFromEdge(clientVel, player, false);
             Vector3dm collide = Collisions.collide(player, movement.getX(), movement.getY(), movement.getZ());
 
             position = position.withX(position.getX() + collide.getX());

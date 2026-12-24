@@ -383,6 +383,9 @@ public final class Collisions {
     }
 
     public static Vector3dm maybeBackOffFromEdge(Vector3dm vec3, GrimPlayer player, boolean overrideVersion) {
+        // 1.19+ doesn't hold them back while they move up
+        if (vec3.getY() > 0 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19)) return vec3;
+
         // Goes in .05 steps, a huge velocity would take forever
         if (!player.isFlying && player.isSneaking && vec3.lengthSquared() < 32 * 32 && isAboveGround(player)) {
             double x = vec3.getX();
