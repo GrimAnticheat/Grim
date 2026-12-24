@@ -9,6 +9,7 @@ import ac.grim.grimac.utils.change.BlockModification;
 import ac.grim.grimac.utils.collisions.HitboxData;
 import ac.grim.grimac.utils.collisions.datatypes.ComplexCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.nmsutil.Materials;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
@@ -107,11 +108,14 @@ public class BlockPlaceCheck extends Check {
 
     // A block they broke in the same tick is already gone, but it's still the one they clicked
     private WrappedBlockState getClickedBlock(Vector3i position) {
+        WrappedBlockState block = player.compensatedWorld.getBlock(position);
+        if (!block.getType().isAir() && !Materials.isNoPlaceLiquid(block.getType())) return block;
+
         int currentTick = GrimAPI.INSTANCE.getTickManager().currentTick;
         for (BlockModification broken : player.blockHistory.getRecentModifications(modification -> currentTick - modification.tick() < 2
                 && modification.cause() == BlockModification.Cause.START_DIGGING && position.equals(modification.location()))) {
-            return broken.oldBlockContents();
+            block = broken.oldBlockContents();
         }
-        return player.compensatedWorld.getBlock(position);
+        return block;
     }
 }

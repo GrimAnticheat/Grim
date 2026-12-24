@@ -122,6 +122,22 @@ class PositionPlaceTest {
     }
 
     @Test
+    void clicksTheLastBlockTheyBroke() {
+        breakInstantly(StateTypes.STONE, 1);
+        breakInstantly(StateTypes.LEAF_LITTER, 0);
+        placeAgainst(BlockFace.UP);
+        verify(check, never()).flag();
+    }
+
+    @Test
+    void clicksWhatTheyPutThereInstead() {
+        breakInstantly(StateTypes.STONE, 0);
+        when(player.compensatedWorld.getBlock(CLICKED)).thenReturn(state(StateTypes.WHITE_CARPET));
+        placeAgainst(BlockFace.UP);
+        verify(check, never()).flag();
+    }
+
+    @Test
     void forgetsTheBlockAfterwards() {
         breakInstantly(StateTypes.LEAF_LITTER, 2);
         placeAgainst(BlockFace.UP);
