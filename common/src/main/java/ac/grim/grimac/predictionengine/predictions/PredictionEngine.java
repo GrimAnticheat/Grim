@@ -74,6 +74,10 @@ public class PredictionEngine {
         // Client velocity - before collision and carried into the next tick
         // Predicted velocity - after collision and not carried into the next tick
         player.preMoveY = beforeCollisionMovement.getY();
+        // Stopped by a ceiling the start got lowered to 0, but the client was still going up
+        if (player.pointThreeEstimator.isHeadHitter() && player.actualMovement.getY() == 0) {
+            player.preMoveY = player.predictedVelocity.preUncertainty.vector.getY();
+        }
         new MovementTickerPlayer(player).move(beforeCollisionMovement, player.predictedVelocity.vector);
         endOfTick(player, player.gravity);
     }
