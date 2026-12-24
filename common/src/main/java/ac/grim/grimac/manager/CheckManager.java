@@ -95,6 +95,8 @@ public class CheckManager implements BasicReloadable {
                 .put(PacketOrderProcessor.class, player.packetOrderProcessor)
                 .put(AimProcessor.class, new AimProcessor(player))
 
+                .put(CrashF.class, new CrashF(player)) // before CompensatedInventory
+
                 // other non-check processors
                 .put(GhostBlockDetector.class, new GhostBlockDetector(player))
                 .put(GhostBlockMitigation.class, new GhostBlockMitigation(player))
@@ -175,7 +177,6 @@ public class CheckManager implements BasicReloadable {
                 .put(CrashC.class, new CrashC(player))
                 .put(CrashD.class, new CrashD(player))
                 .put(CrashE.class, new CrashE(player))
-                .put(CrashF.class, new CrashF(player))
                 .put(CrashG.class, new CrashG(player))
                 .put(CrashH.class, new CrashH(player))
                 .put(CrashI.class, new CrashI(player))
