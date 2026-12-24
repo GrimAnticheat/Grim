@@ -3,6 +3,7 @@ package ac.grim.grimac.events.packets;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.data.SprintingState;
+import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.nmsutil.WatchableIndexUtil;
 import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
@@ -112,7 +113,9 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
 
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)) {
             if (WatchableIndexUtil.getIndexValue(metadata, 7) instanceof Integer v) {
-                int ticksFrozen = v;
+                // clamping isn't vanilla, we just so it fits in a short.
+                // it only matters up to 140
+                short ticksFrozen = (short) GrimMath.clamp(v, 0, Short.MAX_VALUE);
 
                 if (!hasSendTransaction) player.sendTransaction();
                 hasSendTransaction = true;
@@ -214,7 +217,7 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                         player.packetStateData.setSlowedByUsingItem(isActive);
 
                         if (isActive) {
-                            player.packetStateData.itemInUseHand = isOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                            player.packetStateData.setItemInUseHand(isOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
                         }
                     }
                 });

@@ -2,7 +2,7 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.impl.badpackets.*;
-import ac.grim.grimac.checks.impl.elytra.ElytraC;
+import ac.grim.grimac.checks.impl.elytra.ElytraFrequency;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.chunks.ChunkSectionCache;
 import ac.grim.grimac.utils.data.KnownInput;
@@ -84,25 +84,35 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
 
-            if (player.packetStateData.lastFood == health.getFood()
-                    && player.packetStateData.lastHealth == health.getHealth()
-                    && player.packetStateData.lastSaturation == health.getFoodSaturation()
+            if (health.getFood() > 20) {
+                health.setFood(20);
+                event.markForReEncode(true);
+            } else if (health.getFood() < 0) {
+                health.setFood(0);
+                event.markForReEncode(true);
+            }
+
+            byte newFood = (byte) health.getFood();
+            boolean isDead = health.getHealth() <= 0;
+
+            if (player.packetStateData.lastFood == newFood
+                    && !isDead // BadPacketsM needs all packets where the player dies for accuracy
+                    && !player.packetStateData.lastHealthUpdateWasDead
                     && IGNORE_SAME_VALUE_HEALTH_UPDATE)
                 return;
 
-            player.packetStateData.lastFood = health.getFood();
-            player.packetStateData.lastHealth = health.getHealth();
-            player.packetStateData.lastSaturation = health.getFoodSaturation();
+            player.packetStateData.lastFood = newFood;
+            player.packetStateData.lastHealthUpdateWasDead = isDead;
 
             player.sendTransaction();
 
-            if (health.getFood() == 20) { // Split so transaction before packet
+            if (newFood == 20) { // Split so transaction before packet
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> player.food = 20);
             } else { // Split so transaction after packet
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> player.food = health.getFood());
+                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> player.food = newFood);
             }
 
-            if (health.getHealth() <= 0) {
+            if (isDead) {
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                     player.compensatedEntities.self.isDead = true;
                     player.checkManager.get(BadPacketsM.class).onDeath();
@@ -181,7 +191,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.compensatedEntities.self.hasGravity = true;
                     player.playerEntityHasGravity = true;
                     player.packetStateData.knownInput = KnownInput.DEFAULT;
-                    player.checkManager.get(ElytraC.class).exempt = true;
+                    player.checkManager.get(ElytraFrequency.class).exempt = true;
 
                     // 1.19.4 uses current sprinting, older versions use last sprinting
                     if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19_4)) {

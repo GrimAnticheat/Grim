@@ -15,14 +15,14 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 
-@CheckData(name = "MultiInteractB", stableKey = "grim.multiinteract.interact_at_position_changed", description = "Sent multiple entity interaction packets with different hit positions in one tick", experimental = true)
-public class MultiInteractB extends Check implements PacketReceiveListener, PostPredictionListener {
+@CheckData(name = "MultiInteractCursor", stableKey = "grim.multiinteract.interact_at_position_changed", description = "Sent multiple entity interaction packets with different hit positions in one tick")
+public class MultiInteractCursor extends Check implements PacketReceiveListener, PostPredictionListener {
     private static final Verbose V = Verbose.of("pos={f64}, {f64}, {f64}, lastPos={f64}, {f64}, {f64}");
 
     private final ArrayList<FlagData> flags = new ArrayList<>();
     private @Nullable Vector3d lastPos;
 
-    public MultiInteractB(final GrimPlayer player) {
+    public MultiInteractCursor(final GrimPlayer player) {
         super(player);
     }
 

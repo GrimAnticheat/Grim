@@ -8,9 +8,9 @@ import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
-@CheckData(name = "SprintG", stableKey = "grim.sprint.water", description = "Sprinting while in water", experimental = true)
-public class SprintG extends Check implements PostPredictionListener {
-    public SprintG(GrimPlayer player) {
+@CheckData(name = "WaterSprint", stableKey = "grim.sprint.water", description = "Sprinting while in water", experimental = true)
+public class WaterSprint extends Check implements PostPredictionListener {
+    public WaterSprint(GrimPlayer player) {
         super(player);
     }
 

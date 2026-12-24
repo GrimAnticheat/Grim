@@ -13,7 +13,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "VehicleE", stableKey = "grim.vehicle.spoofed_boat", experimental = true, description = "Sent boat paddle states while not in a boat")
+@CheckData(name = "VehicleE", stableKey = "grim.vehicle.spoofed_boat", description = "Sent boat paddle states while not in a boat")
 public class VehicleE extends Check implements PreViaPacketReceiveListener {
     private static final Verbose V = Verbose.of("vehicle=[{entity}|null]");
 

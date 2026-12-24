@@ -12,7 +12,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientClickWindow.WindowClickType;
 
-@CheckData(name = "PacketOrderA", stableKey = "grim.packetorder.window_click_order", description = "Sent pickup and quick-move inventory clicks in an invalid order", experimental = true)
+@CheckData(name = "PacketOrderA", stableKey = "grim.packetorder.window_click_order", description = "Sent pickup and quick-move inventory clicks in an invalid order")
 public class PacketOrderA extends Check implements PacketReceiveListener, PostPredictionListener {
     public PacketOrderA(final GrimPlayer player) {
         super(player);

@@ -61,7 +61,7 @@ public class BaseConfigManager {
                 try {
                     ignoredClientPatterns.add(Pattern.compile(string));
                 } catch (PatternSyntaxException e) {
-                    throw new RuntimeException("Failed to compile client pattern", e);
+                    LogUtil.warn("Detected invalid regex in client-brand.ignored-clients, skipping \"" + string + "\": " + e.getDescription());
                 }
             }
         }

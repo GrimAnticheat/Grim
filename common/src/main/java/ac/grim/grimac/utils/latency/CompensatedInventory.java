@@ -388,7 +388,10 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
             if (items.getWindowId() == 0) { // Player inventory
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                     if (!isPacketInventoryActive) return;
-                    for (int i = 0; i < slots.size(); i++) {
+                    // Mods can add slots to the player's own inventory, Trinkets does. Theirs come after the vanilla
+                    // ones, and SET_SLOT already leaves them alone
+                    int trackedSlots = Math.min(slots.size(), inventory.getSlots().size());
+                    for (int i = 0; i < trackedSlots; i++) {
                         inventory.getSlot(i).set(slots.get(i));
                     }
                     if (items.getCarriedItem().isPresent()) {

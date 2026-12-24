@@ -32,8 +32,8 @@ tasks.named<ShadowJar>("shadowJar") {
         relocate("alexh", "ac.grim.grimac.shaded.maps")
         relocate("it.unimi.dsi.fastutil", "ac.grim.grimac.shaded.fastutil")
         relocate("org.yaml.snakeyaml", "ac.grim.grimac.shaded.snakeyaml")
-        relocate("org.json", "ac.grim.grimac.shaded.json")
-        relocate("org.incendo", "ac.grim.grimac.shaded.incendo")
+        relocate("org.json.simple", "ac.grim.grimac.shaded.json")
+        relocate("org.incendo.cloud", "ac.grim.grimac.shaded.cloud")
         relocate("io.leangen.geantyref", "ac.grim.grimac.shaded.geantyref") // Required by cloud
         relocate("com.zaxxer", "ac.grim.grimac.shaded.zaxxer") // Database history
     }

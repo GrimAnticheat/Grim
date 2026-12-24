@@ -8,11 +8,11 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 
-@CheckData(name = "SprintA", stableKey = "grim.sprint.hunger", description = "Sprinting with too low hunger", setback = 0)
-public class SprintA extends Check implements PostPredictionListener {
+@CheckData(name = "HungerSprint", stableKey = "grim.sprint.hunger", description = "Sprinting with too low hunger", setback = 0)
+public class HungerSprint extends Check implements PostPredictionListener {
     private static final Verbose V = Verbose.of("hunger={uint}");
 
-    public SprintA(GrimPlayer player) {
+    public HungerSprint(GrimPlayer player) {
         super(player);
     }
 
@@ -24,7 +24,7 @@ public class SprintA extends Check implements PostPredictionListener {
         // Players can also sprint if they are on a camel, regardless of their hunger level
         if (player.canFly || EntityTypes.isTypeInstanceOf(player.getVehicleType(), EntityTypes.CAMEL)) return;
 
-        if (player.food <= 6.0F) {
+        if (player.food <= 6) {
             if (player.isSprinting) {
                 flagWithSetback(V.write(verbose()).uint(player.food));
             } else {

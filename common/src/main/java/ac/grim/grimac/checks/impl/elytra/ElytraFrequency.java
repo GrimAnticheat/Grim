@@ -11,13 +11,13 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 
-@CheckData(name = "ElytraC", stableKey = "grim.elytra.too_frequent", description = "Started gliding too frequently")
-public class ElytraC extends Check implements PacketReceiveListener, PostPredictionListener {
+@CheckData(name = "ElytraFrequency", stableKey = "grim.elytra.too_frequent", description = "Started gliding too frequently")
+public class ElytraFrequency extends Check implements PacketReceiveListener, PostPredictionListener {
     private boolean glideThisTick, glideLastTick, setback;
     private int flags;
     public boolean exempt;
 
-    public ElytraC(GrimPlayer player) {
+    public ElytraFrequency(GrimPlayer player) {
         super(player);
     }
 

@@ -13,7 +13,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
 
-@CheckData(name = "PacketOrderN", stableKey = "grim.packetorder.place_use_order", description = "Sent use item and block place packets in an invalid order", experimental = true)
+@CheckData(name = "PacketOrderN", stableKey = "grim.packetorder.place_use_order", description = "Sent use item and block place packets in an invalid order")
 public class PacketOrderN extends BlockPlaceCheck implements PacketReceiveListener, PostPredictionListener, BlockPlaceListener {
     public PacketOrderN(final GrimPlayer player) {
         super(player);

@@ -14,7 +14,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 
 import java.util.ArrayDeque;
 
-@CheckData(name = "PacketOrderK", stableKey = "grim.packetorder.inventory_open_order", description = "Opened, clicked, or closed inventory in the wrong packet order", experimental = true)
+@CheckData(name = "PacketOrderK", stableKey = "grim.packetorder.inventory_open_order", description = "Opened, clicked, or closed inventory in the wrong packet order")
 public class PacketOrderK extends Check implements PacketReceiveListener, PostPredictionListener {
     // Shape index == KIND_* constant value.
     private static final Verbose V = Verbose

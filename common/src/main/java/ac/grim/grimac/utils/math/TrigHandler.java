@@ -42,8 +42,18 @@ public class TrigHandler {
     public Vector3dm getShitMathMovement(Vector3dm wantedMovement, float f, float f2) {
         ClientVersion version = player.getClientVersion();
         float radians = GrimMath.movementInputYawRadians(f2, version);
-        float f3 = version.isNewerThanOrEquals(ClientVersion.V_1_8) ? OptifineFastMath.sin(radians) : LegacyFastMath.sin(radians);
-        float f4 = version.isNewerThanOrEquals(ClientVersion.V_1_8) ? OptifineFastMath.cos(radians) : LegacyFastMath.cos(radians);
+        float f3;
+        float f4;
+        if (version.isNewerThanOrEquals(ClientVersion.V_1_21_11)) {
+            f3 = V1_21_11OptifineFastMath.sin(radians);
+            f4 = V1_21_11OptifineFastMath.cos(radians);
+        } else if (version.isNewerThanOrEquals(ClientVersion.V_1_8)) {
+            f3 = OptifineFastMath.sin(radians);
+            f4 = OptifineFastMath.cos(radians);
+        } else {
+            f3 = LegacyFastMath.sin(radians);
+            f4 = LegacyFastMath.cos(radians);
+        }
 
         float bestTheoreticalX = (float) (f3 * wantedMovement.getZ() + f4 * wantedMovement.getX()) / (f3 * f3 + f4 * f4) / f;
         float bestTheoreticalZ = (float) (-f3 * wantedMovement.getX() + f4 * wantedMovement.getZ()) / (f3 * f3 + f4 * f4) / f;
@@ -103,6 +113,10 @@ public class TrigHandler {
                     : VanillaMath.sin(value);
         }
 
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)) {
+            return V1_21_11OptifineFastMath.sin(value);
+        }
+
         return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8)
                 ? OptifineFastMath.sin(value)
                 : LegacyFastMath.sin(value);
@@ -117,6 +131,10 @@ public class TrigHandler {
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)
                     ? V1_21_11VanillaMath.cos(value)
                     : VanillaMath.cos(value);
+        }
+
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_11)) {
+            return V1_21_11OptifineFastMath.cos(value);
         }
 
         return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8)

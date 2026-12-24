@@ -14,8 +14,8 @@ public class PacketEntityHappyGhast extends PacketEntityTrackXRot {
         super(player, uuid, type, x, y, z, xRot);
         this.trackEntityEquipment = true;
 
-        trackAttribute(ValuedAttribute.ranged(Attributes.FLYING_SPEED, 0.05, 0, 1024));
-        trackAttribute(ValuedAttribute.ranged(Attributes.MOVEMENT_SPEED, 0.05, 0, 1024));
+        trackAttribute(Attributes.FLYING_SPEED, ValuedAttribute.ranged(0.05, 0, 1024));
+        trackAttribute(Attributes.MOVEMENT_SPEED, ValuedAttribute.ranged(0.05, 0, 1024));
     }
 
     public boolean isControllingPassenger() {

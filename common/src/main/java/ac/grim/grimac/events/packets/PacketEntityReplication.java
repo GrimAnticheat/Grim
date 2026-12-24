@@ -333,7 +333,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                             !player.inventory.getHeldItem().is(slot.getItem().getType()) || player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)
                     ) || slot.getSlot() == 45 && !player.inventory.getOffHand().is(slot.getItem().getType())) {
                         InteractionHand hand = slot.getSlot() == 45 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-                        if (hand == player.packetStateData.itemInUseHand) {
+                        if (hand == player.packetStateData.getItemInUseHand()) {
                             player.packetStateData.setSlowedByUsingItem(false);
                         }
 
@@ -358,7 +358,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                         }
                     } else {
                         if (items.getItems().size() > 45 && !player.inventory.getOffHand().is(items.getItems().get(45).getType())) {
-                            if (player.packetStateData.itemInUseHand == InteractionHand.OFF_HAND) {
+                            if (player.packetStateData.isUsingItemInOffHand()) {
                                 player.packetStateData.setSlowedByUsingItem(false);
                             }
 
@@ -368,7 +368,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                         }
 
                         if (!player.inventory.getHeldItem().is(items.getItems().get(player.packetStateData.lastSlotSelected + 36).getType())) {
-                            if (player.packetStateData.itemInUseHand == InteractionHand.MAIN_HAND) {
+                            if (!player.packetStateData.isUsingItemInOffHand()) {
                                 player.packetStateData.setSlowedByUsingItem(false);
                             }
 

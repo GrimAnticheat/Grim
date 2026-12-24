@@ -1,7 +1,7 @@
 package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
-import ac.grim.grimac.checks.impl.elytra.ElytraA;
+import ac.grim.grimac.checks.impl.elytra.ElytraAlreadyGliding;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.data.IntToObjectPair;
 import ac.grim.grimac.utils.data.SprintingState;
@@ -59,7 +59,7 @@ public class PacketEntityAction extends PacketListenerAbstract {
                         return;
                     }
 
-                    player.checkManager.get(ElytraA.class).onStartGliding(event);
+                    player.checkManager.get(ElytraAlreadyGliding.class).onStartGliding(event);
 
                     // Starting fall flying is server sided on 1.14 and below
                     if (player.getClientVersion().isOlderThan(ClientVersion.V_1_15)) return;
