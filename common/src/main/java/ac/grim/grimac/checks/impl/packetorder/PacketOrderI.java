@@ -153,7 +153,7 @@ public class PacketOrderI extends Check implements PacketReceiveListener, PostPr
                         startedDiggingBlock = player.compensatedWorld.getBlock(packet.getBlockPosition());
                     }
                 }
-                case CANCELLED_DIGGING -> cancelledDigging = shouldCheckPlacingWhileDigging();
+                case CANCELLED_DIGGING -> cancelledDigging = shouldCheckPlacingWhileDigging() && !player.packetOrderProcessor.isTeleported();
                 case FINISHED_DIGGING -> digging = shouldCheckPlacingWhileDigging();
             }
         }
