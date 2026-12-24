@@ -41,6 +41,7 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.configuration.client.WrapperConfigClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.*;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
@@ -458,6 +459,22 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
+    public static boolean isNonVanillaPluginMessage(@NotNull PacketReceiveEvent event) {
+        if (event.getPacketType() == PacketType.Play.Client.PLUGIN_MESSAGE) {
+            WrapperPlayClientPluginMessage wrapper = new WrapperPlayClientPluginMessage(event);
+            return isNonVanillaPluginMessageChannel(wrapper.getChannelName());
+        } else if (event.getPacketType() == PacketType.Configuration.Client.PLUGIN_MESSAGE) {
+            WrapperConfigClientPluginMessage wrapper = new WrapperConfigClientPluginMessage(event);
+            return isNonVanillaPluginMessageChannel(wrapper.getChannelName());
+        } else {
+            return false;
+        }
+    }
+
+    public static boolean isNonVanillaPluginMessageChannel(@NotNull String channel) {
+        return !channel.startsWith("minecraft:") && !channel.startsWith("MC|");
+    }
+
     @Override
     public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getConnectionState() != ConnectionState.PLAY) {
@@ -466,6 +483,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
+
+            if (isNonVanillaPluginMessage(event)) return; // we don't care about this packet
+
             player.checkManager.onPacketReceive(event);
             return;
         }
@@ -478,6 +498,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
         if (player == null) return;
+
+        if (isNonVanillaPluginMessage(event)) return; // we don't care about this packet
 
         // Determine if teleport BEFORE we call the pre-prediction vehicle
         if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE) {
