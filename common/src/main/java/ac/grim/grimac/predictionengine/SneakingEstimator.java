@@ -34,14 +34,16 @@ import java.util.List;
 public class SneakingEstimator extends GrimProcessor implements PostPredictionListener {
     @Getter
     private SimpleCollisionBox sneakingPotentialHiddenVelocity = new SimpleCollisionBox();
+    private float speed;
     private List<VectorData> possible = new ArrayList<>();
 
     public SneakingEstimator(GrimPlayer player) {
         super(player);
     }
 
-    public void storePossibleVelocities(List<VectorData> possible) {
+    public void storePossibleVelocities(List<VectorData> possible, float speed) {
         this.possible = possible;
+        this.speed = speed;
     }
 
     @Override
@@ -86,10 +88,11 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         sneakingPotentialHiddenVelocity.maxX *= trueFriction;
         sneakingPotentialHiddenVelocity.maxZ *= trueFriction;
 
-        sneakingPotentialHiddenVelocity.minX = Math.min(-0.15, sneakingPotentialHiddenVelocity.minX);
-        sneakingPotentialHiddenVelocity.minZ = Math.min(-0.15, sneakingPotentialHiddenVelocity.minZ);
-        sneakingPotentialHiddenVelocity.maxX = Math.max(0.15, sneakingPotentialHiddenVelocity.maxX);
-        sneakingPotentialHiddenVelocity.maxZ = Math.max(0.15, sneakingPotentialHiddenVelocity.maxZ);
+        double heldSpeed = Math.max(0.15, getMaxHeldSpeed());
+        sneakingPotentialHiddenVelocity.minX = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minX);
+        sneakingPotentialHiddenVelocity.minZ = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minZ);
+        sneakingPotentialHiddenVelocity.maxX = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxX);
+        sneakingPotentialHiddenVelocity.maxZ = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxZ);
 
         // Now we just have to handle reducing this velocity over ticks so we know when it's being abused
         if (!player.uncertaintyHandler.lastStuckEast.hasOccurredSince(0)) {
@@ -104,5 +107,17 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         if (!player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
             sneakingPotentialHiddenVelocity.maxZ = 0;
         }
+    }
+
+    // Pressing into an edge builds up speed until friction takes as much as the keys add.
+    // It takes swift sneak, speed or ice to get that above 0.15
+    private double getMaxHeldSpeed() {
+        if (!player.lastOnGround || player.wasTouchingWater || player.wasTouchingLava || player.isGliding) return 0;
+
+        // Both keys of a diagonal count in full, up to a length of 1
+        double input = Math.min(1, 0.98 * Math.sqrt(2) * player.sneakingSpeedMultiplier);
+        // Blue ice is at 0.9, attributes could take friction away completely
+        double friction = Math.min(0.91, player.friction);
+        return speed * input * friction / (1 - friction);
     }
 }
