@@ -789,9 +789,8 @@ public class GrimPlayer implements GrimUser {
         // We don't care about ground results here
         if (exemptOnGround()) return false;
 
-        // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
-        if (inputY == -SimpleCollisionBox.COLLISION_EPSILON && collisionY > -SimpleCollisionBox.COLLISION_EPSILON && collisionY <= 0)
-            return false;
+        // Too close to call, the player decides
+        if (Collisions.barelyReachesGround(inputY, collisionY)) return false;
 
         return calculatedOnGround != onGround;
     }
