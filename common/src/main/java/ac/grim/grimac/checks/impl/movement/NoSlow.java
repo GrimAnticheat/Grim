@@ -37,7 +37,7 @@ public class NoSlow extends Check implements PostPredictionListener {
         if (predictionComplete.isChecked() && player.packetStateData.isSlowedByUsingItem()) {
             if (bestOffset > offsetToFlag) {
                 int slot = player.packetStateData.lastSlotSelected;
-                if (player.packetStateData.itemInUseHand == InteractionHand.OFF_HAND) {
+                if (player.packetStateData.isUsingItemInOffHand()) {
                     flagWithSetback();
                 } else if (player.packetStateData.getSlowedByUsingItemSlot() == player.packetStateData.lastSlotSelected) {
                     flaggedMainHandSlotThisTick = slot;
