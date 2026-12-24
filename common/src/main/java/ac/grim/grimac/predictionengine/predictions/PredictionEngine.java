@@ -194,8 +194,6 @@ public class PredictionEngine {
         Objects.requireNonNull(realBeforeCollisionMovement, "realBeforeCollisionMovement");
 
         player.clientVelocity = realBeforeCollisionMovement.clone();
-        player.checkManager.get(SneakingEstimator.class).keepHeldBackVelocity(bestCollisionVel.preUncertainty);
-
         player.predictedVelocity = bestCollisionVel; // Set predicted vel to get the vector types later in the move method
         player.stuckSpeedMultiplier = bestCollisionVel.stuckSpeedMultiplier;
         player.boundingBox = originalBB;
