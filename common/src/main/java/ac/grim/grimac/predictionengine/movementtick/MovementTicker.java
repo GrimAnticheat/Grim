@@ -179,7 +179,7 @@ public class MovementTicker {
         // Fix step movement inside of water
         // Swim hop into step is very unlikely, as step requires y < 0, while swim hop forces y = 0.3
         if (player.inVehicle() && player.clientControlledVerticalCollision && player.uncertaintyHandler.isStepMovement &&
-                (inputVel.getY() <= 0 || player.predictedVelocity.isSwimHop())) {
+                (inputVel.getY() < 0 || player.predictedVelocity.isSwimHop())) {
             calculatedOnGround = true;
         }
 

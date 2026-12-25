@@ -7,6 +7,7 @@ import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.data.VehicleLerp;
 import ac.grim.grimac.utils.enums.BoatEntityStatus;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
@@ -33,6 +34,20 @@ public class PredictionEngineBoat extends PredictionEngine {
         // This does stuff like getting the boat's movement on the water
         player.vehicleData.oldStatus = player.vehicleData.status;
         player.vehicleData.status = getStatus(player);
+    }
+
+    /**
+     * Up to 26.2 the client looks for water before it interpolates the boat, so it's one more step behind
+     */
+    public static void initStatus(GrimPlayer player, VehicleLerp lerp) {
+        final Vector3dm position = lerp.position.clone();
+        if (lerp.steps > 0 && lerp.steps < 3 && player.getClientVersion().isOlderThan(ClientVersion.V_26_3)) {
+            position.subtract(lerp.target.clone().subtract(lerp.position).multiply(1D / lerp.steps));
+        }
+        final SimpleCollisionBox box = player.boundingBox;
+        player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, position.getX(), position.getY(), position.getZ());
+        player.vehicleData.status = getStatus(player);
+        player.boundingBox = box;
     }
 
     private static BoatEntityStatus getStatus(GrimPlayer player) {
@@ -155,7 +170,7 @@ public class PredictionEngineBoat extends PredictionEngine {
             // Boats ignore forward steering, using raw inputs instead,
             // so if a player tries to move in both directions, a packet will
             // show that the player is staying, but the boat will move anyway
-            if (player.vehicleData.vehicleForward == 0) {
+            if (player.vehicleData.vehicleForward == 0 && !player.vehicleData.isMovementHidden) {
                 Vector3dm vector = data.vector.clone();
                 controlBoat(player, vector, true);
                 VectorData result = data.returnNewModified(vector, VectorData.VectorType.InputResult);

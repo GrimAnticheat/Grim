@@ -23,6 +23,7 @@ import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.SetBackData;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.data.VehicleLerp;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityCamel;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHappyGhast;
@@ -32,12 +33,14 @@ import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityTrackXRot;
 import ac.grim.grimac.utils.enums.Pose;
 import ac.grim.grimac.utils.math.GrimMath;
+import ac.grim.grimac.utils.math.Location;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
+import ac.grim.grimac.utils.nmsutil.MainSupportingBlockPosFinder;
 import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.Riptide;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
@@ -108,7 +111,85 @@ public class MovementCheckRunner extends GrimProcessor {
         return glided.distanceSquared(player.actualMovement) < 1e-8 && plain.distanceSquared(player.actualMovement) > 1e-8;
     }
 
+    /**
+     * Moves the vehicle to where the client's interpolation puts it this tick, before it moves by itself
+     */
+    private void tickVehicleLerp(PacketEntity riding, VehicleLerp lerp) {
+        final Vector3dm movement = lerp.lastPosition == null ? new Vector3dm() : lerp.position.clone().subtract(lerp.lastPosition);
+        // 1.21.5+ moves the target along if there's room, 26.3+ only if it moved far enough
+        if (lerp.lastPosition != null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
+            final Vector3dm target = lerp.target.clone().add(movement);
+            if ((movement.lengthSquared() > 1.0E-5F || player.getClientVersion().isOlderThan(ClientVersion.V_26_3))
+                    && Collisions.isEmpty(player, GetBoundingBox.getCollisionBoxForPlayer(player, target.getX(), target.getY(), target.getZ()).expand(-1e-6))) {
+                lerp.target = target;
+            }
+        }
+
+        // It only sends the target if there's at least one more step, we could be one off
+        final Vector3dm sent = new Vector3dm(player.x, player.y, player.z);
+        // After a hidden tick we only know the target as well as we predicted that one
+        final double precision = lerp.steps > 1 ? Math.max(1e-4, Math.min(1e-2, movement.length() * 0.5)) : Math.max(1e-6, movement.length() * 2e-4 + (lerp.lastPosition == null ? 0 : lerp.uncertainty));
+        player.vehicleData.isMovementHidden = lerp.target.distance(sent) < precision && lerp.hiddenTicksLeft-- > 0;
+        if (!player.vehicleData.isMovementHidden) {
+            lerp.steps = 1;
+        } else {
+            // It shows how far the vehicle really got in the last one
+            final Vector3dm error = sent.clone().subtract(lerp.target).setY(0);
+            final double moved = movement.setY(0).lengthSquared();
+            if (moved > 0) {
+                final double friction = GrimMath.clamp(player.clientVelocity.clone().dot(movement) / moved, 0, 1);
+                lerp.position.add(error);
+                player.clientVelocity.add(error.multiply(friction));
+                lerp.uncertainty = 0;
+            }
+            lerp.target = sent;
+            lerp.steps = Math.max(lerp.steps, 2);
+            if (riding.isBoat) {
+                // The player only hands it their keys after its first tick
+                if (lerp.lastPosition == null) player.vehicleData.vehicleForward = player.vehicleData.vehicleHorizontal = 0;
+            } else if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
+                // This is the rotation of the target too, but animals already turned to where the player looks
+                if (riding.isHappyGhast || riding instanceof PacketEntityNautilus) {
+                    lerp.turn(player.yaw, player.vehicleData.playerYaw, riding.isHappyGhast ? 0.08F : 0.5F);
+                    player.yaw = lerp.yaw;
+                } else {
+                    player.yaw = player.vehicleData.playerYaw % 360; // Not wrapped, a full turn apart gives slightly different sines
+                }
+                player.pitch = player.vehicleData.playerPitch * 0.5F;
+            }
+        }
+
+        lerp.step();
+        lerp.lastPosition = lerp.position;
+        setVehicleStart(lerp.position);
+        player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
+    }
+
+    private void setVehicleStart(Vector3dm position) {
+        player.lastX = position.getX();
+        player.lastY = position.getY();
+        player.lastZ = position.getZ();
+        player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.lastY, player.lastZ);
+    }
+
+    private void endVehicleLerpTick(VehicleLerp lerp, boolean wasChecked) {
+        if (lerp.steps <= 0 || !wasChecked) {
+            player.vehicleData.lerp = null;
+            return;
+        }
+
+        // Floating a boat can change lastY
+        lerp.position = player.vehicleData.isMovementHidden
+                ? new Vector3dm(player.lastX, player.lastY, player.lastZ).add(player.predictedVelocity.vector)
+                : new Vector3dm(player.x, player.y, player.z);
+    }
+
     private void handleTeleport(PositionUpdate update) {
+        // This cancels it, but not if it's going there anyway
+        if (player.vehicleData.lerp != null && player.vehicleData.lerp.target.distance(new Vector3dm(player.x, player.y, player.z)) > 1.0E-5F) {
+            player.vehicleData.lerp = null;
+        }
+
         player.lastX = player.x;
         player.lastY = player.y;
         player.lastZ = player.z;
@@ -161,6 +242,7 @@ public class MovementCheckRunner extends GrimProcessor {
     }
 
     private void check(PositionUpdate update) {
+        player.vehicleData.isMovementHidden = false;
         if (update.isTeleport()) {
             handleTeleport(update);
             return;
@@ -220,13 +302,26 @@ public class MovementCheckRunner extends GrimProcessor {
             player.uncertaintyHandler.lastVehicleSwitch.reset();
         }
 
-        if (player.vehicleData.lastDummy) {
+        if (player.vehicleData.lastDummy && player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
             player.clientVelocity.multiply(0.98); // This is vanilla, do not touch
         }
 
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
         if (player.vehicleData.wasVehicleSwitch || player.vehicleData.lastDummy) {
             update.setTeleport(true);
+
+            // The server moved it until now
+            if (riding != null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                if (player.vehicleData.lerp == null) {
+                    player.vehicleData.lerp = riding.takeControl(true);
+                    // It slows down by 2% per tick until the interpolation starts, and that could have been one tick earlier or later
+                    if (riding.isLivingEntity) player.vehicleData.lerp.uncertainty = Math.hypot(player.clientVelocity.getX(), player.clientVelocity.getZ()) * 0.021;
+                }
+                player.lastOnGround = player.vehicleData.lerp.onGround;
+                final Vector3dm position = player.vehicleData.lerp.position;
+                player.mainSupportingBlockData = MainSupportingBlockPosFinder.findMainSupportingBlockPos(player, player.mainSupportingBlockData, null,
+                        GetBoundingBox.getCollisionBoxForPlayer(player, position.getX(), position.getY(), position.getZ()), player.lastOnGround);
+            }
 
             player.vehicleData.lastDummy = false;
             player.vehicleData.wasVehicleSwitch = false;
@@ -273,6 +368,9 @@ public class MovementCheckRunner extends GrimProcessor {
                 return;
             }
         }
+
+        final VehicleLerp lerp = riding == null ? null : player.vehicleData.lerp;
+        if (lerp != null) setVehicleStart(lerp.position);
 
         if (player.isInBed != player.lastInBed) {
             update.setTeleport(true);
@@ -592,27 +690,26 @@ public class MovementCheckRunner extends GrimProcessor {
             // The player and server are both on a version with client controlled entities
             // If either or both of the client server version has server controlled entities
             // The player can't use entities (or the server just checks the entities)
-            if (riding.isBoat) {
-                PlayerBaseTick.doBaseTick(player);
+            // Up to 26.2 they look for water before they interpolate
+            final boolean lerpsFirst = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_3);
+            if (lerp != null && lerpsFirst) tickVehicleLerp(riding, lerp);
+            PlayerBaseTick.doBaseTick(player);
+            final PredictionEngineBoat boatEngine = riding.isBoat ? new PredictionEngineBoat(player) : null;
+            if (lerp != null && !lerpsFirst) tickVehicleLerp(riding, lerp);
+            if (boatEngine != null) {
                 // Speed doesn't affect anything with boat movement
-                new PredictionEngineBoat(player).guessBestMovement(0.1f, player);
+                boatEngine.guessBestMovement(0.1f, player);
             } else if (riding instanceof PacketEntityNautilus) {
-                PlayerBaseTick.doBaseTick(player);
                 new MovementTickerNautilus(player).livingEntityAIStep();
             } else if (riding instanceof PacketEntityCamel) {
-                PlayerBaseTick.doBaseTick(player);
                 new MovementTickerCamel(player).livingEntityAIStep();
             } else if (riding instanceof PacketEntityHappyGhast) {
-                PlayerBaseTick.doBaseTick(player);
                 new MovementTickerHappyGhast(player).livingEntityAIStep();
             } else if (riding instanceof PacketEntityHorse) {
-                PlayerBaseTick.doBaseTick(player);
                 new MovementTickerHorse(player).livingEntityAIStep();
             } else if (riding.getType() == EntityTypes.PIG) {
-                PlayerBaseTick.doBaseTick(player);
                 new MovementTickerPig(player).livingEntityAIStep();
             } else if (riding.getType() == EntityTypes.STRIDER) {
-                PlayerBaseTick.doBaseTick(player);
                 new MovementTickerStrider(player).livingEntityAIStep();
                 MovementTickerStrider.floatStrider(player);
                 Collisions.handleInsideBlocks(player);
@@ -624,6 +721,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
         offset = player.uncertaintyHandler.reduceOffset(offset);
+        if (player.vehicleData.isMovementHidden) offset = 0;
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.
@@ -728,8 +826,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         PredictionEngineRideableUtils.applyPendingJumps(player);
 
-        player.vehicleData.vehicleForward = (float) Math.min(0.98, Math.max(-0.98, player.vehicleData.nextVehicleForward));
-        player.vehicleData.vehicleHorizontal = (float) Math.min(0.98, Math.max(-0.98, player.vehicleData.nextVehicleHorizontal));
+        player.vehicleData.takeNextInput();
 
         player.dashableEntities.tick();
 
@@ -743,6 +840,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.trigHandler.setOffset(offset);
         player.pointThreeEstimator.endOfTickTick();
+        if (lerp != null) endVehicleLerpTick(lerp, wasChecked);
     }
 
     /**

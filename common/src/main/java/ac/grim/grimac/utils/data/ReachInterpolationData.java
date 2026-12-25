@@ -20,6 +20,7 @@ import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.NoCollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
@@ -41,6 +42,8 @@ public class ReachInterpolationData {
     private final GrimPlayer player;
     private final PacketEntity entity;
     public SimpleCollisionBox startingLocation;
+    // Where it started if the client got every packet as early as it could
+    public Vector3dm earliestStart;
     private int interpolationStepsLowBound = 0;
     private int interpolationStepsHighBound = 0;
     private int interpolationSteps = 1;
@@ -50,6 +53,7 @@ public class ReachInterpolationData {
         final boolean unreliableTicking = !player.inVehicle() && player.canSkipTicks();
 
         this.startingLocation = startingLocation;
+        this.earliestStart = startingLocation.min();
         final Vector3d pos = position.getPos();
         this.targetLocation = new SimpleCollisionBox(pos.x, pos.y, pos.z, pos.x, pos.y, pos.z, false);
         this.targetPosition = pos;
@@ -80,11 +84,26 @@ public class ReachInterpolationData {
 
     // While riding entities, there is no interpolation.
     public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox finishedLoc, PacketEntity entity) {
-        this.startingLocation = finishedLoc;
-        this.targetLocation = finishedLoc;
+        this(player, finishedLoc, entity, 1);
+        this.interpolationStepsLowBound = this.interpolationStepsHighBound = 1;
+    }
+
+    // It interpolates, but doesn't go anywhere
+    public ReachInterpolationData(GrimPlayer player, SimpleCollisionBox location, PacketEntity entity, int steps) {
+        this.startingLocation = location;
+        this.earliestStart = location.min();
+        this.targetLocation = location;
         this.targetPosition = null;
         this.entity = entity;
         this.player = player;
+        this.interpolationSteps = steps;
+    }
+
+    // Only one of the possible locations, this doesn't mix two of them
+    public Vector3dm getEarliestLocation() {
+        if (targetPosition == null) return earliestStart.clone();
+        final Vector3dm movement = new Vector3dm(targetPosition.x, targetPosition.y, targetPosition.z).subtract(earliestStart);
+        return movement.multiply((double) interpolationStepsHighBound / getInterpolationSteps()).add(earliestStart);
     }
 
     public SimpleCollisionBox getTargetLocation() {

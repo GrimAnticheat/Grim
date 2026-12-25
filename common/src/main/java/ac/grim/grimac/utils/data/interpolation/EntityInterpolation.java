@@ -3,6 +3,7 @@ package ac.grim.grimac.utils.data.interpolation;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
 import org.jetbrains.annotations.Nullable;
@@ -20,6 +21,11 @@ public interface EntityInterpolation {
     void reset(SimpleCollisionBox position);
 
     SimpleCollisionBox position();
+
+    // If the client got every packet as early as it could, null if we only know the possible positions
+    default @Nullable Vector3dm earliestPosition() {
+        return null;
+    }
 
     default SimpleCollisionBox hitbox(GrimPlayer player, PacketEntity entity) {
         SimpleCollisionBox hitbox = position();
