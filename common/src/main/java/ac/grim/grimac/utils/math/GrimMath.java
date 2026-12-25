@@ -14,6 +14,13 @@ public class GrimMath {
     private static final float DEGREES_TO_RADIANS = (float) Math.PI / 180f;
 
     @Contract(pure = true)
+    public static float wrapDegrees(float degrees) {
+        float wrapped = degrees % 360;
+        if (wrapped >= 180) return wrapped - 360;
+        return wrapped < -180 ? wrapped + 360 : wrapped;
+    }
+
+    @Contract(pure = true)
     public static double gcd(double a, double b) {
         if (a == 0) return 0;
 

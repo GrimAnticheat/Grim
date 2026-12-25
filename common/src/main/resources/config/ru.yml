@@ -177,6 +177,44 @@ IllegalFastSwapBack:
     sample-size: 10
     min-fast-swaps: 6
 
+TriggerBot:
+    min-samples: 20
+    max-mean-delay-ticks: 1.0
+    max-variance: 0.5
+    max-early-rate: 0.05
+
+AutoClicker:
+    min-samples: 200
+    max-deviation-ticks: 0.3
+    max-aligned-deviation-ticks: 0.1
+
+AimAssist:
+    min-samples: 60
+    min-off-grid-rate-near-target: 0.6
+    max-off-grid-rate-elsewhere: 0.1
+    max-tracking-error: 0.05
+
+AngleRetentionFailure:
+    sample-size: 20
+    min-snaps: 8
+    min-snap-angle: 20.0
+    max-return-angle: 3.0
+
+AutoShieldBreaker:
+    min-samples: 8
+    min-fast: 6
+    max-reaction-ticks: 2
+    max-variance: 0.5
+
+StunSlam:
+    min-samples: 10
+    max-mean-delay-ticks: 1.0
+    max-deviation-ticks: 0.3
+
+AutoJumpReset:
+    min-samples: 30
+    min-rate: 0.95
+
 Reach:
     # На сколько мы должны расширить хитбоксы? 0.0005 должно определять 3.0005+ дополнительное достижение
     #

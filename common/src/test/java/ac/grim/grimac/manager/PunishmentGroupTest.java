@@ -2,7 +2,7 @@ package ac.grim.grimac.manager;
 
 import ac.grim.grimac.api.AbstractCheck;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.impl.combat.IllegalFastSwapBack;
+import ac.grim.grimac.checks.impl.combat.*;
 import ac.grim.grimac.checks.impl.packetorder.PostActionSlot;
 import ac.grim.grimac.checks.impl.packetorder.PostMovementAttack;
 import ac.grim.grimac.checks.impl.packetorder.PostMovementSlot;
@@ -18,12 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 class PunishmentGroupTest {
-    private static final Map<Class<?>, Set<String>> EXPECTED = Map.of(
-            PostActionSlot.class, Set.of("Post"),
-            PostMovementSlot.class, Set.of("Post"),
-            PostMovementAttack.class, Set.of("Post"),
-            PostMovementUse.class, Set.of("Post"),
-            IllegalFastSwapBack.class, Set.of("ModernCombat"));
+    private static final Map<Class<?>, Set<String>> EXPECTED = Map.ofEntries(
+            Map.entry(PostActionSlot.class, Set.of("Post")),
+            Map.entry(PostMovementSlot.class, Set.of("Post")),
+            Map.entry(PostMovementAttack.class, Set.of("Post")),
+            Map.entry(PostMovementUse.class, Set.of("Post")),
+            Map.entry(IllegalFastSwapBack.class, Set.of("ModernCombat")),
+            Map.entry(TriggerBot.class, Set.of("ModernCombat")),
+            Map.entry(AutoClicker.class, Set.of("Autoclicker")),
+            Map.entry(AimAssist.class, Set.of("ModernCombat")),
+            Map.entry(AngleRetentionFailure.class, Set.of("ModernCombat")),
+            Map.entry(AutoShieldBreaker.class, Set.of("ModernCombat")),
+            Map.entry(StunSlam.class, Set.of("ModernCombat")),
+            Map.entry(AutoJumpReset.class, Set.of("ModernCombat")));
 
     @ParameterizedTest
     @ValueSource(strings = {"de", "en", "es", "fr", "it", "ja", "nl", "pt", "ru", "tr", "zh"})

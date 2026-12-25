@@ -55,6 +55,7 @@ import ac.grim.grimac.utils.anticheat.update.*;
 import ac.grim.grimac.utils.latency.CompensatedCameraEntity;
 import ac.grim.grimac.utils.latency.CompensatedCooldown;
 import ac.grim.grimac.utils.latency.CompensatedFireworks;
+import ac.grim.grimac.utils.combat.CombatTracker;
 import ac.grim.grimac.utils.latency.CompensatedInventory;
 import ac.grim.grimac.utils.team.TeamHandler;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
@@ -114,6 +115,7 @@ public class CheckManager implements BasicReloadable {
                 .put(PacketWorldBorder.class, new PacketWorldBorder(player))
                 .put(TeamHandler.class, new TeamHandler(player))
                 .put(ClientBrand.class, new ClientBrand(player))
+                .put(CombatTracker.class, new CombatTracker(player))
 
                 // aim
                 .put(AimModulo360.class, new AimModulo360(player))
@@ -171,6 +173,13 @@ public class CheckManager implements BasicReloadable {
                 .put(SelfInteract.class, new SelfInteract(player))
                 .put(FastStab.class, new FastStab(player))
                 .put(IllegalFastSwapBack.class, new IllegalFastSwapBack(player))
+                .put(TriggerBot.class, new TriggerBot(player))
+                .put(AutoClicker.class, new AutoClicker(player))
+                .put(AimAssist.class, new AimAssist(player))
+                .put(AngleRetentionFailure.class, new AngleRetentionFailure(player))
+                .put(AutoShieldBreaker.class, new AutoShieldBreaker(player))
+                .put(StunSlam.class, new StunSlam(player))
+                .put(AutoJumpReset.class, new AutoJumpReset(player))
 
                 // crash
                 .put(CrashA.class, new CrashA(player))

@@ -89,6 +89,7 @@ Punishments:
       - "Place"
       - "Baritone"
       - "Break"
+      - "!AutoShieldBreaker"
       - "TransactionOrder"
       - "Elytra"
       - "Chat"
@@ -102,6 +103,12 @@ Punishments:
     remove-violations-after: 300
     checks:
       - "IllegalFastSwapBack"
+      - "TriggerBot"
+      - "AimAssist"
+      - "AngleRetentionFailure"
+      - "AutoShieldBreaker"
+      - "StunSlam"
+      - "AutoJumpReset"
     commands:
       - "1:1 [alert]"
       - "1:1 [log]"
@@ -110,6 +117,7 @@ Punishments:
     checks:
       - "Interact"
       - "Aim"
+      - "!AimAssist"
       - "FastStab"
     commands:
       - "20:40 [alert]"

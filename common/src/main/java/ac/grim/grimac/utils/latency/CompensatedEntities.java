@@ -225,6 +225,10 @@ public class CompensatedEntities {
             packetEntity = new PacketEntity(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
         }
 
+        if (EntityTypes.PLAYER.equals(entityType)) {
+            packetEntity.trackEntityEquipment = true;
+        }
+
         entityMap.put(entityID, packetEntity);
         return packetEntity;
     }
@@ -252,6 +256,10 @@ public class CompensatedEntities {
         // Only affects entities extending AgeableMob (horses, pigs, striders, tamables, etc.)
         final int ageableOffset = PacketEvents.getAPI().getServerManager().getVersion()
                 .isNewerThanOrEquals(ServerVersion.V_26_1) ? 1 : 0;
+
+        if (entity.getType() == EntityTypes.PLAYER) {
+            updateActiveHand(entity, watchableObjects);
+        }
 
         if (entity.isAgeable) {
             int id;
@@ -577,6 +585,28 @@ public class CompensatedEntities {
             if (skeletonTypeObject != null && skeletonTypeObject.getValue() instanceof Byte skeletonType) {
                 skeleton.isWitherSkeleton = skeletonType == 1;
             }
+        }
+    }
+
+    private static void updateActiveHand(PacketEntity entity, List<EntityData<?>> watchableObjects) {
+        final ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
+        if (version.isOlderThan(ServerVersion.V_1_9)) return;
+
+        final int id;
+        if (version.isOlderThanOrEquals(ServerVersion.V_1_9_4)) {
+            id = 5;
+        } else if (version.isOlderThanOrEquals(ServerVersion.V_1_13_2)) {
+            id = 6;
+        } else if (version.isOlderThanOrEquals(ServerVersion.V_1_16_5)) {
+            id = 7;
+        } else {
+            id = 8;
+        }
+
+        EntityData<?> handStates = WatchableIndexUtil.getIndex(watchableObjects, id);
+        if (handStates != null && handStates.getValue() instanceof Byte states) {
+            entity.usingItem = (states & 0x01) != 0;
+            entity.usingOffHand = (states & 0x02) != 0;
         }
     }
 

@@ -36,6 +36,8 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import io.github.retrooper.packetevents.impl.netty.NettyManagerImpl;
+import org.mockito.MockSettings;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -63,6 +65,7 @@ public final class CheckHarness implements AutoCloseable {
         ServerManager serverManager = mock(ServerManager.class);
         when(api.getServerManager()).thenReturn(serverManager);
         when(serverManager.getVersion()).thenReturn(server);
+        when(api.getNettyManager()).thenReturn(new NettyManagerImpl());
         when(api.getSettings()).thenReturn(new PacketEventsSettings());
         when(api.getLogManager()).thenReturn(mock(LogManager.class));
         PacketEvents.setAPI(api);
@@ -110,7 +113,15 @@ public final class CheckHarness implements AutoCloseable {
     }
 
     public <T extends Check> T add(Class<T> type) throws ReflectiveOperationException {
-        T check = withConfig(() -> mock(type, withSettings().useConstructor(player).defaultAnswer(CALLS_REAL_METHODS)));
+        return add(type, withSettings());
+    }
+
+    public <T extends Check> T addStubOnly(Class<T> type) throws ReflectiveOperationException {
+        return add(type, withSettings().stubOnly());
+    }
+
+    private <T extends Check> T add(Class<T> type, MockSettings settings) throws ReflectiveOperationException {
+        T check = withConfig(() -> mock(type, settings.useConstructor(player).defaultAnswer(CALLS_REAL_METHODS)));
         check.setEnabled(true);
         doAnswer(call -> {
             Verbose.Writer writer = call.getArgument(0);
@@ -122,6 +133,10 @@ public final class CheckHarness implements AutoCloseable {
         when(checkManager.get(type)).thenReturn(check);
         processors.add(check);
         return check;
+    }
+
+    public void add(GrimProcessor processor) {
+        processors.add(processor);
     }
 
     public int flags(Check check) {

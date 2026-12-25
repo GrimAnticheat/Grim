@@ -16,6 +16,9 @@ import java.util.logging.Logger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ModernCombatConfigUpgradeTest {
+    private static final Set<String> SECTIONS = Set.of("IllegalFastSwapBack", "TriggerBot", "AutoClicker", "AimAssist",
+            "AngleRetentionFailure", "AutoShieldBreaker", "StunSlam", "AutoJumpReset");
+
     @ParameterizedTest
     @ValueSource(strings = {"de", "en", "es", "fr", "it", "ja", "nl", "pl", "pt", "ro", "ru", "tr", "zh"})
     void upgradingFromVersionElevenAddsDefaultsAndKeepsChanges(String language, @TempDir Path directory) throws Exception {
@@ -23,12 +26,12 @@ class ModernCombatConfigUpgradeTest {
         try (InputStream stream = GrimConfigSpecs.class.getResourceAsStream("/config/" + language + ".yml")) {
             bundled = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
-        String old = bundled.replaceFirst("(?m)^IllegalFastSwapBack:\\n(?: {4}.*\\n)+\\n", "")
+        String old = bundled.replaceFirst("(?m)^IllegalFastSwapBack:\\n(?:(?! *#|Reach:).*\\n)+", "")
                 .replaceFirst("(?m)^config-version: 12", "config-version: 11")
                 .replaceFirst("(?m)^experimental-checks: false", "experimental-checks: true");
         Map<String, Object> before = new Yaml().load(old);
         assertEquals(11, before.get("config-version"));
-        assertEquals(false, before.containsKey("IllegalFastSwapBack"));
+        for (String section : SECTIONS) assertEquals(false, before.containsKey(section), section);
 
         Path config = directory.resolve("config.yml");
         Files.writeString(config, old);
@@ -39,7 +42,9 @@ class ModernCombatConfigUpgradeTest {
         assertEquals(true, after.get("experimental-checks"));
         assertEquals(Map.of("max-swap-ms", 5, "skip-if-packet-gap-over-ms", 75, "sample-size", 10, "min-fast-swaps", 6),
                 after.get("IllegalFastSwapBack"));
-        after.keySet().removeAll(Set.of("config-version", "IllegalFastSwapBack"));
+        for (String section : SECTIONS) assertEquals(new Yaml().<Map<String, Object>>load(bundled).get(section), after.get(section));
+        after.keySet().removeAll(SECTIONS);
+        after.remove("config-version");
         before.remove("config-version");
         assertEquals(before, after);
     }

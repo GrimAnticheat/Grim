@@ -27,6 +27,7 @@ import com.github.retrooper.packetevents.protocol.attribute.Attribute;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
@@ -64,6 +65,8 @@ public class PacketEntity extends TypedPacketEntity {
     private EntityInterpolation interpolation;
     private Object2IntMap<PotionType> potionsMap = null;
     public boolean trackEntityEquipment = false;
+    public boolean usingItem = false;
+    public boolean usingOffHand = false;
     private EnumMap<EquipmentSlot, ItemStack> equipment = null;
     public Pose currentPose = Pose.STANDING;
     public Pose transitionalPose = null;
@@ -303,6 +306,10 @@ public class PacketEntity extends TypedPacketEntity {
         }
 
         return equipment.getOrDefault(slot, ItemStack.EMPTY);
+    }
+
+    public boolean isBlockingWithShield() {
+        return usingItem && getItemBySlot(usingOffHand ? EquipmentSlot.OFF_HAND : EquipmentSlot.MAIN_HAND).getType() == ItemTypes.SHIELD;
     }
 
     public boolean hasItemInSlot(EquipmentSlot slot) {
