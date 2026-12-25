@@ -701,7 +701,8 @@ public class MovementCheckRunner extends GrimProcessor {
             player.isSneaking = oldSneaking;
         }
 
-        player.riptideSpinAttackTicks--;
+        // Has to stop somewhere, it is a byte and would be positive again after 128 ticks
+        if (player.riptideSpinAttackTicks >= 0) player.riptideSpinAttackTicks--;
         if (player.predictedVelocity.isTrident())
             player.riptideSpinAttackTicks = 20;
 
