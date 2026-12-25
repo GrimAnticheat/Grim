@@ -236,6 +236,10 @@ AutoJumpReset:
     min-samples: 30
     min-rate: 0.95
 
+CombatML:
+    window-history: 8
+    min-suspicious-windows: 5
+
 ml:
     recorder:
         # Saves fight data to plugins/GrimAC/ml on this server only

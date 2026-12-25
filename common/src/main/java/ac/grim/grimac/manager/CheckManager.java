@@ -182,6 +182,7 @@ public class CheckManager implements BasicReloadable {
                 .put(AutoShieldBreaker.class, new AutoShieldBreaker(player))
                 .put(StunSlam.class, new StunSlam(player))
                 .put(AutoJumpReset.class, new AutoJumpReset(player))
+                .put(CombatML.class, new CombatML(player))
 
                 // crash
                 .put(CrashA.class, new CrashA(player))

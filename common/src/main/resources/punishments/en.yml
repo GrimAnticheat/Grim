@@ -115,6 +115,7 @@ Punishments:
       - "AutoShieldBreaker"
       - "StunSlam"
       - "AutoJumpReset"
+      - "CombatML"
     commands:
       - "1:1 [alert]"
       - "1:1 [log]"

@@ -1,6 +1,8 @@
 package ac.grim.grimac.ml;
 
+import ac.grim.grimac.testing.LoggerStub;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.yaml.snakeyaml.Yaml;
@@ -27,10 +29,17 @@ class RecordingStoreTest {
     @TempDir
     private Path root;
     private RecordingStore store;
+    private LoggerStub logger;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        logger = new LoggerStub();
+    }
 
     @AfterEach
-    void close() {
+    void close() throws Exception {
         if (store != null) store.shutdown();
+        logger.close();
     }
 
     private static byte[] window(int ticks, int seed) {

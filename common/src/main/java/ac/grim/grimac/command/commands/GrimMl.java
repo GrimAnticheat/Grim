@@ -2,6 +2,7 @@ package ac.grim.grimac.command.commands;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.command.BuildableCommand;
+import ac.grim.grimac.ml.CombatModel;
 import ac.grim.grimac.ml.CombatRecorder;
 import ac.grim.grimac.ml.MlManager;
 import ac.grim.grimac.ml.RecordingLabel;
@@ -112,9 +113,15 @@ public class GrimMl implements BuildableCommand {
 
     private void handleStatus(@NotNull CommandContext<Sender> context) {
         Sender sender = context.sender();
+        MlManager manager = GrimAPI.INSTANCE.getMlManager();
+        CombatModel model = manager.getModel();
+        if (model == null) {
+            send(sender, "ml-model-missing");
+        } else {
+            send(sender, "ml-model-loaded", "%id%", model.version(), "%dropped%", Long.toString(manager.getDroppedScores()));
+        }
         RecordingStore store = getStore(sender);
         if (store == null) return;
-        MlManager manager = GrimAPI.INSTANCE.getMlManager();
         RecordingStore.Status status = store.status();
         send(sender, "ml-status",
                 "%active%", Integer.toString(store.activeCount()),

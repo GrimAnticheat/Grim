@@ -30,6 +30,7 @@ class PunishmentGroupTest {
             Map.entry(AngleRetentionFailure.class, Set.of("ModernCombat")),
             Map.entry(AutoShieldBreaker.class, Set.of("ModernCombat")),
             Map.entry(StunSlam.class, Set.of("ModernCombat")),
+            Map.entry(CombatML.class, Set.of("ModernCombat")),
             Map.entry(AutoJumpReset.class, Set.of("ModernCombat")));
 
     @ParameterizedTest

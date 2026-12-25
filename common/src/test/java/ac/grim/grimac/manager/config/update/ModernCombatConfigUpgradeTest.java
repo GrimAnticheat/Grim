@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ModernCombatConfigUpgradeTest {
     private static final Set<String> SECTIONS = Set.of("IllegalFastSwapBack", "TriggerBot", "AutoClicker", "AimAssist",
-            "AngleRetentionFailure", "AutoShieldBreaker", "StunSlam", "AutoJumpReset", "ml");
+            "AngleRetentionFailure", "AutoShieldBreaker", "StunSlam", "AutoJumpReset", "CombatML", "ml");
 
     @ParameterizedTest
     @ValueSource(strings = {"de", "en", "es", "fr", "it", "ja", "nl", "pl", "pt", "ro", "ru", "tr", "zh"})

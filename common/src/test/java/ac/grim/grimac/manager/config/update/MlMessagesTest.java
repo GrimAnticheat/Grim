@@ -18,7 +18,7 @@ class MlMessagesTest {
         Map<String, Object> messages = load(language);
         assertEquals(GrimConfigSpecs.messages().latestVersion, messages.get("config-version"));
         assertEquals(mlMessages(load("en")), mlMessages(messages));
-        assertEquals(11, mlMessages(messages).size());
+        assertEquals(13, mlMessages(messages).size());
         assertEquals(4, ((List<?>) messages.get("help")).stream().filter(line -> line.toString().startsWith("/grim ml ")).count());
     }
 
