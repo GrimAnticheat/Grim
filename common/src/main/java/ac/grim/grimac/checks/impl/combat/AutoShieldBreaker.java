@@ -101,11 +101,11 @@ public class AutoShieldBreaker extends CombatCheck {
 
     @Override
     public void onReload(@NotNull ConfigManager config) {
-        int samples = Math.max(5, config.getIntElse(getConfigName() + ".min-samples", 8));
+        int samples = Math.max(5, config.getIntElse(getConfigName() + ".min-samples", 10));
         reactions = new SampleWindow(samples);
         hitDelays = new SampleWindow(samples);
-        minFast = Math.min(samples, Math.max(3, config.getIntElse(getConfigName() + ".min-fast", 6)));
-        maxReaction = config.getIntElse(getConfigName() + ".max-reaction-ticks", 2);
+        minFast = Math.min(samples, Math.max(3, config.getIntElse(getConfigName() + ".min-fast", 8)));
+        maxReaction = config.getIntElse(getConfigName() + ".max-reaction-ticks", 1);
         maxVariance = config.getDoubleElse(getConfigName() + ".max-variance", 0.5);
     }
 }

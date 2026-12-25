@@ -205,9 +205,9 @@ AngleRetentionFailure:
     max-return-angle: 3.0
 
 AutoShieldBreaker:
-    min-samples: 8
-    min-fast: 6
-    max-reaction-ticks: 2
+    min-samples: 10
+    min-fast: 8
+    max-reaction-ticks: 1
     max-variance: 0.5
 
 StunSlam:

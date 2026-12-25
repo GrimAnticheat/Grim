@@ -165,7 +165,7 @@ class CombatAutomationTest {
     @Test
     void instantShieldBreaksFlag() throws Exception {
         try (CombatScenario<AutoShieldBreaker> s = new CombatScenario<>(AutoShieldBreaker.class, 1)) {
-            for (int i = 0; i < 7; i++) breakShield(s, 15, i % 3, 1, 1);
+            for (int i = 0; i < 9; i++) breakShield(s, 15, i % 2, 1, 1);
             assertEquals(0, s.flags());
             breakShield(s, 15, 1, 1, 1);
             assertEquals(1, s.flags());

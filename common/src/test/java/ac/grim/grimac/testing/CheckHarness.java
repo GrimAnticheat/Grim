@@ -53,10 +53,11 @@ import static org.mockito.Mockito.*;
 public final class CheckHarness implements AutoCloseable {
     public final GrimPlayer player = mock(GrimPlayer.class);
     private final PacketEventsAPI<?> previousApi = PacketEvents.getAPI();
-    private final CheckManager checkManager = mock(CheckManager.class);
+    private final CheckManager checkManager = mock(CheckManager.class, withSettings().stubOnly());
     private final ServerVersion serverVersion;
     private final List<GrimProcessor> processors = new ArrayList<>();
     private final Map<Check, Integer> flags = new IdentityHashMap<>();
+    private final Map<PacketTypeCommon, PacketReceiveEvent> events = new IdentityHashMap<>();
     private boolean reliable = true;
 
     public CheckHarness(ClientVersion client, ServerVersion server) throws ReflectiveOperationException {
@@ -71,9 +72,9 @@ public final class CheckHarness implements AutoCloseable {
         PacketEvents.setAPI(api);
         VerboseCodecs.ensureRegistered();
 
-        CompensatedCameraEntity camera = mock(CompensatedCameraEntity.class);
+        CompensatedCameraEntity camera = mock(CompensatedCameraEntity.class, withSettings().stubOnly());
         when(camera.isSelf()).thenReturn(true);
-        CompensatedWorld world = mock(CompensatedWorld.class);
+        CompensatedWorld world = mock(CompensatedWorld.class, withSettings().stubOnly());
         when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         set(GrimPlayer.class, player, "cameraEntity", camera);
         set(GrimPlayer.class, player, "compensatedWorld", world);
@@ -139,6 +140,10 @@ public final class CheckHarness implements AutoCloseable {
         processors.add(processor);
     }
 
+    public void forgetCalls() {
+        clearInvocations(player);
+    }
+
     public int flags(Check check) {
         return flags.getOrDefault(check, 0);
     }
@@ -152,13 +157,19 @@ public final class CheckHarness implements AutoCloseable {
     }
 
     public PacketReceiveEvent event(PacketTypeCommon type, PacketWrapper<?> wrapper) {
-        PacketReceiveEvent event = mock(PacketReceiveEvent.class);
-        when(event.getUser()).thenReturn(mock(User.class));
+        PacketReceiveEvent event = events.computeIfAbsent(type, this::createEvent);
+        event.setLastUsedWrapper(wrapper);
+        return event;
+    }
+
+    private PacketReceiveEvent createEvent(PacketTypeCommon type) {
+        User user = mock(User.class, withSettings().stubOnly());
+        PacketReceiveEvent event = mock(PacketReceiveEvent.class, withSettings().stubOnly());
+        when(event.getUser()).thenReturn(user);
         when(event.getServerVersion()).thenReturn(serverVersion);
         when(event.getPacketType()).thenReturn(type);
         when(event.getLastUsedWrapper()).thenCallRealMethod();
         doCallRealMethod().when(event).setLastUsedWrapper(any());
-        event.setLastUsedWrapper(wrapper);
         return event;
     }
 

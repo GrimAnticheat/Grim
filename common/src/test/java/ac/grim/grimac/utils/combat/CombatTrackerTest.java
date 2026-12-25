@@ -1,23 +1,14 @@
 package ac.grim.grimac.utils.combat;
 
-import ac.grim.grimac.checks.impl.aim.processor.AimProcessor;
-import ac.grim.grimac.manager.AttackCooldownHandler;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.testing.CheckHarness;
-import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
-import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.testing.CombatWorld;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
-import ac.grim.grimac.utils.latency.CompensatedEntities;
-import ac.grim.grimac.utils.latency.CompensatedInventory;
-import ac.grim.grimac.utils.math.TrigHandler;
-import ac.grim.grimac.utils.math.Vector3dm;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
-import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -34,17 +25,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class CombatTrackerTest {
+    private CombatWorld world;
     private CheckHarness harness;
     private GrimPlayer player;
     private PacketEntity target;
-    private CompensatedInventory inventory;
     private CombatTracker tracker;
 
     @BeforeEach
@@ -53,47 +43,16 @@ class CombatTrackerTest {
     }
 
     private void create(ServerVersion version) throws Exception {
-        harness = new CheckHarness(ClientVersion.V_1_21_4, version);
-        player = harness.player;
-        EntityType playerType = EntityTypes.PLAYER;
-        ItemStack empty = ItemStack.EMPTY;
-        target = mock(PacketEntity.class);
-        inventory = mock(CompensatedInventory.class);
-        CompensatedEntities entities = mock(CompensatedEntities.class);
-        AttackCooldownHandler cooldown = mock(AttackCooldownHandler.class);
-        CheckHarness.set(GrimPlayer.class, player, "compensatedEntities", entities);
-        CheckHarness.set(CompensatedEntities.class, entities, "player", player);
-        CheckHarness.set(GrimPlayer.class, player, "inventory", inventory);
-        CheckHarness.set(GrimPlayer.class, player, "attackCooldown", cooldown);
-        CheckHarness.set(GrimPlayer.class, player, "trigHandler", new TrigHandler(player));
-        player.predictedVelocity = new VectorData(new Vector3dm(), VectorData.VectorType.Normal);
-        AimProcessor aim = new AimProcessor(player);
-        when(player.checkManager.get(AimProcessor.class)).thenReturn(aim);
-        when(player.isExperimentalChecks()).thenReturn(true);
-        when(player.getEyeHeight()).thenReturn(1.62);
-        when(player.getPossibleEyeHeights()).thenReturn(new double[]{1.62});
-        when(inventory.getHeldItem()).thenReturn(empty);
-        when(entities.getEntity(7)).thenReturn(target);
-        when(target.getType()).thenReturn(playerType);
-        when(target.getAttribute(any())).thenReturn(Optional.empty());
-        moveTarget(3, 0);
-        tracker = CheckHarness.withConfig(() -> new CombatTracker(player));
-        harness.add(tracker);
+        world = new CombatWorld(ClientVersion.V_1_21_4, version);
+        harness = world.harness;
+        player = world.player;
+        target = world.target;
+        tracker = world.tracker;
     }
 
     @AfterEach
     void close() {
         harness.close();
-    }
-
-    private void moveTarget(double z, double uncertainty) {
-        when(target.getPossibleCollisionBoxes()).thenAnswer(call ->
-                new SimpleCollisionBox(-0.3 - uncertainty, 0, z - 0.3 - uncertainty, 0.3 + uncertainty, 1.8, z + 0.3 + uncertainty, false));
-    }
-
-    private void hold(ItemType type) {
-        ItemStack stack = ItemStack.builder().type(type).amount(1).build();
-        when(inventory.getHeldItem()).thenReturn(stack);
     }
 
     private CombatTick tick() {
@@ -111,7 +70,7 @@ class CombatTrackerTest {
         player.yaw = 7;
         assertEquals(RayState.UNCERTAIN, tick().ray);
         player.yaw = 0;
-        moveTarget(3, 0.4);
+        world.moveTarget(3, 0.4);
         assertEquals(RayState.UNCERTAIN, tick().ray);
     }
 
@@ -130,14 +89,14 @@ class CombatTrackerTest {
     @Test
     void recordsShieldBreaksAndSmashes() {
         when(target.isBlockingWithShield()).thenReturn(true);
-        hold(ItemTypes.DIAMOND_AXE);
+        world.hold(ItemTypes.DIAMOND_AXE);
         harness.attack();
         CombatTick axe = tick();
         assertTrue(axe.axeHitOnShield);
         assertTrue(axe.targetBlocking);
         assertFalse(axe.maceSmash);
 
-        hold(ItemTypes.MACE);
+        world.hold(ItemTypes.MACE);
         player.fallDistance = 3;
         harness.attack();
         CombatTick mace = tick();
@@ -163,7 +122,7 @@ class CombatTrackerTest {
 
         harness.attack();
         assertTrue(tick().hasTarget);
-        moveTarget(20, 0);
+        world.moveTarget(20, 0);
         harness.move();
         harness.endTick();
         assertEquals(0, tracker.getHistory().size());
