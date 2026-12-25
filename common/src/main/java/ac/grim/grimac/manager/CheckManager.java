@@ -170,6 +170,7 @@ public class CheckManager implements BasicReloadable {
                 .put(MultiInteractTarget.class, new MultiInteractTarget(player))
                 .put(SelfInteract.class, new SelfInteract(player))
                 .put(FastStab.class, new FastStab(player))
+                .put(IllegalFastSwapBack.class, new IllegalFastSwapBack(player))
 
                 // crash
                 .put(CrashA.class, new CrashA(player))
@@ -216,6 +217,10 @@ public class CheckManager implements BasicReloadable {
 
                 // packetorder
                 .put(Post.class, new Post(player))
+                .put(PostActionSlot.class, new PostActionSlot(player))
+                .put(PostMovementSlot.class, new PostMovementSlot(player))
+                .put(PostMovementAttack.class, new PostMovementAttack(player))
+                .put(PostMovementUse.class, new PostMovementUse(player))
                 .put(PacketOrderA.class, new PacketOrderA(player))
                 .put(PacketOrderB.class, new PacketOrderB(player))
                 .put(PacketOrderC.class, new PacketOrderC(player))

@@ -87,6 +87,13 @@ Punishments:
       - "1:1 [log]"
       - "20:10 [webhook]"
       - "20:10 [proxy]"
+  ModernCombat:
+    remove-violations-after: 300
+    checks:
+      - "IllegalFastSwapBack"
+    commands:
+      - "1:1 [alert]"
+      - "1:1 [log]"
   Combat:
     remove-violations-after: 300
     checks:

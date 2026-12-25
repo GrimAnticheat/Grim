@@ -192,6 +192,12 @@ PacketOrderI:
     # 如果玩家因使用1.7动画模组而误判，则启用此项
     exempt-placing-while-digging: false
 
+IllegalFastSwapBack:
+    max-swap-ms: 5
+    skip-if-packet-gap-over-ms: 75
+    sample-size: 10
+    min-fast-swaps: 6
+
 Reach:
     threshold: 0.0005
     # 我们应该将实体碰撞箱扩大多少？ 0.0005 应该检测到 3.0005+ reach
@@ -265,4 +271,4 @@ max-ping-firework-boost: 1000
 update-permission-ticks: -1
 
 config-flavor: V2
-config-version: 11
+config-version: 12

@@ -18,6 +18,9 @@
  <br>
 </div>
 
+> **Modified version.** This is a fork of [GrimAC](https://github.com/GrimAnticheat/Grim), first modified on 2026-12-25.
+> It adds packet-order and combat checks. It is not an official GrimAC release and remains licensed under GPL-3.0.
+
 GrimAC is an open source Minecraft anticheat designed to support the latest versions of Minecraft.
 It currently supports Minecraft versions 1.8–26.3. Geyser players are fully exempt from the anticheat to prevent false positives.
 This project is considered feature-complete for the 2.0 (open-source) branch. If you would like a bug fix or enhancement and cannot sponsor the work, pull requests are welcome.

@@ -162,6 +162,12 @@ PacketOrderI:
     # Abilitare se i giocatori vengono segnalati per l'uso di mod di animazione 1.7
     exempt-placing-while-digging: false
 
+IllegalFastSwapBack:
+    max-swap-ms: 5
+    skip-if-packet-gap-over-ms: 75
+    sample-size: 10
+    min-fast-swaps: 6
+
 Reach:
     # Limite per rilevare un attacco oltre la distanza massima
     threshold: 0.0005
@@ -230,4 +236,4 @@ max-ping-firework-boost: 1000
 update-permission-ticks: -1
 
 config-flavor: V2
-config-version: 11
+config-version: 12

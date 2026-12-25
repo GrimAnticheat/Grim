@@ -16,11 +16,13 @@ import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 public class PunishmentManager implements ConfigReloadable {
     private static final CommandExecuteEvent.Channel COMMAND_CHANNEL = GrimAPI.INSTANCE.getEventBus().get(CommandExecuteEvent.class);
+    private static final Set<String> WARNED_CHECKS = ConcurrentHashMap.newKeySet();
     private final GrimPlayer player;
     private final List<PunishGroup> groups = new ArrayList<>();
     private String experimentalSymbol = "*";
@@ -57,6 +59,7 @@ public class PunishmentManager implements ConfigReloadable {
                 check.setEnabled(false);
             }
 
+            Set<AbstractCheck> mentioned = Collections.newSetFromMap(new IdentityHashMap<>());
             for (Object s : punish) {
                 LinkedHashMap<String, Object> map = (LinkedHashMap<String, Object>) s;
 
@@ -65,27 +68,7 @@ public class PunishmentManager implements ConfigReloadable {
                 int removeViolationsAfter = (int) map.getOrDefault("remove-violations-after", 300);
 
                 List<ParsedCommand> parsed = new ArrayList<>();
-                List<AbstractCheck> checksList = new ArrayList<>();
-                List<AbstractCheck> excluded = new ArrayList<>();
-                for (String command : checks) {
-                    command = command.toLowerCase(Locale.ROOT);
-                    boolean exclude = false;
-                    if (command.startsWith("!")) {
-                        exclude = true;
-                        command = command.substring(1);
-                    }
-                    for (AbstractCheck check : player.getChecks()) { // o(n) * o(n)?
-                        if (check.getCheckName().toLowerCase(Locale.ROOT).contains(command)
-                                || check.getAlternativeName().toLowerCase(Locale.ROOT).contains(command)) { // Some checks have equivalent names like AntiKB and AntiKnockback
-                            if (exclude) {
-                                excluded.add(check);
-                            } else {
-                                checksList.add(check);
-                            }
-                        }
-                    }
-                    for (AbstractCheck check : excluded) checksList.remove(check);
-                }
+                List<AbstractCheck> checksList = resolveChecks(checks, player.getChecks(), mentioned);
                 for (AbstractCheck check : checksList) {
                     check.setEnabled(true);
                 }
@@ -103,8 +86,47 @@ public class PunishmentManager implements ConfigReloadable {
 
                 groups.add(new PunishGroup(checksList, parsed, removeViolationsAfter * 1000));
             }
+            warnAboutUngroupedChecks(mentioned);
         } catch (Exception e) {
             LogUtil.error("Error while loading punishments.yml! This is likely your fault!", e);
+        }
+    }
+
+    static List<AbstractCheck> resolveChecks(List<String> checks, Collection<? extends AbstractCheck> available, Set<AbstractCheck> mentioned) {
+        List<AbstractCheck> checksList = new ArrayList<>();
+        List<AbstractCheck> excluded = new ArrayList<>();
+        for (String command : checks) {
+            command = command.toLowerCase(Locale.ROOT);
+            boolean exclude = false;
+            if (command.startsWith("!")) {
+                exclude = true;
+                command = command.substring(1);
+            }
+            for (AbstractCheck check : available) { // o(n) * o(n)?
+                if (check.getCheckName().toLowerCase(Locale.ROOT).contains(command)
+                        || check.getAlternativeName().toLowerCase(Locale.ROOT).contains(command)) { // Some checks have equivalent names like AntiKB and AntiKnockback
+                    mentioned.add(check);
+                    if (exclude) {
+                        excluded.add(check);
+                    } else {
+                        checksList.add(check);
+                    }
+                }
+            }
+            for (AbstractCheck check : excluded) checksList.remove(check);
+        }
+        return checksList;
+    }
+
+    private void warnAboutUngroupedChecks(Set<AbstractCheck> mentioned) {
+        List<String> missing = new ArrayList<>();
+        for (AbstractCheck check : player.getChecks()) {
+            if (!mentioned.contains(check) && WARNED_CHECKS.add(check.getCheckName())) {
+                missing.add(check.getCheckName());
+            }
+        }
+        if (!missing.isEmpty()) {
+            LogUtil.warn("These checks are not in any group in punishments.yml, so they will never alert: " + String.join(", ", missing));
         }
     }
 

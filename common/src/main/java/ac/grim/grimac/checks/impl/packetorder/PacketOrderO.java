@@ -46,6 +46,8 @@ public class PacketOrderO extends Check implements PacketReceiveListener {
                 }
             }
 
+            if (PostMovementCheck.isOwned(player, event)) return;
+
             int packetId = VerboseCodecs.packet(event.getPacketType(), player.getClientVersion());
             flag(V.write(verbose()).sint(packetId));
         }

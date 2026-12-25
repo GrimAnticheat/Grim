@@ -51,7 +51,8 @@ public class PacketOrderE extends Check implements PacketReceiveListener, PostPr
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
-        if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) {
+        if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE
+                && !player.checkManager.get(PostActionSlot.class).ownsSlotChange()) {
             int currentFlags = currentFlags();
             if (currentFlags != 0) {
                 if (player.canSkipTicks() && flags.add(currentFlags) || flag(write(currentFlags))) {

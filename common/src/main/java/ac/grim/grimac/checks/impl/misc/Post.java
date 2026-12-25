@@ -3,6 +3,7 @@ package ac.grim.grimac.checks.impl.misc;
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
+import ac.grim.grimac.checks.impl.packetorder.PostMovementCheck;
 import ac.grim.grimac.checks.type.*;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
@@ -89,7 +90,7 @@ public class Post extends Check implements PreViaPacketReceiveListener, PacketRe
 
     @Override
     public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
-        if (!sentFlying) {
+        if (!sentFlying || PostMovementCheck.isOwned(player, event)) {
             return;
         }
 
