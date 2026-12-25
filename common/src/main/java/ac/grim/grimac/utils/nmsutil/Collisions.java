@@ -512,7 +512,8 @@ public final class Collisions {
                 // 1.21.5+ goes by its collision shape here too, that's only 0.9 high after a long fall
                 && (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_5) || player.fallDistance <= 2.5 || player.y + 1.0E-5 < blockY + 0.9)) {
             player.isInPowderSnow = true;
-            if (blockX == Math.floor(player.x) && blockY == Math.floor(player.y) && blockZ == Math.floor(player.z)) {
+            // Touching any of it is enough with the feet in powder snow, a boat doesn't even need that
+            if (!stuckEntityIsLiving || player.compensatedWorld.getBlockType(player.x, player.y, player.z) == StateTypes.POWDER_SNOW) {
                 player.stuckSpeedMultiplier = StuckSpeed.POWDER_SNOW;
             }
         }
