@@ -548,6 +548,8 @@ public class MovementCheckRunner extends GrimProcessor {
             player.gravity = 0;
             player.friction = BlockProperties.getModifiedAirDrag(0.91f, player);
             PredictionEngineNormal.staticVectorEndOfTick(player, player.clientVelocity);
+            // Nothing else moves the box here, so when they land it would still be where they took off
+            if (riding == null) PlayerBaseTick.updatePlayerPose(player);
         } else if (riding == null) {
             wasChecked = true;
 
