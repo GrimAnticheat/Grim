@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ModernCombatConfigUpgradeTest {
     private static final Set<String> SECTIONS = Set.of("IllegalFastSwapBack", "TriggerBot", "AutoClicker", "AimAssist",
-            "AngleRetentionFailure", "AutoShieldBreaker", "StunSlam", "AutoJumpReset");
+            "AngleRetentionFailure", "AutoShieldBreaker", "StunSlam", "AutoJumpReset", "ml");
 
     @ParameterizedTest
     @ValueSource(strings = {"de", "en", "es", "fr", "it", "ja", "nl", "pl", "pt", "ro", "ru", "tr", "zh"})
@@ -26,7 +26,8 @@ class ModernCombatConfigUpgradeTest {
         try (InputStream stream = GrimConfigSpecs.class.getResourceAsStream("/config/" + language + ".yml")) {
             bundled = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
-        String old = bundled.replaceFirst("(?m)^IllegalFastSwapBack:\\n(?:(?! *#|Reach:).*\\n)+", "")
+        String old = bundled.replaceFirst("(?m)^IllegalFastSwapBack:\\n(?:(?!ml:).*\\n)+", "")
+                .replaceFirst("(?m)^ml:\\n(?:(?!Reach:).*\\n)+", "")
                 .replaceFirst("(?m)^config-version: 12", "config-version: 11")
                 .replaceFirst("(?m)^experimental-checks: false", "experimental-checks: true");
         Map<String, Object> before = new Yaml().load(old);

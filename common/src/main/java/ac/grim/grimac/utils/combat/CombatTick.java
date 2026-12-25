@@ -20,6 +20,7 @@ public final class CombatTick {
     public float targetPitch;
     public double yawStep;
     public float charge;
+    public float distance;
     public boolean knockback;
     public boolean jump;
     public boolean onGround;
@@ -44,6 +45,7 @@ public final class CombatTick {
         targetPitch = 0;
         yawStep = 0;
         charge = 0;
+        distance = 0;
         knockback = false;
         jump = false;
         onGround = false;

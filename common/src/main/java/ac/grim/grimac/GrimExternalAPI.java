@@ -230,6 +230,7 @@ public class GrimExternalAPI implements GrimAbstractAPI, ConfigReloadObserver, S
         if (GrimAPI.INSTANCE.getDataStoreLifecycle() != null) {
             GrimAPI.INSTANCE.getDataStoreLifecycle().reload();
         }
+        GrimAPI.INSTANCE.getMlManager().reload(configManager);
         // Reload checks for all players
         for (GrimPlayer player : GrimAPI.INSTANCE.getPlayerDataManager().getEntries()) {
             player.runSafely(() -> player.reload(configManager));

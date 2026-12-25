@@ -206,6 +206,30 @@ AutoJumpReset:
     min-samples: 30
     min-rate: 0.95
 
+ml:
+    recorder:
+        # Saves fight data to plugins/GrimAC/ml on this server only
+        enabled: false
+        record-suspicious-players: true
+        suspicious-checks:
+            - "TriggerBot"
+            - "AutoClicker"
+            - "AimAssist"
+            - "AngleRetentionFailure"
+            - "AutoShieldBreaker"
+            - "StunSlam"
+            - "AutoJumpReset"
+            - "IllegalFastSwapBack"
+            - "Reach"
+            - "Hitboxes"
+        # Also records some normal fights, so that a model can learn what legit looks like
+        random-fight-percent: 2.0
+        seconds-per-recording: 60
+        max-active-recordings: 10
+        max-total-megabytes: 500
+        # Deletes recordings after this time, labelled or not
+        retention-days: 30
+
 Reach:
     # Limite per rilevare un attacco oltre la distanza massima
     threshold: 0.0005

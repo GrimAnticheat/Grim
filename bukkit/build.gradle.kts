@@ -217,6 +217,26 @@ bukkit {
             default = Permission.Default.FALSE
         }
 
+        register("grim.ml.record") {
+            description = "Record combat data for a player"
+            default = Permission.Default.OP
+        }
+
+        register("grim.ml.stop") {
+            description = "Stop combat recordings"
+            default = Permission.Default.OP
+        }
+
+        register("grim.ml.label") {
+            description = "Label combat recordings"
+            default = Permission.Default.OP
+        }
+
+        register("grim.ml.status") {
+            description = "View combat recorder status"
+            default = Permission.Default.OP
+        }
+
         register("grim.list") {
             description =
                 "Shows lists of specific data"

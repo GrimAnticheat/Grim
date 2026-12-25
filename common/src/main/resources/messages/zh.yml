@@ -72,7 +72,24 @@ help:
     - "/grim history <player> page <N> &f- &7跳转到会话列表的第 N 页"
     - "/grim history <player> session <N|latest> [-d] [-v] &f- &7查看某次会话详情（最新违规优先）"
     - "/grim history <player> session <N|latest> page <N> [-d] [-v] &f- &7查看会话详情的第 N 页违规"
+    - "/grim ml status &f- &7ᴠɪᴇᴡ ʀᴇᴄᴏʀᴅᴇʀ ѕᴛᴀᴛᴜѕ"
+    - "/grim ml record <player> <legit|cheat> [type] &f- &7ʀᴇᴄᴏʀᴅ ᴀ ᴘʟᴀʏᴇʀ"
+    - "/grim ml stop [player] &f- &7ѕᴛᴏᴘ ʀᴇᴄᴏʀᴅɪɴɢ"
+    - "/grim ml label <id> <legit|cheat> [type] &f- &7ʟᴀʙᴇʟ ᴀ ʀᴇᴄᴏʀᴅɪɴɢ"
     - "&7======================"
+
+# === /grim ml ===
+ml-disabled: "%prefix% &cᴛʜᴇ ʀᴇᴄᴏʀᴅᴇʀ ɪѕ ᴏꜰꜰ, ѕᴇᴛ ᴍʟ.ʀᴇᴄᴏʀᴅᴇʀ.ᴇɴᴀʙʟᴇᴅ ɪɴ ᴄᴏɴꜰɪɢ.ʏᴍʟ"
+ml-invalid-label: "%prefix% &cᴜѕᴇ ʟᴇɢɪᴛ ᴏʀ ᴄʜᴇᴀᴛ, ᴡɪᴛʜ ᴀɴ ᴏᴘᴛɪᴏɴᴀʟ ᴄʜᴇᴀᴛ ᴛʏᴘᴇ ᴏꜰ ᴀ-ᴢ, 0-9, _ ᴀɴᴅ -"
+ml-record-started: "%prefix% &fʀᴇᴄᴏʀᴅɪɴɢ &b%target%&f ᴀѕ &b%id%"
+ml-record-failed: "%prefix% &cᴛʜᴇ ʀᴇᴄᴏʀᴅᴇʀ ɪѕ ʙᴜѕʏ ᴏʀ ꜰᴜʟʟ"
+ml-stopped: "%prefix% &fʀᴇᴄᴏʀᴅɪɴɢ ѕᴛᴏᴘᴘᴇᴅ"
+ml-not-recording: "%prefix% &cᴛʜɪѕ ᴘʟᴀʏᴇʀ ɪѕ ɴᴏᴛ ʙᴇɪɴɢ ʀᴇᴄᴏʀᴅᴇᴅ"
+ml-labelled: "%prefix% &fʀᴇᴄᴏʀᴅɪɴɢ &b%id%&f ɪѕ ɴᴏᴡ &b%label%"
+ml-unknown-recording: "%prefix% &cɴᴏ ʀᴇᴄᴏʀᴅɪɴɢ ʜᴀѕ ᴛʜɪѕ ɪᴅ"
+ml-status: "%prefix% &fᴀᴄᴛɪᴠᴇ &b%active%&f, ѕᴀᴠᴇᴅ &b%saved%&f, ᴜɴʀᴇᴠɪᴇᴡᴇᴅ &b%unreviewed%&f, ѕɪᴢᴇ &b%megabytes%&f ᴍʙ, ᴅʀᴏᴘᴘᴇᴅ &b%dropped%"
+ml-status-active: "%prefix% &b%id% &f%target% &7ʀᴇᴄᴏʀᴅɪɴɢ"
+ml-status-recent: "%prefix% &b%id% &f%target%"
 
 # === /grim history ===
 # 基于会话的历史界面。下方所有行都是可配置的 MiniMessage 模板。
@@ -128,4 +145,4 @@ grim-history-check-count: "&f%check_name%&7 x&c%count%"
 
 # 模式标记 — 参见 config.yml 顶部的注释。
 config-flavor: V2
-config-version: 2
+config-version: 3

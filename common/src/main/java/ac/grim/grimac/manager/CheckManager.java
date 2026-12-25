@@ -48,6 +48,7 @@ import ac.grim.grimac.events.packets.PacketWorldBorder;
 import ac.grim.grimac.internal.storage.verbose.VerboseRegistry;
 import ac.grim.grimac.manager.init.start.SuperDebug;
 import ac.grim.grimac.platform.api.permissions.PermissionDefaultValue;
+import ac.grim.grimac.ml.CombatRecorder;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.GhostBlockDetector;
 import ac.grim.grimac.predictionengine.SneakingEstimator;
@@ -116,6 +117,7 @@ public class CheckManager implements BasicReloadable {
                 .put(TeamHandler.class, new TeamHandler(player))
                 .put(ClientBrand.class, new ClientBrand(player))
                 .put(CombatTracker.class, new CombatTracker(player))
+                .put(CombatRecorder.class, new CombatRecorder(player))
 
                 // aim
                 .put(AimModulo360.class, new AimModulo360(player))

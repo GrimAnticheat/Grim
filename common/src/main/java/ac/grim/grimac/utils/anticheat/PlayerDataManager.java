@@ -3,6 +3,7 @@ package ac.grim.grimac.utils.anticheat;
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.api.event.events.GrimJoinEvent;
 import ac.grim.grimac.api.event.events.GrimQuitEvent;
+import ac.grim.grimac.ml.CombatRecorder;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.platform.api.player.PlatformPlayer;
 import ac.grim.grimac.platform.api.player.PlatformPlayerCache;
@@ -109,7 +110,10 @@ public class PlayerDataManager {
 
     public void onDisconnect(User user) {
         GrimPlayer grimPlayer = remove(user);
-        if (grimPlayer != null) Channels.QUIT.fire(grimPlayer);
+        if (grimPlayer != null) {
+            Channels.QUIT.fire(grimPlayer);
+            grimPlayer.runSafely(() -> grimPlayer.checkManager.get(CombatRecorder.class).stop());
+        }
         clearExemptions(user);
 
         UUID uuid = user.getProfile().getUUID();

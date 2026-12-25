@@ -77,7 +77,7 @@ class CombatTrackerTest {
         when(target.getType()).thenReturn(playerType);
         when(target.getAttribute(any())).thenReturn(Optional.empty());
         moveTarget(3, 0);
-        tracker = new CombatTracker(player);
+        tracker = CheckHarness.withConfig(() -> new CombatTracker(player));
         harness.add(tracker);
     }
 

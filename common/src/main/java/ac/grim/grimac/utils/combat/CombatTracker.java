@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.combat;
 
+import ac.grim.grimac.api.config.ConfigManager;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.impl.aim.processor.AimProcessor;
 import ac.grim.grimac.checks.impl.packetorder.AttackPackets;
@@ -50,6 +51,7 @@ public final class CombatTracker extends GrimProcessor implements PacketReceiveL
     private int targetId = Integer.MIN_VALUE;
     private int ticksSinceAttack;
     private boolean breaking;
+    private boolean recorderEnabled;
 
     public CombatTracker(GrimPlayer player) {
         super(player);
@@ -73,7 +75,7 @@ public final class CombatTracker extends GrimProcessor implements PacketReceiveL
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
-        if (!player.isExperimentalChecks()) return;
+        if (!recorderEnabled && !player.isExperimentalChecks()) return;
 
         PacketTypeCommon packetType = event.getPacketType();
         CombatTick tick = history.current();
@@ -184,6 +186,7 @@ public final class CombatTracker extends GrimProcessor implements PacketReceiveL
         double eyeZ = player.z;
 
         tick.hasTarget = true;
+        tick.distance = (float) ReachUtils.getMinReachToBox(player, possible);
         tick.targetBlocking = target.isBlockingWithShield();
 
         double x = (possible.minX + possible.maxX) / 2 - eyeX;
@@ -214,6 +217,11 @@ public final class CombatTracker extends GrimProcessor implements PacketReceiveL
         if (certain.minX >= certain.maxX || certain.minY >= certain.maxY || certain.minZ >= certain.maxZ) return RayState.UNCERTAIN;
         return ReachUtils.calculateIntercept(certain, eyeX, eyeY, eyeZ, endX, endY, endZ).first() == null
                 ? RayState.UNCERTAIN : RayState.INSIDE;
+    }
+
+    @Override
+    public void onReload(@NotNull ConfigManager config) {
+        recorderEnabled = config.getBooleanElse("ml.recorder.enabled", false);
     }
 
     public void reset() {

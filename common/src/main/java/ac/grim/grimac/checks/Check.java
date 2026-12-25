@@ -8,6 +8,7 @@ import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.api.storage.verbose.VerboseBuf;
 import ac.grim.grimac.api.storage.verbose.VerboseRenderContext;
 import ac.grim.grimac.internal.storage.verbose.VerboseRegistry;
+import ac.grim.grimac.ml.CombatRecorder;
 import ac.grim.grimac.player.GrimPlayer;
 import lombok.Getter;
 import lombok.Setter;
@@ -169,6 +170,7 @@ public class Check extends GrimProcessor implements AbstractCheck {
         player.punishmentManager.handleViolation(this);
         lastViolationTime = System.currentTimeMillis();
         violations++;
+        notifyRecorder();
         String verboseWithoutGl = verbose.get().replaceAll(" /gl .*", "");
         GrimAPI.INSTANCE.getDataStoreLifecycle().liveWriteHooks()
                 .recordFlagFromCheck(player, this, violations, verboseWithoutGl);
@@ -187,9 +189,15 @@ public class Check extends GrimProcessor implements AbstractCheck {
         player.punishmentManager.handleViolation(this);
         lastViolationTime = System.currentTimeMillis();
         violations++;
+        notifyRecorder();
         GrimAPI.INSTANCE.getDataStoreLifecycle().liveWriteHooks()
                 .recordFlagDataFromCheck(player, this, violations, verboseData);
         return true;
+    }
+
+    private void notifyRecorder() {
+        CombatRecorder recorder = player.checkManager.get(CombatRecorder.class);
+        if (recorder != null) recorder.onFlag(this);
     }
 
     private @NotNull BinaryVerbose lazyVerbose(@NotNull Verbose.Writer writer) {

@@ -93,11 +93,11 @@ public final class CheckHarness implements AutoCloseable {
         processors.add(order);
     }
 
-    private interface Factory<T> {
+    public interface Factory<T> {
         T create() throws ReflectiveOperationException;
     }
 
-    private static <T> T withConfig(Factory<T> factory) throws ReflectiveOperationException {
+    public static <T> T withConfig(Factory<T> factory) throws ReflectiveOperationException {
         Field field = BaseConfigManager.class.getDeclaredField("config");
         field.setAccessible(true);
         BaseConfigManager manager = GrimAPI.INSTANCE.getConfigManager();

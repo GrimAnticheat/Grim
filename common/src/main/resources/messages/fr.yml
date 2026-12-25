@@ -72,7 +72,24 @@ help:
     - "/grim history <player> page <N> &f- &7Aller à la page N de la liste des sessions"
     - "/grim history <player> session <N|latest> [-d] [-v] &f- &7Détail d'une session (violations les plus récentes en premier)"
     - "/grim history <player> session <N|latest> page <N> [-d] [-v] &f- &7Détail d'une session, page N des violations"
+    - "/grim ml status &f- &7ᴠɪᴇᴡ ʀᴇᴄᴏʀᴅᴇʀ ѕᴛᴀᴛᴜѕ"
+    - "/grim ml record <player> <legit|cheat> [type] &f- &7ʀᴇᴄᴏʀᴅ ᴀ ᴘʟᴀʏᴇʀ"
+    - "/grim ml stop [player] &f- &7ѕᴛᴏᴘ ʀᴇᴄᴏʀᴅɪɴɢ"
+    - "/grim ml label <id> <legit|cheat> [type] &f- &7ʟᴀʙᴇʟ ᴀ ʀᴇᴄᴏʀᴅɪɴɢ"
     - "&7======================"
+
+# === /grim ml ===
+ml-disabled: "%prefix% &cᴛʜᴇ ʀᴇᴄᴏʀᴅᴇʀ ɪѕ ᴏꜰꜰ, ѕᴇᴛ ᴍʟ.ʀᴇᴄᴏʀᴅᴇʀ.ᴇɴᴀʙʟᴇᴅ ɪɴ ᴄᴏɴꜰɪɢ.ʏᴍʟ"
+ml-invalid-label: "%prefix% &cᴜѕᴇ ʟᴇɢɪᴛ ᴏʀ ᴄʜᴇᴀᴛ, ᴡɪᴛʜ ᴀɴ ᴏᴘᴛɪᴏɴᴀʟ ᴄʜᴇᴀᴛ ᴛʏᴘᴇ ᴏꜰ ᴀ-ᴢ, 0-9, _ ᴀɴᴅ -"
+ml-record-started: "%prefix% &fʀᴇᴄᴏʀᴅɪɴɢ &b%target%&f ᴀѕ &b%id%"
+ml-record-failed: "%prefix% &cᴛʜᴇ ʀᴇᴄᴏʀᴅᴇʀ ɪѕ ʙᴜѕʏ ᴏʀ ꜰᴜʟʟ"
+ml-stopped: "%prefix% &fʀᴇᴄᴏʀᴅɪɴɢ ѕᴛᴏᴘᴘᴇᴅ"
+ml-not-recording: "%prefix% &cᴛʜɪѕ ᴘʟᴀʏᴇʀ ɪѕ ɴᴏᴛ ʙᴇɪɴɢ ʀᴇᴄᴏʀᴅᴇᴅ"
+ml-labelled: "%prefix% &fʀᴇᴄᴏʀᴅɪɴɢ &b%id%&f ɪѕ ɴᴏᴡ &b%label%"
+ml-unknown-recording: "%prefix% &cɴᴏ ʀᴇᴄᴏʀᴅɪɴɢ ʜᴀѕ ᴛʜɪѕ ɪᴅ"
+ml-status: "%prefix% &fᴀᴄᴛɪᴠᴇ &b%active%&f, ѕᴀᴠᴇᴅ &b%saved%&f, ᴜɴʀᴇᴠɪᴇᴡᴇᴅ &b%unreviewed%&f, ѕɪᴢᴇ &b%megabytes%&f ᴍʙ, ᴅʀᴏᴘᴘᴇᴅ &b%dropped%"
+ml-status-active: "%prefix% &b%id% &f%target% &7ʀᴇᴄᴏʀᴅɪɴɢ"
+ml-status-recent: "%prefix% &b%id% &f%target%"
 
 # === /grim history ===
 # UI d'historique basée sur les sessions. Toutes les lignes ci-dessous sont des
@@ -133,4 +150,4 @@ grim-history-check-count: "&f%check_name%&7 x&c%count%"
 
 # Marqueurs de schéma — voir le commentaire d'en-tête dans config.yml.
 config-flavor: V2
-config-version: 2
+config-version: 3
