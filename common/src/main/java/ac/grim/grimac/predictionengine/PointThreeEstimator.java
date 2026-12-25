@@ -101,6 +101,7 @@ public class PointThreeEstimator {
     //
     // If a player is moving upwards and a block is within 0.03 of their head, then they can hit this block
     // This results in what appears to be too great of gravity
+    @Getter
     private boolean headHitter = false;
     // If a player places a ladder in a worldguard region etc.
     @Getter
