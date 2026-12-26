@@ -145,6 +145,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.uncertaintyHandler.lastTeleportTicks.reset();
         player.fireworks.possibleVelocities.clear();
 
+        if (player.inVehicle()) player.checkManager.getKnockbackHandler().onVehicleTeleport();
+
         // Teleports OVERRIDE explosions and knockback
         player.checkManager.getExplosionHandler().forceExempt();
         player.checkManager.getKnockbackHandler().forceExempt();
