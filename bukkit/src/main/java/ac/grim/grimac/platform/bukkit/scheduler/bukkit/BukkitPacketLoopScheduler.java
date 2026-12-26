@@ -19,14 +19,24 @@ import java.util.function.BiConsumer;
 
 public class BukkitPacketLoopScheduler extends BasicPacketLoopScheduler {
 
-    private static final BiConsumer<Player, Runnable> schedule;
+    private final BiConsumer<Player, Runnable> schedule;
+
+    public BukkitPacketLoopScheduler() {
+        try {
+            this.schedule = createScheduler();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new RuntimeException(e);
+        }
+    }
 
     @Override
     protected void injectIntoPacketLoop(@NotNull PlatformPlayer player, @NotNull PacketLoopTaskHandle handle) {
         schedule.accept((Player) player.getNative(), handle);
     }
 
-    private static @NonNull Object createPacket(Runnable task) {
+    protected static @NonNull Object createPacket(Runnable task) {
         class Holder {
             private static final @NotNull Class<?> Packet = Objects.requireNonNull(ReflectionUtils.getClass("net.minecraft.network.protocol.Packet"), "Packet");
         }
@@ -73,75 +83,68 @@ public class BukkitPacketLoopScheduler extends BasicPacketLoopScheduler {
         throw new UnsupportedOperationException(method.toString());
     }
 
-    static {
+    protected BiConsumer<Player, Runnable> createScheduler() throws Throwable {
         final ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
 
-        try {
-            Server bukkitServer = Bukkit.getServer();
-            Method getServer = bukkitServer.getClass().getMethod("getServer");
-            Object server = getServer.invoke(bukkitServer);
+        Server bukkitServer = Bukkit.getServer();
+        Method getServer = bukkitServer.getClass().getMethod("getServer");
+        Object server = getServer.invoke(bukkitServer);
 
-            if (version.isOlderThanOrEquals(ServerVersion.V_1_21_8)) {
-                if (server instanceof Executor executor) { // 1.14+
-                    schedule = (player, runnable) -> executor.execute(runnable);
-                } else {
-                    Method postToMainThread = server.getClass().getMethod("postToMainThread", Runnable.class);
-                    schedule = (player, runnable) -> {
-                        try {
-                            postToMainThread.invoke(server, runnable);
-                        } catch (IllegalAccessException | InvocationTargetException e) {
-                            throw new RuntimeException(e);
-                        }
-                    };
-                }
+        if (version.isOlderThanOrEquals(ServerVersion.V_1_21_8)) {
+            if (server instanceof Executor executor) { // 1.14+
+                return (player, runnable) -> executor.execute(runnable);
             } else {
-                Class<?> CraftPlayer = ReflectionUtils.getClass("org.bukkit.craftbukkit.entity.CraftPlayer");
-                final String nmsPackage;
-
-                if (CraftPlayer != null) {
-                    nmsPackage = null;
-                } else {
-                    nmsPackage = Bukkit.getServer().getClass().getPackageName().split("\\.")[3];
-                    CraftPlayer = Class.forName("org.bukkit.craftbukkit." + nmsPackage + ".entity.CraftPlayer");
-                }
-
-                final Method getHandle = CraftPlayer.getMethod("getHandle");
-
-                final boolean obfuscated = nmsPackage != null;
-                final Class<?> EntityPlayer = getHandle.getReturnType();
-
-                String getPacketProcessorMethodName = !obfuscated ? "packetProcessor"
-                        : version == ServerVersion.V_1_21_11 ? "bv" : "bz";
-                final Method getPacketProcessor = server.getClass().getMethod(getPacketProcessorMethodName);
-                Object packetProcessor = getPacketProcessor.invoke(server);
-                final Class<?> PacketProcessor = packetProcessor.getClass();
-                final Class<?> PacketListener = Class.forName("net.minecraft.network.PacketListener");
-                final Class<?> Packet = Class.forName("net.minecraft.network.protocol.Packet");
-                Method isSameThread = PacketProcessor.getMethod(obfuscated ? "a" : "isSameThread");
-                Method scheduleIfPossible = PacketProcessor.getMethod(obfuscated ? "a" : "scheduleIfPossible", PacketListener, Packet);
-
-                Field connection = EntityPlayer.getDeclaredField(obfuscated ? "g" : "connection");
-
-                schedule = (player, runnable) -> {
+                Method postToMainThread = server.getClass().getMethod("postToMainThread", Runnable.class);
+                return (player, runnable) -> {
                     try {
-                        if ((boolean) isSameThread.invoke(packetProcessor)) {
-                            runnable.run();
-                        } else {
-                            Object handle = getHandle.invoke(player);
-                            Object listener = connection.get(handle);
-                            // noinspection JavaReflectionInvocation: IntelliJ doesn't like me passing listener here, but it's fine
-                            scheduleIfPossible.invoke(packetProcessor, listener, createPacket(runnable));
-                        }
+                        postToMainThread.invoke(server, runnable);
                     } catch (IllegalAccessException | InvocationTargetException e) {
                         throw new RuntimeException(e);
                     }
                 };
             }
-        } catch (RuntimeException e) {
-            throw e;
-        } catch (Throwable e) {
-            throw new RuntimeException(e);
+        } else {
+            Class<?> CraftPlayer = ReflectionUtils.getClass("org.bukkit.craftbukkit.entity.CraftPlayer");
+            final String nmsPackage;
+
+            if (CraftPlayer != null) {
+                nmsPackage = null;
+            } else {
+                nmsPackage = Bukkit.getServer().getClass().getPackageName().split("\\.")[3];
+                CraftPlayer = Class.forName("org.bukkit.craftbukkit." + nmsPackage + ".entity.CraftPlayer");
+            }
+
+            final Method getHandle = CraftPlayer.getMethod("getHandle");
+
+            final boolean obfuscated = nmsPackage != null;
+            final Class<?> EntityPlayer = getHandle.getReturnType();
+
+            String getPacketProcessorMethodName = !obfuscated ? "packetProcessor"
+                    : version == ServerVersion.V_1_21_11 ? "bv" : "bz";
+            final Method getPacketProcessor = server.getClass().getMethod(getPacketProcessorMethodName);
+            Object packetProcessor = getPacketProcessor.invoke(server);
+            final Class<?> PacketProcessor = packetProcessor.getClass();
+            final Class<?> PacketListener = Class.forName("net.minecraft.network.PacketListener");
+            final Class<?> Packet = Class.forName("net.minecraft.network.protocol.Packet");
+            Method isSameThread = PacketProcessor.getMethod(obfuscated ? "a" : "isSameThread");
+            Method scheduleIfPossible = PacketProcessor.getMethod(obfuscated ? "a" : "scheduleIfPossible", PacketListener, Packet);
+
+            Field connection = EntityPlayer.getDeclaredField(obfuscated ? "g" : "connection");
+
+            return (player, runnable) -> {
+                try {
+                    if ((boolean) isSameThread.invoke(packetProcessor)) {
+                        runnable.run();
+                    } else {
+                        Object handle = getHandle.invoke(player);
+                        Object listener = connection.get(handle);
+                        // noinspection JavaReflectionInvocation: IntelliJ doesn't like me passing listener here, but it's fine
+                        scheduleIfPossible.invoke(packetProcessor, listener, createPacket(runnable));
+                    }
+                } catch (IllegalAccessException | InvocationTargetException e) {
+                    throw new RuntimeException(e);
+                }
+            };
         }
     }
-
 }
