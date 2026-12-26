@@ -12,7 +12,8 @@ import org.jetbrains.annotations.Range;
 public class PacketStateData {
     public boolean packetPlayerOnGround = false;
     public boolean lastPacketWasTeleport = false;
-    public boolean cancelDuplicatePacket, lastPacketWasOnePointSeventeenDuplicate = false;
+    public boolean cancelDuplicatePacket, lastPacketWasOnePointSeventeenDuplicate, isReceivingQueuedDuplicate;
+    public QueuedDuplicate queuedDuplicate;
     public boolean lastTransactionPacketWasValid = false;
     public @Range(from = 0, to = 8) byte lastSlotSelected;
     @Getter private boolean isUsingItemInOffHand;
