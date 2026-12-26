@@ -7,6 +7,7 @@ import ac.grim.grimac.checks.CheckData;
 import ac.grim.grimac.checks.impl.multiactions.MultiActionsC;
 import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.anticheat.LogUtil;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommand;
@@ -17,6 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 @CheckData(name = "ChatC", stableKey = "grim.chat.moving_while_chatting", description = "Moving while chatting", experimental = true)
 public class ChatC extends Check implements PreViaPacketReceiveListener {
@@ -30,7 +32,7 @@ public class ChatC extends Check implements PreViaPacketReceiveListener {
     private @Nullable Predicate<String> exemptRegex;
 
     @Override
-    public void onPreViaPacketReceive(PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getPacketType() == PacketType.Play.Client.CHAT_MESSAGE) {
             check(new WrapperPlayClientChatMessage(event).getMessage(), event);
         }
@@ -63,6 +65,11 @@ public class ChatC extends Check implements PreViaPacketReceiveListener {
     @Override
     public void onReload(@NotNull ConfigManager config) {
         String regexString = config.getStringElse(getConfigName() + ".exempt-regex", null);
-        exemptRegex = regexString == null ? null : Pattern.compile(regexString).asMatchPredicate();
+        try {
+            exemptRegex = regexString == null ? null : Pattern.compile(regexString).asMatchPredicate();
+        } catch (PatternSyntaxException e) {
+            exemptRegex = null;
+            LogUtil.warn("Detected invalid regex in " + getConfigName() + ".exempt-regex, ignoring \"" + regexString + "\": " + e.getDescription());
+        }
     }
 }

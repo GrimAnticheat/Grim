@@ -4,6 +4,8 @@ import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPa
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.ReachInterpolationData;
+import ac.grim.grimac.utils.data.interpolation.stepped.SteppedInterpolationUtils;
+import com.github.retrooper.packetevents.util.Vector3d;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import org.jetbrains.annotations.Nullable;
@@ -96,6 +98,18 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             this.newPacketLocation = new ReachInterpolationData(player, oldPacketLocation.getPossibleLocationCombined(), entity.trackedServerPosition, entity);
         }
 
+        // 1.21.2+ snaps a teleport or position sync of more than 64 blocks instead of interpolating it, a sync
+        // measured from where the entity is and a teleport from where it is interpolating to
+        if (hasPos && !relative && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+            SimpleCollisionBox origin = positionSync ? oldPacketLocation.getPossibleLocationCombined() : oldPacketLocation.getTargetLocation();
+            Vector3d target = entity.trackedServerPosition.getPos();
+            if (SteppedInterpolationUtils.minDistanceSquared(origin, target) > 4096) {
+                this.newPacketLocation = new ReachInterpolationData(player, SteppedInterpolationUtils.pointBounds(target), entity);
+            } else if (SteppedInterpolationUtils.maxDistanceSquared(origin, target) > 4096) {
+                newPacketLocation.startingLocation = ReachInterpolationData.combineCollisionBox(newPacketLocation.startingLocation, SteppedInterpolationUtils.pointBounds(target));
+            }
+        }
+
         // In versions < 1.16.2 when the client receives non-relative teleport for an entity
         // And they move less by the thresholds given, the entity does not move client side
         if (hasPos && !relative && player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_16_1)) {
@@ -116,7 +130,7 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
 
     // If the old and new packet location are split, we need to combine bounding boxes
     @Override
-    public void tick(boolean tickingReliably) {
+    public boolean tick(boolean tickingReliably) {
         newPacketLocation.tickMovement(oldPacketLocation == null, tickingReliably);
 
         // Handle uncertainty of second transaction spanning over multiple ticks
@@ -124,6 +138,19 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
             oldPacketLocation.tickMovement(true, tickingReliably);
             newPacketLocation.updatePossibleStartingLocation(oldPacketLocation.getPossibleLocationCombined());
         }
+        return true;
+    }
+
+    @Override
+    public boolean tickUncertain() {
+        // Keep the low bound where it is, as the entity may not have moved
+        newPacketLocation.tickMovement(false, false);
+
+        if (oldPacketLocation != null) {
+            oldPacketLocation.tickMovement(false, false);
+            newPacketLocation.updatePossibleStartingLocation(oldPacketLocation.getPossibleLocationCombined());
+        }
+        return true;
     }
 
     // This is for handling riding and entities attached to one another.

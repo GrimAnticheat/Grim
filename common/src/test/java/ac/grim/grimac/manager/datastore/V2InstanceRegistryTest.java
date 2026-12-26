@@ -1,18 +1,17 @@
 package ac.grim.grimac.manager.datastore;
 
 import ac.grim.grimac.api.storage.DataStore;
+import ac.grim.grimac.api.storage.registry.StoreRegistry;
 import ac.grim.grimac.api.storage.DataStoreMetrics;
 import ac.grim.grimac.api.storage.DeletionReport;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.category.Category;
 import ac.grim.grimac.api.storage.event.ServerStartupEvent;
 import ac.grim.grimac.api.storage.kind.Operation;
 import ac.grim.grimac.api.storage.kind.ops.EntityOps;
 import ac.grim.grimac.api.storage.model.ServerStartupRecord;
 import ac.grim.grimac.api.storage.model.SessionRecord;
-import ac.grim.grimac.api.storage.query.DeleteCriteria;
 import ac.grim.grimac.api.storage.query.Page;
-import ac.grim.grimac.api.storage.query.Query;
 import ac.grim.grimac.api.storage.registry.StoreId;
 import org.junit.jupiter.api.Test;
 
@@ -100,7 +99,7 @@ class V2InstanceRegistryTest {
                 .toList();
         assertEquals(1, closes.size());
         EntityOps.SetIfSentinelOp close = closes.get(0);
-        assertSame(Categories.SESSION, close.category());
+        assertSame(BuiltinStores.SESSIONS, close.category());
         assertEquals("by_startup_open", close.indexName());
         assertEquals("closed_at", close.field());
         assertEquals(SessionRecord.OPEN, close.sentinel());
@@ -136,12 +135,8 @@ class V2InstanceRegistryTest {
         }
 
         @Override public <E> void submit(Category<E> cat, Consumer<E> configurer) { throw unsupported(); }
-        @Override public <R> CompletionStage<Page<R>> query(Category<?> cat, Query<R> query) { throw unsupported(); }
-        @Override public <E> CompletionStage<Void> delete(Category<E> cat, DeleteCriteria by) { throw unsupported(); }
         @Override public CompletionStage<DeletionReport> forgetPlayer(UUID uuid) { throw unsupported(); }
-        @Override public CompletionStage<Long> countViolationsInSession(UUID sessionId) { throw unsupported(); }
-        @Override public CompletionStage<Long> countUniqueChecksInSession(UUID sessionId) { throw unsupported(); }
-        @Override public CompletionStage<Long> countSessionsByPlayer(UUID player) { throw unsupported(); }
+        @Override public StoreRegistry registry() { throw unsupported(); }
         @Override public DataStoreMetrics metrics() { throw unsupported(); }
         @Override public void flushAndClose(long drainTimeoutMs) { throw unsupported(); }
 

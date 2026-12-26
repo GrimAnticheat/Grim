@@ -6,7 +6,6 @@ import ac.grim.grimac.api.storage.backend.BackendRegistry;
 import ac.grim.grimac.internal.plugin.resolver.GrimExtensionManager;
 import ac.grim.grimac.internal.event.OptimizedEventBus;
 import ac.grim.grimac.internal.storage.backend.BackendRegistryImpl;
-import ac.grim.grimac.internal.storage.backend.memory.InMemoryBackendProvider;
 import ac.grim.grimac.internal.storage.backend.mongo.MongoBackendProvider;
 import ac.grim.grimac.internal.storage.backend.mysql.MysqlBackendProvider;
 import ac.grim.grimac.internal.storage.backend.postgres.PostgresBackendProvider;
@@ -15,6 +14,7 @@ import ac.grim.grimac.internal.storage.backend.sqlite.SqliteBackendProvider;
 import ac.grim.grimac.manager.AlertManagerImpl;
 import ac.grim.grimac.manager.DiscordManager;
 import ac.grim.grimac.manager.InitManager;
+import ac.grim.grimac.manager.ServerStall;
 import ac.grim.grimac.manager.SpectateManager;
 import ac.grim.grimac.manager.TickManager;
 import ac.grim.grimac.manager.config.BaseConfigManager;
@@ -48,6 +48,7 @@ public final class GrimAPI {
     private final DiscordManager discordManager;
     private final PlayerDataManager playerDataManager;
     private final TickManager tickManager;
+    private final ServerStall serverStall;
     private final GrimExtensionManager extensionManager;
     private final EventBus eventBus;
     private final GrimExternalAPI externalAPI;
@@ -64,6 +65,7 @@ public final class GrimAPI {
         this.discordManager = new DiscordManager();
         this.playerDataManager = new PlayerDataManager();
         this.tickManager = new TickManager();
+        this.serverStall = new ServerStall();
         this.extensionManager = new GrimExtensionManager();
         this.eventBus = new OptimizedEventBus(extensionManager);
         this.externalAPI = new GrimExternalAPI(this);
@@ -90,7 +92,6 @@ public final class GrimAPI {
     private static BackendRegistry buildBackendRegistry() {
         BackendRegistryImpl registry = new BackendRegistryImpl();
         registry.register(new SqliteBackendProvider());
-        registry.register(new InMemoryBackendProvider());
         registry.register(new MysqlBackendProvider());
         registry.register(new PostgresBackendProvider());
         registry.register(new MongoBackendProvider());

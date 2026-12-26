@@ -95,14 +95,18 @@ public class CheckManager implements BasicReloadable {
                 .put(PacketOrderProcessor.class, player.packetOrderProcessor)
                 .put(AimProcessor.class, new AimProcessor(player))
 
+                .put(CrashF.class, new CrashF(player)) // before CompensatedInventory
+
                 // other non-check processors
                 .put(GhostBlockDetector.class, new GhostBlockDetector(player))
                 .put(GhostBlockMitigation.class, new GhostBlockMitigation(player))
                 .put(PredictionRunner.class, new PredictionRunner(player))
                 .put(CompensatedCooldown.class, new CompensatedCooldown(player))
                 .put(VehiclePredictionRunner.class, new VehiclePredictionRunner(player))
-                .put(CompensatedInventory.class, player.inventory)
+                .put(Reach.class, new Reach(player))
                 .put(PacketEntityReplication.class, player.packetEntityReplication)
+                // after PacketEntityReplication, which compares what the player holds with what a slot update brings
+                .put(CompensatedInventory.class, player.inventory)
                 .put(CompensatedCameraEntity.class, player.cameraEntity)
                 .put(AttackCooldownHandler.class, player.attackCooldown)
                 .put(PacketChangeGameState.class, new PacketChangeGameState(player))
@@ -119,7 +123,6 @@ public class CheckManager implements BasicReloadable {
                 .put(BadPacketsA.class, new BadPacketsA(player))
                 .put(BadPacketsB.class, new BadPacketsB(player))
                 .put(BadPacketsC.class, new BadPacketsC(player))
-                .put(BadPacketsD.class, new BadPacketsD(player))
                 .put(BadPacketsE.class, new BadPacketsE(player))
                 .put(BadPacketsF.class, new BadPacketsF(player))
                 .put(BadPacketsG.class, new BadPacketsG(player))
@@ -138,6 +141,7 @@ public class CheckManager implements BasicReloadable {
                 .put(BadPacketsT.class, new BadPacketsT(player))
                 .put(BadPacketsU.class, new BadPacketsU(player))
                 .put(BadPacketsV.class, new BadPacketsV(player))
+                .put(BadPacketsW.class, new BadPacketsW(player))
                 .put(BadPacketsX.class, new BadPacketsX(player))
                 .put(BadPacketsY.class, new BadPacketsY(player))
                 .put(BadPacketsZ.class, new BadPacketsZ(player))
@@ -145,14 +149,12 @@ public class CheckManager implements BasicReloadable {
                 // break
                 .put(AirLiquidBreak.class, new AirLiquidBreak(player))
                 .put(FarBreak.class, new FarBreak(player))
-                .put(FastBreak.class, new FastBreak(player))
                 .put(InvalidBreak.class, new InvalidBreak(player))
                 .put(MultiBreak.class, new MultiBreak(player))
                 .put(NoSwingBreak.class, new NoSwingBreak(player))
                 .put(PositionBreakA.class, new PositionBreakA(player))
                 .put(PositionBreakB.class, new PositionBreakB(player))
                 .put(RotationBreak.class, new RotationBreak(player))
-                .put(WrongBreak.class, new WrongBreak(player))
 
                 // chat
                 .put(ChatA.class, new ChatA(player))
@@ -164,10 +166,10 @@ public class CheckManager implements BasicReloadable {
                 .put(Hitboxes.class, new Hitboxes(player)) // invoked by Reach
                 .put(InvalidInteractCursor.class, new InvalidInteractCursor(player))
                 .put(InvalidInteractTarget.class, new InvalidInteractTarget(player))
-                .put(MultiInteractA.class, new MultiInteractA(player))
-                .put(MultiInteractB.class, new MultiInteractB(player))
-                .put(Reach.class, new Reach(player))
+                .put(MultiInteractCursor.class, new MultiInteractCursor(player))
+                .put(MultiInteractTarget.class, new MultiInteractTarget(player))
                 .put(SelfInteract.class, new SelfInteract(player))
+                .put(FastStab.class, new FastStab(player))
 
                 // crash
                 .put(CrashA.class, new CrashA(player))
@@ -175,21 +177,22 @@ public class CheckManager implements BasicReloadable {
                 .put(CrashC.class, new CrashC(player))
                 .put(CrashD.class, new CrashD(player))
                 .put(CrashE.class, new CrashE(player))
-                .put(CrashF.class, new CrashF(player))
                 .put(CrashG.class, new CrashG(player))
                 .put(CrashH.class, new CrashH(player))
                 .put(CrashI.class, new CrashI(player))
 
                 // elytra
-                .put(ElytraA.class, new ElytraA(player))
-                .put(ElytraB.class, new ElytraB(player))
-                .put(ElytraC.class, new ElytraC(player))
-                .put(ElytraD.class, new ElytraD(player))
-                .put(ElytraE.class, new ElytraE(player))
-                .put(ElytraF.class, new ElytraF(player))
-                .put(ElytraG.class, new ElytraG(player))
-                .put(ElytraH.class, new ElytraH(player))
-                .put(ElytraI.class, new ElytraI(player))
+                .put(ElytraAlreadyGliding.class, new ElytraAlreadyGliding(player))
+                .put(ElytraFrequency.class, new ElytraFrequency(player))
+                .put(ElytraInput.class, new ElytraInput(player))
+                .put(FlyingElytra.class, new FlyingElytra(player))
+                .put(GroundElytra.class, new GroundElytra(player))
+                .put(LevitationElytra.class, new LevitationElytra(player))
+                .put(MissingElytra.class, new MissingElytra(player))
+                .put(VehicleElytra.class, new VehicleElytra(player))
+                .put(WaterElytra.class, new WaterElytra(player))
+
+                // exploit
                 .put(ExploitA.class, new ExploitA(player))
                 .put(ExploitB.class, new ExploitB(player))
 
@@ -243,13 +246,13 @@ public class CheckManager implements BasicReloadable {
                 .put(RotationPlace.class, new RotationPlace(player))
 
                 // sprint
-                .put(SprintA.class, new SprintA(player))
-                .put(SprintB.class, new SprintB(player))
-                .put(SprintC.class, new SprintC(player))
-                .put(SprintD.class, new SprintD(player))
-                .put(SprintE.class, new SprintE(player))
-                .put(SprintF.class, new SprintF(player))
-                .put(SprintG.class, new SprintG(player))
+                .put(BlindSprint.class, new BlindSprint(player))
+                .put(GlidingSprint.class, new GlidingSprint(player))
+                .put(HungerSprint.class, new HungerSprint(player))
+                .put(ItemUseSprint.class, new ItemUseSprint(player))
+                .put(SneakSprint.class, new SneakSprint(player))
+                .put(WallSprint.class, new WallSprint(player))
+                .put(WaterSprint.class, new WaterSprint(player))
 
                 // timer
                 .put(NegativeTimer.class, new NegativeTimer(player))
@@ -257,6 +260,9 @@ public class CheckManager implements BasicReloadable {
                 .put(Timer.class, new Timer(player))
                 .put(TimerLimit.class, new TimerLimit(player))
                 .put(VehicleTimer.class, new VehicleTimer(player))
+
+                // Let the bounds and timer checks handle their cancellations first.
+                .put(BadPacketsD.class, new BadPacketsD(player))
 
                 // vehicle
                 .put(VehicleA.class, new VehicleA(player))
@@ -269,6 +275,10 @@ public class CheckManager implements BasicReloadable {
                 // debug
                 .put(SuperDebug.class, new SuperDebug(player))
                 .put(DebugHandler.class, new DebugHandler(player))
+
+                // Update mining targets together after other checks can cancel the start.
+                .put(FastBreak.class, new FastBreak(player))
+                .put(WrongBreak.class, new WrongBreak(player))
 
                 // processors intended to run last
                 .put(SetbackTeleportUtil.class, new SetbackTeleportUtil(player)) // Avoid teleporting to new position, update safe pos last

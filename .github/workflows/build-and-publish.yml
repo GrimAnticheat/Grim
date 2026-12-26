@@ -7,7 +7,7 @@ on:
                 description: 'The runner to use for the build job.'
                 required: false
                 type: string
-                default: 'ix'
+                default: 'ubuntu-latest'
             is-release-build:
                 description: 'True if this is a release build, which affects versioning and publishing.'
                 required: true
@@ -270,7 +270,7 @@ jobs:
                   # Union of both shipped variants (mc-publish reads the multi-line
                   # scalar as OR). Keep in sync with fabric.mod.json depends.minecraft.
                   game-versions: |
-                      >=1.16.1 <=26.3
+                      >=1.16.1 <=26.4.1
                   dependencies: 'fabric-api'
 
             #------------------------------------------------------------------
@@ -295,7 +295,7 @@ jobs:
                     paper
                     folia
                     purpur
-                  game-versions: '>=1.7 <=26.3'
+                  game-versions: '>=1.7 <=26.4.1'
 
             - name: Publish to API
               if: ${{ inputs.publish-artifacts == true && env.BUILD_UPDATE_TOKEN != '' && inputs.is-release-build == false }}

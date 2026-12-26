@@ -20,7 +20,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayDeque;
 
-@CheckData(name = "PacketOrderI", stableKey = "grim.packetorder.input_tick_order", description = "Sent combat, use, release, or digging packets in an invalid tick order", experimental = true)
+@CheckData(name = "PacketOrderI", stableKey = "grim.packetorder.input_tick_order", description = "Sent combat, use, release, or digging packets in an invalid tick order")
 public class PacketOrderI extends Check implements PacketReceiveListener, PostPredictionListener {
     private static final Verbose V = Verbose
             .of("type={str}[, attacking={bool}][, rightClicking={bool}][, picking={bool}][, releasing={bool}], digging={bool}");
@@ -131,7 +131,7 @@ public class PacketOrderI extends Check implements PacketReceiveListener, PostPr
 
             switch (packet.getAction()) {
                 case STAB -> onAttack(event);
-                case RELEASE_USE_ITEM -> {
+                case RELEASE_USE_ITEM, CANCEL_USE_ITEM -> {
                     if (player.packetOrderProcessor.isAttackingOrStabbing() || player.packetOrderProcessor.isRightClicking() || player.packetOrderProcessor.isPicking() || player.packetOrderProcessor.isDigging()) {
                         boolean attacking = player.packetOrderProcessor.isAttackingOrStabbing();
                         boolean rightClicking = player.packetOrderProcessor.isRightClicking();
@@ -153,7 +153,7 @@ public class PacketOrderI extends Check implements PacketReceiveListener, PostPr
                         startedDiggingBlock = player.compensatedWorld.getBlock(packet.getBlockPosition());
                     }
                 }
-                case CANCELLED_DIGGING -> cancelledDigging = shouldCheckPlacingWhileDigging();
+                case CANCELLED_DIGGING -> cancelledDigging = shouldCheckPlacingWhileDigging() && !player.packetOrderProcessor.isTeleported();
                 case FINISHED_DIGGING -> digging = shouldCheckPlacingWhileDigging();
             }
         }

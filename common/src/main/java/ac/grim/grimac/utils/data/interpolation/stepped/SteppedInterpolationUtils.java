@@ -72,6 +72,13 @@ public final class SteppedInterpolationUtils {
         return distanceX * distanceX + distanceY * distanceY + distanceZ * distanceZ;
     }
 
+    public static double minDistanceSquared(SimpleCollisionBox bounds, Vector3d position) {
+        double distanceX = Math.max(0, Math.max(bounds.minX - position.x, position.x - bounds.maxX));
+        double distanceY = Math.max(0, Math.max(bounds.minY - position.y, position.y - bounds.maxY));
+        double distanceZ = Math.max(0, Math.max(bounds.minZ - position.z, position.z - bounds.maxZ));
+        return distanceX * distanceX + distanceY * distanceY + distanceZ * distanceZ;
+    }
+
     public static float lerp(float progress, float start, float end) {
         return start + progress * (end - start);
     }

@@ -158,7 +158,7 @@ public class FluidTypeFlowing {
         StateType type = data.getType();
 
         if (isSame(player, x, y, z, originalX, y, originalZ)) return false;
-        if (type == StateTypes.ICE) return false;
+        if (type == StateTypes.ICE || type == StateTypes.FROSTED_ICE || type == StateTypes.BRITTLE_ICE) return false;
 
         // 1.11 and below clients use a different method to determine solid faces
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_12)) {
@@ -209,6 +209,8 @@ public class FluidTypeFlowing {
                 return true;
             } else if (type == StateTypes.SOUL_SAND) {
                 return player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_12_2) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16);
+            } else if (type == StateTypes.HONEY_BLOCK && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) {
+                return true;
             } else if (type == StateTypes.MUD) {
                 // Support shape is a full block even though it collides 2 pixels short
                 return true;

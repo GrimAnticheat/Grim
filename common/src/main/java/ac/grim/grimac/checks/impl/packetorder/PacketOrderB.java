@@ -14,6 +14,7 @@ import com.github.retrooper.packetevents.protocol.player.InteractionHand;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAnimation;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
+import org.jetbrains.annotations.NotNull;
 
 @CheckData(name = "PacketOrderB", stableKey = "grim.packetorder.noswing", description = "Did not swing for attack")
 public class PacketOrderB extends Check implements PreViaPacketReceiveListener {
@@ -32,7 +33,7 @@ public class PacketOrderB extends Check implements PreViaPacketReceiveListener {
     }
 
     @Override
-    public void onPreViaPacketReceive(PacketReceiveEvent event) {
+    public void onPreViaPacketReceive(@NotNull PacketReceiveEvent event) {
         if (isAnimation(event.getPacketType()) && (event.getPacketType() == PacketType.Play.Client.PUNCH
                 || new WrapperPlayClientAnimation(event).getHand() == InteractionHand.MAIN_HAND)) {
             sentAnimationSinceLastAttack = sentAnimation = true;
