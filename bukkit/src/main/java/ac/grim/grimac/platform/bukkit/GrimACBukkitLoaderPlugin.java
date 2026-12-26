@@ -200,7 +200,7 @@ public final class GrimACBukkitLoaderPlugin extends JavaPlugin implements Platfo
                 ExecutionCoordinator.simpleCoordinator(),
                 senderFactory.get()
         );
-        if (manager.hasCapability(CloudBukkitCapabilities.NATIVE_BRIGADIER)) {
+        if (manager.hasCapability(CloudBukkitCapabilities.NATIVE_BRIGADIER) && BukkitCloudPlatformCommandArguments.supportsBrigadier()) {
             try {
                 manager.registerBrigadier();
                 CloudBrigadierManager<Sender, ?> cbm = manager.brigadierManager();
