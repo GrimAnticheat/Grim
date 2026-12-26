@@ -382,6 +382,12 @@ public final class Collisions {
         return vector.getX() * vector.getX() + vector.getZ() * vector.getZ();
     }
 
+    // Only our collision epsilon reaches the ground. Either they stand on it with a y velocity of 0,
+    // or their last tick of sinking ended exactly on it, in lava that's 0.04 a tick
+    public static boolean barelyReachesGround(double movementY, double collidedY) {
+        return movementY < 0 && movementY != collidedY && collidedY - movementY < 2 * SimpleCollisionBox.COLLISION_EPSILON;
+    }
+
     public static Vector3dm maybeBackOffFromEdge(Vector3dm vec3, GrimPlayer player, boolean overrideVersion) {
         if (!player.isFlying && player.isSneaking && isAboveGround(player)) {
             double x = vec3.getX();
