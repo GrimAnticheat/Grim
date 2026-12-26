@@ -40,6 +40,7 @@ import ac.grim.grimac.utils.data.tags.SyncedTag;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.latency.InboundSilence;
 import ac.grim.grimac.utils.latency.*;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Location;
@@ -159,6 +160,10 @@ public class GrimPlayer implements GrimUser {
     public double x;
     public double y;
     public double z;
+    // when the client last showed it is running, for the clock bound on entity interpolation (ReachInterpolationData)
+    public final InboundSilence inboundSilence = new InboundSilence();
+    // when the server could have had the client ticking slower than 20 a second or frozen, which that bound allows for
+    public final ClientTickRate clientTickRate = new ClientTickRate();
     public double lastX;
     public double lastY;
     public double lastZ;
