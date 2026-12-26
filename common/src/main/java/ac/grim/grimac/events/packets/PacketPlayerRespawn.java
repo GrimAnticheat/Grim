@@ -162,6 +162,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             // clear server entity positions when the world changes
             if (isWorldChange(player, respawn)) {
                 player.compensatedEntities.serverPositionsMap.clear();
+                player.compensatedWorld.onWorldChangeSent();
+                player.addRealTimeTaskNext(player.compensatedWorld::onWorldChangeReceived);
             }
 
             player.addRealTimeTaskNow(player.cameraEntity::reset);
