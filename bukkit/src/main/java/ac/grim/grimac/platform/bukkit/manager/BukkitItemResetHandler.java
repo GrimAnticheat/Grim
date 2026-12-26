@@ -29,11 +29,7 @@ public class BukkitItemResetHandler implements ItemResetHandler {
     @Override
     public void resetItemUsage(@Nullable PlatformPlayer player) {
         if (player != null) {
-            GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
-                    GrimAPI.INSTANCE.getGrimPlugin(),
-                    player,
-                    () -> resetItemUsage.accept((Player) player.getNative())
-            );
+            resetItemUsage.accept((Player) player.getNative());
         }
     }
 
