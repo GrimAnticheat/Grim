@@ -14,6 +14,7 @@ import ac.grim.grimac.utils.data.packetentity.DashableEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHook;
 import ac.grim.grimac.utils.enums.Pose;
+import ac.grim.grimac.utils.latency.CompensatedEntities;
 import ac.grim.grimac.utils.nmsutil.EntityMetadataPoseUtil;
 import ac.grim.grimac.utils.viaversion.ViaMovementTranslator;
 import ac.grim.grimac.utils.viaversion.ViaVersionUtil;
@@ -286,12 +287,23 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             WrapperPlayServerUpdateAttributes attributes = new WrapperPlayServerUpdateAttributes(event);
 
             int entityID = attributes.getEntityId();
+            // Read before the task below can run: applying the update strips the sprinting modifier from this same list
+            Boolean sprintModifier = entityID == player.entityID ? CompensatedEntities.findSprintingModifier(attributes.getProperties()) : null;
 
             // The attributes for this entity is active, currently
-            if (isDirectlyAffectingPlayer(player, entityID)) player.sendTransaction();
+            boolean directlyAffecting = isDirectlyAffectingPlayer(player, entityID);
+            if (directlyAffecting) player.sendTransaction();
 
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
                     () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
+
+            // The player's own movement speed. Without the sprinting modifier while the client says it's sprinting, the
+            // client can re-sprint just before handling it and lose its sprint speed bonus
+            // Any other speed update only needs a window while a doubt is armed, to clear it once the client has it
+            if (sprintModifier != null && directlyAffecting) {
+                boolean stripsBonus = !sprintModifier && player.isSprinting;
+                if (stripsBonus || player.sprintBonusAmbiguous) player.trackSprintBonusWindow(event, stripsBonus);
+            }
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17

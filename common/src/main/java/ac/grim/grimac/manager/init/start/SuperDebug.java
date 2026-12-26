@@ -234,6 +234,12 @@ public final class SuperDebug extends GrimProcessor implements PostPredictionLis
         if (predict.isJump()) {
             sb.append("Jump\n");
         }
+        if (predict.isNoSprintBonus()) {
+            sb.append("No sprint speed bonus\n");
+        }
+        if (player.sprintBonusAmbiguous) {
+            sb.append("Sprint speed bonus in doubt").append(player.insideSprintBonusWindow ? ", speed update in flight" : "").append("\n");
+        }
 
         // Apply 0.003/0.005 to make numbers more accurate
         Set<VectorData> set = new HashSet<>(Collections.singletonList(new VectorData(startTick.clone(), VectorData.VectorType.BestVelPicked)));
