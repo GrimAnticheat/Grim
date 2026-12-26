@@ -840,8 +840,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         // Otherwise, reach and fireworks can false
         if (hasLook && (!player.packetStateData.lastPacketWasOnePointSeventeenDuplicate ||
                 player.yaw != yaw || player.pitch != pitch)) {
-            player.lastYaw = player.yaw;
-            player.lastPitch = player.pitch;
+            // In a vehicle player.yaw is the yaw of the vehicle
+            player.lastYaw = player.inVehicle() ? player.vehicleData.playerYaw : player.yaw;
+            player.lastPitch = player.inVehicle() ? player.vehicleData.playerPitch : player.pitch;
         }
 
         CheckManagerListener.handleQueuedPlaces(player, hasLook, pitch, yaw, now);

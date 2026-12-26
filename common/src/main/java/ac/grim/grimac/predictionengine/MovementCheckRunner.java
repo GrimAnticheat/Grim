@@ -231,7 +231,8 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        if (player.vehicleData.wasVehicleSwitch || player.vehicleData.lastDummy) {
+        final boolean tookControl = player.vehicleData.wasVehicleSwitch || player.vehicleData.lastDummy;
+        if (tookControl) {
             update.setTeleport(true);
 
             player.vehicleData.lastDummy = false;
@@ -333,12 +334,7 @@ public class MovementCheckRunner extends GrimProcessor {
                 boolean correctMainHand = mainHand.getType() == requiredItem;
                 boolean correctOffhand = offHand.getType() == requiredItem;
 
-                if (!correctMainHand && !correctOffhand) {
-                    // Entity control cheats!  Set the player back
-                    vehicleC.flag();
-                } else {
-                    vehicleC.reward();
-                }
+                vehicleC.check(correctMainHand || correctOffhand, tookControl);
             }
         }
 
