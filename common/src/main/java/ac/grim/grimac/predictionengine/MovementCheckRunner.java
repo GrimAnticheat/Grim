@@ -630,6 +630,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
         offset = player.uncertaintyHandler.reduceOffset(offset);
+        player.packetStateData.predictedLastSentPosition = wasChecked && offset < player.getMovementThreshold();
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.
