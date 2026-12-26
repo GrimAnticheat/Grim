@@ -223,9 +223,9 @@ public class PredictionEngineBoat extends PredictionEngine {
         super.endOfTick(player, d);
         Collisions.handleInsideBlocks(player);
 
-        // yes, this is how mojank does it
+        // yes, this is how mojank does it, only the first one counts the fall
         Collisions.applyEffectsFromBlocks(player);
-        Collisions.applyEffectsFromBlocks(player);
+        Collisions.applyEffectsFromBlocks(player, false);
         PotentSulfurGeyser.launchEntityTicker(player, player.clientVelocity, true);
     }
 

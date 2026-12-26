@@ -88,8 +88,10 @@ public class PredictionEngineNormal extends PredictionEngine {
 
         boolean walkingOnPowderSnow = false;
 
+        // 1.21.5+ goes by whether it was in there last tick, not by the block at its feet
+        boolean wasInPowderSnow = player.wasInPowderSnow && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5);
         if (!player.inVehicle() && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17) &&
-                player.compensatedWorld.getBlockType(player.x, player.y, player.z) == StateTypes.POWDER_SNOW) {
+                (wasInPowderSnow || player.compensatedWorld.getBlockType(player.x, player.y, player.z) == StateTypes.POWDER_SNOW)) {
             ItemStack boots = player.inventory.getBoots();
             walkingOnPowderSnow = boots != null && boots.getType() == ItemTypes.LEATHER_BOOTS;
         }

@@ -265,6 +265,8 @@ public class GrimPlayer implements GrimUser {
     // Whether this tick's movement intersected a nether portal block (see MultiActionsD)
     public boolean intersectedWithNetherPortal;
     public boolean touchedWaterWhileMoving;
+    public boolean isInPowderSnow;
+    public boolean wasInPowderSnow;
     // start config
     private boolean debugPacketCancel;
     private short spamThreshold = 100;
