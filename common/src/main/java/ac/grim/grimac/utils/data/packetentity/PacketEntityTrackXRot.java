@@ -22,12 +22,12 @@ public class PacketEntityTrackXRot extends PacketEntity {
     }
 
     @Override
-    public boolean onMovement(boolean highBound) {
+    public void onMovement(boolean highBound) {
+        super.onMovement(highBound);
         lastInterpYaw = interpYaw;
         if (steps > 0) {
             interpYaw = interpYaw + (Location.normalizeYaw(packetYaw - interpYaw) / steps--);
         }
-        return super.onMovement(highBound);
     }
 
     @Override

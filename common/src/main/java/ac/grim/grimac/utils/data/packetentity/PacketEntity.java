@@ -55,6 +55,8 @@ public class PacketEntity extends TypedPacketEntity {
     public final TrackedPosition trackedServerPosition;
     // What the server said, or what the client had when it last controlled this
     public boolean onGround;
+    // Whether the client was interpolating it in the last tick
+    public boolean wasInterpolated;
     protected final Map<Attribute, ValuedAttribute> attributeMap = new IdentityHashMap<>();
     // TODO in what cases is UUID null in 1.9+?
     @Getter
@@ -202,9 +204,8 @@ public class PacketEntity extends TypedPacketEntity {
         }
     }
 
-    // Returns whether the client was interpolating it
-    public boolean onMovement(boolean tickingReliably) {
-        return interpolation != null && interpolation.tick(tickingReliably);
+    public void onMovement(boolean tickingReliably) {
+        wasInterpolated = interpolation != null && interpolation.tick(tickingReliably);
     }
 
     public boolean hasPassenger(PacketEntity entity) {
@@ -255,7 +256,7 @@ public class PacketEntity extends TypedPacketEntity {
         final List<SimpleCollisionBox> locations = new ArrayList<>();
         locations.add(getPossibleLocationBoxes());
         interpolation.confirm(Integer.MAX_VALUE); // It most likely got the last packet too
-        while (locations.size() <= 10 && onMovement(true)) locations.add(getPossibleLocationBoxes());
+        for (onMovement(true); wasInterpolated && locations.size() <= 10; onMovement(true)) locations.add(getPossibleLocationBoxes());
         int steps = locations.size() - 1;
         // It ends up exactly there, 26.4+ has some room for rounding around it
         final Vector3d serverPosition = trackedServerPosition.getPos();
