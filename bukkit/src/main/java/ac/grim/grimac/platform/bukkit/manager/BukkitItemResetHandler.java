@@ -1,5 +1,6 @@
 package ac.grim.grimac.platform.bukkit.manager;
 
+import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.platform.api.manager.ItemResetHandler;
 import ac.grim.grimac.platform.api.player.PlatformPlayer;
 import ac.grim.grimac.platform.bukkit.utils.reflection.PaperUtils;
@@ -27,7 +28,13 @@ public class BukkitItemResetHandler implements ItemResetHandler {
 
     @Override
     public void resetItemUsage(@Nullable PlatformPlayer player) {
-        if (player != null) resetItemUsage.accept((Player) player.getNative());
+        if (player != null) {
+            GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                    GrimAPI.INSTANCE.getGrimPlugin(),
+                    player,
+                    () -> resetItemUsage.accept((Player) player.getNative())
+            );
+        }
     }
 
     @Override
@@ -127,25 +134,8 @@ public class BukkitItemResetHandler implements ItemResetHandler {
                 };
             }
 
-            Method setLivingEntityFlag;
-
-            if (version.isNewerThanOrEquals(ServerVersion.V_1_19)) {
-                String name = obfuscated ? "c" : "setLivingEntityFlag";
-                setLivingEntityFlag = clazz.getDeclaredMethod(name, int.class, boolean.class);
-                setLivingEntityFlag.setAccessible(true);
-            } else {
-                setLivingEntityFlag = null;
-            }
-
             if (PaperUtils.PAPER && version.isNewerThan(ServerVersion.V_1_17)) {
-                resetItemUsage = setLivingEntityFlag == null ? LivingEntity::clearActiveItem : player -> {
-                    try {
-                        setLivingEntityFlag.invoke(getHandle.invoke(player), 1, false);
-                    } catch (IllegalAccessException | InvocationTargetException e) {
-                        throw new RuntimeException(e);
-                    }
-                    player.clearActiveItem();
-                };
+                resetItemUsage = LivingEntity::clearActiveItem;
             } else {
                 Method method = clazz.getMethod(obfuscated ? switch (nmsPackage) {
                     case "v1_8_R3" -> "bV";
@@ -187,20 +177,10 @@ public class BukkitItemResetHandler implements ItemResetHandler {
                             throw new RuntimeException(e);
                         }
                     };
-                } else if (setLivingEntityFlag == null) { // 1.9-1.18.2
+                } else { // 1.9+
                     resetItemUsage = player -> {
                         try {
                             method.invoke(getHandle.invoke(player));
-                        } catch (IllegalAccessException | InvocationTargetException e) {
-                            throw new RuntimeException(e);
-                        }
-                    };
-                } else { // 1.19+
-                    resetItemUsage = player -> {
-                        try {
-                            Object handle = getHandle.invoke(player);
-                            setLivingEntityFlag.invoke(handle, 1, false);
-                            method.invoke(handle);
                         } catch (IllegalAccessException | InvocationTargetException e) {
                             throw new RuntimeException(e);
                         }

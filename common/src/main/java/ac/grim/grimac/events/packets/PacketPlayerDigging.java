@@ -139,8 +139,16 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             CheckManagerListener.handleQueuedPlaces(player, false, 0, 0, System.currentTimeMillis());
 
             if (player.packetStateData.lastSlotSelected != slot) {
-                if (player.isResetItemUsageOnSlotChange() && GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) == InteractionHand.MAIN_HAND) {
-                    GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                if (player.isResetItemUsageOnSlotChange()) {
+                    GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                            GrimAPI.INSTANCE.getGrimPlugin(),
+                            player.platformPlayer,
+                            () -> {
+                                if (GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) == InteractionHand.MAIN_HAND) {
+                                    GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                                }
+                            }
+                    );
                 }
 
                 boolean usingInMainHand = player.packetStateData.isSlowedByUsingItem() && !player.packetStateData.isUsingItemInOffHand();
@@ -160,7 +168,11 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                     : InteractionHand.MAIN_HAND;
 
             if (player.isResetItemUsageOnItemUse()) {
-                GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                        GrimAPI.INSTANCE.getGrimPlugin(),
+                        player.platformPlayer,
+                        () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+                );
             }
 
             handleUseItem(player, hand);

@@ -66,7 +66,11 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
             if (player == null) return;
 
             if (player.isResetItemUsageOnAttack()) {
-                GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                        GrimAPI.INSTANCE.getGrimPlugin(),
+                        player.platformPlayer,
+                        () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+                );
             }
         } else if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
@@ -88,7 +92,11 @@ public class PacketPlayerAttack extends PacketListenerAbstract {
         if (isInvalidEntity(event, player, entityId)) return;
 
         if (player.isResetItemUsageOnAttack()) {
-            GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+            GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                    GrimAPI.INSTANCE.getGrimPlugin(),
+                    player.platformPlayer,
+                    () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+            );
         }
 
         // This is not vanilla behaviour as the attack damage attribute is marked as not synced to the client
