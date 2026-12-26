@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.multiactions;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
@@ -11,11 +11,12 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "MultiActionsC", stableKey = "grim.multiactions.inventory_click_while_moving", description = "Clicked in inventory while moving")
-public class MultiActionsC extends Check implements PacketReceiveListener {
+@CheckData(name = "InventoryMoveClick", stableKey = "grim.multiactions.inventory_click_while_moving", description = "Clicked in inventory while moving")
+public class InventoryMoveClick extends Check implements PacketReceiveListener {
+
     private static final Verbose V = Verbose.of("sprinting={bool}, sneaking={bool}, input={bool}");
 
-    public MultiActionsC(GrimPlayer player) {
+    public InventoryMoveClick(GrimPlayer player) {
         super(player);
     }
 

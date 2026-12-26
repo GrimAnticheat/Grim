@@ -4,7 +4,7 @@ import ac.grim.grimac.api.config.ConfigManager;
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.CheckData;
-import ac.grim.grimac.checks.impl.multiactions.MultiActionsC;
+import ac.grim.grimac.checks.impl.inventory.InventoryMoveClick;
 import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
@@ -51,9 +51,9 @@ public class ChatC extends Check implements PreViaPacketReceiveListener {
             return;
         }
 
-        boolean sprinting = MultiActionsC.isVerboseSprinting(player);
-        boolean sneaking = MultiActionsC.isVerboseSneaking(player);
-        boolean input = MultiActionsC.isVerboseInput(player);
+        boolean sprinting = InventoryMoveClick.isVerboseSprinting(player);
+        boolean sneaking = InventoryMoveClick.isVerboseSneaking(player);
+        boolean input = InventoryMoveClick.isVerboseInput(player);
         if ((sprinting || sneaking || input)
                 && flag(V.write(verbose()).bool(sprinting).bool(sneaking).bool(input))
                 && shouldModifyPackets()) {
