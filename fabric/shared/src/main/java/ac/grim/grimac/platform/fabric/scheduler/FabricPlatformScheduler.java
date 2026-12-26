@@ -16,12 +16,14 @@ public class FabricPlatformScheduler implements PlatformScheduler {
     private final FabricGlobalRegionScheduler globalRegionScheduler;
     private final FabricEntityScheduler entityScheduler;
     private final FabricRegionScheduler regionScheduler;
+    private final FabricPacketLoopScheduler packetLoopScheduler;
 
     public FabricPlatformScheduler() {
         this.asyncScheduler = new FabricAsyncScheduler();
         this.globalRegionScheduler = new FabricGlobalRegionScheduler();
         this.entityScheduler = new FabricEntityScheduler();
         this.regionScheduler = new FabricRegionScheduler();
+        this.packetLoopScheduler = new FabricPacketLoopScheduler();
     }
 
     public static final ThreadLocal<Boolean> EXECUTING_TASK = ThreadLocal.withInitial(() -> false);
@@ -92,6 +94,11 @@ public class FabricPlatformScheduler implements PlatformScheduler {
     @Override
     public @NotNull RegionScheduler getRegionScheduler() {
         return regionScheduler;
+    }
+
+    @Override
+    public @NotNull FabricPacketLoopScheduler getPacketLoopScheduler() {
+        return packetLoopScheduler;
     }
 
     public void shutdown() {

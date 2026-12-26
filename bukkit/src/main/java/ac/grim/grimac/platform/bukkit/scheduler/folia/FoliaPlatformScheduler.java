@@ -10,4 +10,5 @@ public class FoliaPlatformScheduler implements PlatformScheduler {
     private final @NotNull FoliaGlobalRegionScheduler globalRegionScheduler = new FoliaGlobalRegionScheduler();
     private final @NotNull FoliaEntityScheduler entityScheduler = new FoliaEntityScheduler();
     private final @NotNull FoliaRegionScheduler regionScheduler = new FoliaRegionScheduler();
+    private final @NotNull FoliaPacketLoopScheduler packetLoopScheduler = new FoliaPacketLoopScheduler();
 }

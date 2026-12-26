@@ -15,6 +15,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPl
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.adventure.AdventureSerializer;
 import net.kyori.adventure.text.Component;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public abstract class AbstractFabricPlatformPlayer<T> extends AbstractFabricGrimEntity<T> implements PlatformPlayer {
@@ -152,4 +153,6 @@ public abstract class AbstractFabricPlatformPlayer<T> extends AbstractFabricGrim
     public boolean isDead() {
         return handle().isDead();
     }
+
+    public abstract void injectTaskIntoPacketLoop(@NotNull Runnable runnable);
 }

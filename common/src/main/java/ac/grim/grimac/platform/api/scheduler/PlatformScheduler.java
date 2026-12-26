@@ -239,4 +239,6 @@ public interface PlatformScheduler {
      * @return The region task scheduler.
      */
     @NotNull RegionScheduler getRegionScheduler();
+
+    @NotNull PacketLoopScheduler getPacketLoopScheduler();
 }
