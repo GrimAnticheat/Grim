@@ -264,7 +264,6 @@ public class PredictionEngineBoat extends PredictionEngine {
                 invFriction = 0.9F;
             } else if (player.vehicleData.status == BoatEntityStatus.ON_LAND) {
                 invFriction = player.vehicleData.landFriction;
-                player.vehicleData.landFriction /= 2.0F;
             }
 
             vector.setX(vector.getX() * invFriction);
