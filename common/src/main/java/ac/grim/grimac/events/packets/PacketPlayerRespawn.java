@@ -133,6 +133,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             player.entityID = joinGame.getEntityId();
             player.dimensionType = joinGame.getDimensionType();
             player.worldName = joinGame.getWorldName();
+            // The client creates a new level on every login packet, which restarts its sequence
+            player.checkManager.get(BadPacketsH.class).onWorldChange();
 
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_15)
                     && event.getServerVersion().isNewerThanOrEquals(ServerVersion.V_1_15)) {
