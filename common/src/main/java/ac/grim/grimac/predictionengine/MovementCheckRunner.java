@@ -259,7 +259,8 @@ public class MovementCheckRunner extends GrimProcessor {
             } else {
                 // Server always teleports the player when they eject anyways,
                 // so just let the player control where they eject within reason, they get set back anyways
-                if (VectorUtils.distance(player.lastX, player.lastY, player.lastZ, player.x, player.y, player.z) > 3) {
+                if (VectorUtils.distance(player.lastX, player.lastY, player.lastZ, player.x, player.y, player.z) > 3
+                        && PacketEvents.getAPI().getServerManager().getVersion().isNewerThan(ServerVersion.V_1_8_8)) {
                     player.getSetbackTeleportUtil().executeForceResync(); // Too far! (I think this value is sane)
                 }
 
