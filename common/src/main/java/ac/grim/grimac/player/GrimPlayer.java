@@ -32,9 +32,11 @@ import ac.grim.grimac.utils.anticheat.update.BlockBreak;
 import ac.grim.grimac.utils.change.PlayerBlockHistory;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.*;
+import ac.grim.grimac.utils.data.packetentity.JumpableEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityHappyGhast;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityNautilus;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
 import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
 import ac.grim.grimac.utils.data.tags.SyncedTag;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
@@ -63,6 +65,7 @@ import com.github.retrooper.packetevents.protocol.entity.EntityPositionData;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
@@ -806,6 +809,17 @@ public class GrimPlayer implements GrimUser {
                 || uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3) || uncertaintyHandler.isOrWasNearGlitchyBlock;
     }
 
+    // Whether the client moves this vehicle, the server does otherwise
+    public boolean isControlling(PacketEntity vehicle) {
+        if (vehicle.passengers.isEmpty() || vehicle.passengers.get(0) != compensatedEntities.self) return false;
+        if (vehicle instanceof PacketEntityRideable) {
+            final ItemType item = vehicle.getType() == EntityTypes.PIG ? ItemTypes.CARROT_ON_A_STICK : ItemTypes.WARPED_FUNGUS_ON_A_STICK;
+            return inventory.getHeldItem().getType() == item || inventory.getOffHand().getType() == item;
+        }
+        if (vehicle instanceof PacketEntityHappyGhast ghast) return ghast.isControllingPassenger();
+        return vehicle.isBoat || vehicle instanceof JumpableEntity jumpable && jumpable.hasSaddle();
+    }
+
     public void handleMountVehicle(int vehicleID) {
         compensatedEntities.serverPlayerVehicle = vehicleID;
         TrackerData data = compensatedEntities.getTrackedEntity(vehicleID);
@@ -831,7 +845,10 @@ public class GrimPlayer implements GrimUser {
         // Help prevent transaction split
         sendTransaction();
 
-        latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> this.vehicleData.wasVehicleSwitch = true);
+        latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> {
+            this.vehicleData.wasVehicleSwitch = true;
+            this.vehicleData.lerp = null;
+        });
     }
 
     public int getRidingVehicleId() {

@@ -15,6 +15,7 @@ public class VehiclePredictionRunner extends GrimProcessor implements VehicleLis
     public void process(final VehiclePositionUpdate vehicleUpdate) {
         // Vehicle onGround = false always
         // We don't do vehicle setbacks because vehicle netcode sucks.
+        player.vehicleData.onGround = vehicleUpdate.onGround();
         player.movementCheckRunner.processAndCheckMovementPacket(new PositionUpdate(vehicleUpdate.from(), vehicleUpdate.to(), false, null, null, vehicleUpdate.isTeleport()));
     }
 }

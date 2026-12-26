@@ -92,6 +92,12 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // player_input is not sent every tick, so we need to stick to this packet
             tickPlayerWorld(player);
+        } else if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
+            GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
+            if (player == null) return;
+
+            // They could be about to take the vehicle over from somebody else
+            player.vehicleData.takeNextInput();
         }
     }
 
@@ -114,6 +120,11 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
                 return;
             }
 
+            // 1.21.2+ slows it down in every tick without control and interpolation, this is about the last one
+            if (!player.vehicleData.wasInterpolated && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
+                player.clientVelocity.multiply(0.98);
+            }
+
             // Tick update
             player.compensatedWorld.tickPlayerInPistonPushingArea();
             player.compensatedEntities.tick();
@@ -121,6 +132,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
 
             // Note for the movement check
             player.vehicleData.lastDummy = true;
+            player.vehicleData.lerp = null; // They could have lost control before it was done
 
             // Update knockback and explosions after getting the vehicle
             int controllingEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;

@@ -14,7 +14,7 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import java.util.Set;
 import java.util.UUID;
 
-public class PacketEntityNautilus extends PacketEntity implements JumpableEntity, DashableEntity {
+public class PacketEntityNautilus extends PacketEntityTrackXRot implements JumpableEntity, DashableEntity {
 
     private boolean jumping = false;
     private float jumpPower = 0;
@@ -22,8 +22,8 @@ public class PacketEntityNautilus extends PacketEntity implements JumpableEntity
     private boolean dashing = false;
     private int dashCooldown = 0;
 
-    public PacketEntityNautilus(GrimPlayer player, UUID uuid, EntityType type, double x, double y, double z) {
-        super(player, uuid, type, x, y, z);
+    public PacketEntityNautilus(GrimPlayer player, UUID uuid, EntityType type, double x, double y, double z, float xRot) {
+        super(player, uuid, type, x, y, z, xRot);
         this.trackEntityEquipment = true;
         trackAttribute(Attributes.MOVEMENT_SPEED, ValuedAttribute.ranged(1d, 0d, 1024d));
         setAttribute(Attributes.STEP_HEIGHT, 1f);

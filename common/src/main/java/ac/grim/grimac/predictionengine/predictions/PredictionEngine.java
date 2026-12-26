@@ -20,6 +20,8 @@ import ac.grim.grimac.utils.nmsutil.JumpPower;
 import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.Riptide;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
@@ -127,7 +129,8 @@ public class PredictionEngine {
             Vector3dm realPrimaryPushMovement = output.third();
             Vector3dm outputVel = clampMovementToHardBorder(player, output.second());
 
-            double resultAccuracy = outputVel.distanceSquared(player.actualMovement);
+            // There's nothing to compare a hidden movement with, so it takes the most likely one
+            double resultAccuracy = player.vehicleData.isMovementHidden ? 0 : outputVel.distanceSquared(player.actualMovement);
 
             // Check if this possiblity is zero point zero three and is "close enough" to the player's actual movement
             if (clientVelAfterInput.isZeroPointZeroThree() && resultAccuracy < 0.001 * 0.001) {
@@ -176,11 +179,14 @@ public class PredictionEngine {
                 realBeforeCollisionMovement = realPrimaryPushMovement;
 
                 // We basically want to avoid falsing ground spoof, try to find a vector that works
-                if (player.wouldCollisionResultFlagGroundSpoof(primaryPushMovement.getY(), bestCollisionVel.vector.getY()))
+                if (player.wouldCollisionResultFlagGroundSpoof(primaryPushMovement.getY(), bestCollisionVel.vector.getY())
+                        || isWrongVehicleGround(player, primaryPushMovement.getY(), bestCollisionVel.vector.getY()))
                     resultAccuracy += 0.0001 * 0.0001;
 
                 bestInput = resultAccuracy;
             }
+
+            if (player.vehicleData.isMovementHidden) break;
 
             // Close enough, there's no reason to continue our predictions (if either kb or explosion will flag, continue searching)
             if (bestInput < 1e-5 * 1e-5 && !player.checkManager.getKnockbackHandler().wouldFlag() && !player.checkManager.getExplosionHandler().wouldFlag()) {
@@ -203,6 +209,13 @@ public class PredictionEngine {
         }
 
         return beforeCollisionMovement;
+    }
+
+    // 1.21.4+ sends it for vehicles too, that tells apart two knockbacks that end up in the same spot
+    private boolean isWrongVehicleGround(GrimPlayer player, double inputY, double collisionY) {
+        return player.inVehicle() && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4)
+                && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_4)
+                && (inputY != collisionY && inputY < 0) != player.vehicleData.onGround;
     }
 
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
@@ -402,7 +415,8 @@ public class PredictionEngine {
 
     private void addNonEffectiveAI(GrimPlayer player, Set<VectorData> data) {
         // For some reason on 1.21.5+ this no longer applies
-        if (!player.inVehicle() || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
+        // Not while it's interpolated either
+        if (!player.inVehicle() || player.vehicleData.lerp != null || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5))
             return;
 
         for (VectorData vectorData : data) {
@@ -515,11 +529,14 @@ public class PredictionEngine {
         if (b.isFirstBreadExplosion())
             bScore += 1;
 
+        // If we can't see the movement, it most likely took that one already
+        int firstBreadScore = player.vehicleData.isMovementHidden ? -1 : 1;
+
         if (a.isFirstBreadKb())
-            aScore += 1;
+            aScore += firstBreadScore;
 
         if (b.isFirstBreadKb())
-            bScore += 1;
+            bScore += firstBreadScore;
 
         if (a.isFlipItem())
             aScore += 3;
@@ -558,6 +575,8 @@ public class PredictionEngine {
     }
 
     public Vector3dm handleStartingVelocityUncertainty(GrimPlayer player, VectorData vector, Vector3dm targetVec) {
+        if (player.vehicleData.isMovementHidden) return vector.vector.clone();
+
         double avgColliding = Collections.max(player.uncertaintyHandler.collidingEntities);
 
         double additionHorizontal = player.uncertaintyHandler.getOffsetHorizontal(vector);
@@ -794,7 +813,14 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
-        return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+
+        final Vector3dm result = VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+        // The animal is on the ground, without this we'd think it's in the air
+        if (player.inVehicle() && player.compensatedEntities.self.getRiding().isLivingEntity && player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(1) && vector.vector.getY() < result.getY()
+                && Math.abs(Collisions.collide(player, 0, vector.vector.getY(), 0).getY() - targetVec.getY()) < 1e-6) {
+            result.setY(vector.vector.getY());
+        }
+        return result;
     }
 
     public void endOfTick(GrimPlayer player, double d) {
