@@ -2,7 +2,6 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.player.GrimPlayer;
-import ac.grim.grimac.predictionengine.predictions.input.InputTransformer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.KnownInput;
 import ac.grim.grimac.utils.data.packetentity.JumpableEntity;
@@ -74,7 +73,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             }
 
             Vec2 inputVector = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)
-                    ? InputTransformer.MODERN_INPUT_TRANSFORMER.modifyInput(player, new Vec2(forward, sideways).normalized())
+                    ? new Vec2(forward, sideways).normalized()
                     : new Vec2(forward * 0.98f, sideways * 0.98f);
 
             player.vehicleData.nextVehicleForward = inputVector.x();
@@ -97,7 +96,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             if (player == null) return;
 
             // They could be about to take the vehicle over from somebody else
-            player.vehicleData.takeNextInput();
+            player.vehicleData.takeNextInput(player);
         }
     }
 
