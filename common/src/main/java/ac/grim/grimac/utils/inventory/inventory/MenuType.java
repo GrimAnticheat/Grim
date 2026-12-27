@@ -7,6 +7,9 @@ import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @RequiredArgsConstructor
 @Getter
 public enum MenuType {
@@ -35,45 +38,29 @@ public enum MenuType {
     SMOKER(22),
     CARTOGRAPHY_TABLE(23),
     STONECUTTER(24),
+    JUKEBOX(25),
     UNKNOWN(-1);
 
     private static final MenuType[] MENU_BY_ID_ARRAY;
 
     static {
         ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
-        MenuType[] menuTypes = MenuType.values();
+        List<MenuType> ordered = new ArrayList<>(List.of(GENERIC_9x1, GENERIC_9x2, GENERIC_9x3, GENERIC_9x4, GENERIC_9x5, GENERIC_9x6, GENERIC_3x3));
+        if (version.isNewerThanOrEquals(ServerVersion.V_1_20_3)) ordered.add(CRAFTER_3x3);
+        if (version.isNewerThanOrEquals(ServerVersion.V_26_4)) ordered.add(JUKEBOX);
 
-        int menuIdLimit;
+        ordered.addAll(List.of(ANVIL, BEACON, BLAST_FURNACE, BREWING_STAND, CRAFTING, ENCHANTMENT, FURNACE, GRINDSTONE, HOPPER, LECTERN, LOOM, MERCHANT, SHULKER_BOX));
 
-        if (version.isOlderThan(ServerVersion.V_1_20_3)) {
-            // versions under 1.20.3
-            menuIdLimit = 23;
-        } else {
-            // 1.20.3 & greater
-            menuIdLimit = menuTypes.length - 1; // Don't iterate the UNKNOWN menu type
-        }
+        if (version.isNewerThanOrEquals(ServerVersion.V_1_16)) ordered.add(SMITHING);
+        ordered.addAll(List.of(SMOKER, CARTOGRAPHY_TABLE, STONECUTTER));
 
-        MENU_BY_ID_ARRAY = new MenuType[menuIdLimit];
-
-        System.arraycopy(menuTypes, 0, MENU_BY_ID_ARRAY, 0, menuIdLimit);
+        MENU_BY_ID_ARRAY = ordered.toArray(new MenuType[0]);
     }
 
     private final int id;
 
     public static MenuType getMenuType(int id) {
-        if (id < 0) {
-            return UNKNOWN;
-        }
-
-        ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
-        // versions under 1.20.3
-        if (version.isOlderThan(ServerVersion.V_1_20_3)) { // TODO: Can this be moved to the static block?
-            if (id >= 7) {
-                id++;
-            }
-        }
-
-        if (id >= MENU_BY_ID_ARRAY.length) {
+        if (id < 0 || id >= MENU_BY_ID_ARRAY.length) {
             return UNKNOWN;
         }
 
@@ -84,7 +71,7 @@ public enum MenuType {
         return switch (type) {
             case GENERIC_9x1, GENERIC_9x2, GENERIC_9x3, GENERIC_9x4, GENERIC_9x5, GENERIC_9x6 ->
                     new BasicInventoryMenu(player, playerInventory, type.getId() + 1);
-            case SHULKER_BOX ->  new BasicInventoryMenu(player, playerInventory, 3);
+            case SHULKER_BOX -> new BasicInventoryMenu(player, playerInventory, 3);
             case GENERIC_3x3 -> new DispenserMenu(player, playerInventory);
             case HOPPER -> new HopperMenu(player, playerInventory);
             default -> new NotImplementedMenu(player, playerInventory);

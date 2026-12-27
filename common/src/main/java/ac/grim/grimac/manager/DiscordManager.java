@@ -61,12 +61,12 @@ public class DiscordManager implements StartableInitable, ReloadableInitable {
     private static final Pattern URL_PATTERN = Pattern.compile("^https?://(?:www\\.)?[-a-z0-9@:%._+~#=]{1,256}\\.[a-z0-9()]{1,6}\\b[-a-z0-9()@:%_+.~#?&/=]*$", Pattern.CASE_INSENSITIVE);
 
     private static String validatedConfigURL(String configPath, String defaultURL) {
-        String url = GrimAPI.INSTANCE.getConfigManager().getConfig().getStringElse("embed-image-url", defaultURL);
+        String url = GrimAPI.INSTANCE.getConfigManager().getConfig().getStringElse(configPath, defaultURL);
         if (url == null || url.isBlank()) return null;
         if (URL_PATTERN.matcher(url).matches()) {
             return url;
         } else {
-            LogUtil.warn("Invalid embed url for config path " + configPath + ": " + configPath);
+            LogUtil.warn("Invalid embed url for config path " + configPath + ": " + url);
             return defaultURL;
         }
     }

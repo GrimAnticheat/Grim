@@ -8,9 +8,7 @@ import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.lists.EvictingQueue;
-import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
-import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
@@ -73,7 +71,6 @@ public class UncertaintyHandler {
     public final EvictingQueue<Integer> riptideEntities = new EvictingQueue<>(3);
     // Fishing rod pulling is another method of adding to a player's velocity
     public final List<Integer> fishingRodPulls = new ArrayList<>();
-    public SimpleCollisionBox fireworksBox = null;
     public SimpleCollisionBox fishingRodPullBox = null;
     public boolean shouldSimulateStuckSpeed = false;
     public int stuckSpeedMultiplierMask = StuckSpeed.NONE.getIndex();
@@ -144,7 +141,6 @@ public class UncertaintyHandler {
 
     public void tickFireworksBox() {
         fishingRodPullBox = fishingRodPulls.isEmpty() ? null : new SimpleCollisionBox();
-        fireworksBox = null;
 
         for (int owner : fishingRodPulls) {
             PacketEntity entity = player.compensatedEntities.getEntity(owner);
@@ -175,43 +171,6 @@ public class UncertaintyHandler {
         }
 
         fishingRodPulls.clear();
-
-        int maxFireworks = player.fireworks.getMaxFireworksAppliedPossible() * 2;
-        if (maxFireworks <= 0 || (!player.isGliding && !player.wasGliding)) {
-            return;
-        }
-
-        fireworksBox = new SimpleCollisionBox();
-
-        Vector3dm currentLook = ReachUtils.getLook(player, player.yaw, player.pitch);
-        Vector3dm lastLook = ReachUtils.getLook(player, player.lastYaw, player.lastPitch);
-
-        double antiTickSkipping = player.isPointThree() ? 0 : 0.05; // With 0.03, let that handle tick skipping
-
-        double minX = Math.min(-antiTickSkipping, currentLook.getX()) + Math.min(-antiTickSkipping, lastLook.getX());
-        double minY = Math.min(-antiTickSkipping, currentLook.getY()) + Math.min(-antiTickSkipping, lastLook.getY());
-        double minZ = Math.min(-antiTickSkipping, currentLook.getZ()) + Math.min(-antiTickSkipping, lastLook.getZ());
-        double maxX = Math.max(antiTickSkipping, currentLook.getX()) + Math.max(antiTickSkipping, lastLook.getX());
-        double maxY = Math.max(antiTickSkipping, currentLook.getY()) + Math.max(antiTickSkipping, lastLook.getY());
-        double maxZ = Math.max(antiTickSkipping, currentLook.getZ()) + Math.max(antiTickSkipping, lastLook.getZ());
-
-        minX *= 1.7;
-        minY *= 1.7;
-        minZ *= 1.7;
-        maxX *= 1.7;
-        maxY *= 1.7;
-        maxZ *= 1.7;
-
-        minX = Math.max(-1.7, minX);
-        minY = Math.max(-1.7, minY);
-        minZ = Math.max(-1.7, minZ);
-        maxX = Math.min(1.7, maxX);
-        maxY = Math.min(1.7, maxY);
-        maxZ = Math.min(1.7, maxZ);
-
-        // The maximum movement impact a firework can have is 1.7 blocks/tick
-        // This scales with the look vector linearly
-        fireworksBox = new SimpleCollisionBox(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
     public boolean isCertainlyStuck(VectorData data) {

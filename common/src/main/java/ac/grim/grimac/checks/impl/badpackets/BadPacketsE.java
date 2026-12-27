@@ -17,7 +17,7 @@ public class BadPacketsE extends Check implements PacketReceiveListener {
     private static final Verbose V = Verbose.of("ticks={uint}");
 
     private int noReminderTicks;
-    private final int maxNoReminderTicks = player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8) ? 20 : 19;
+    private final byte maxNoReminderTicks = (byte) (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8) ? 20 : 19);
     private final boolean isViaPleaseStopUsingProtocolHacksOnYourServer = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) || PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_2);
 
     public BadPacketsE(GrimPlayer player) {

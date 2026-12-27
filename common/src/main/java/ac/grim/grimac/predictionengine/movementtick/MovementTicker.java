@@ -143,7 +143,10 @@ public class MovementTicker {
     public void move(Vector3dm inputVel, Vector3dm collide) {
         if (player.stuckSpeedMultiplier.getX() < 0.99) {
             player.clientVelocity = new Vector3dm();
+            player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
         }
+
+        player.resetStuckSpeedMultiplier();
 
         double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
         final boolean xAxis;
@@ -194,8 +197,9 @@ public class MovementTicker {
         // This is how the player checks for fall damage
         // By running fluid pushing for the player
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        // this needs to be looked at for 1.21.2+ (especially when riding entities, as Mojang has changed this logic a few times).
-        if (player.getClientVersion() != ClientVersion.V_1_21_4 && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
+        // 1.21.4 never checks its own player for fall damage, and 26.4 no longer does this
+        if (player.getClientVersion() != ClientVersion.V_1_21_4 && player.getClientVersion().isOlderThan(ClientVersion.V_26_4)
+                && (!player.wasTouchingWater && (riding == null || (!riding.isBoat && !riding.isHappyGhast)))) {
             if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_21_11)) {
                 PlayerBaseTick.updateInWaterStateAndDoWaterCurrentPushing(player);
             } else {
@@ -203,11 +207,13 @@ public class MovementTicker {
             }
         }
 
-        if (player.onGround) {
-            player.fallDistance = 0;
-        } else if (collide.getY() < 0) {
-            player.fallDistance -= collide.getY();
+        if (!player.onGround && collide.getY() < 0) {
             player.vehicleData.lastYd = collide.getY();
+        }
+
+        // 26.4 counts it after the block effects
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_26_4)) {
+            Collisions.updateFallDistance(player, collide.getY());
         }
 
         if (xAxis) player.clientVelocity.setX(BlockProperties.getVelocityAfterHorizontalCollision(player, player.clientVelocity.getX()));
@@ -255,13 +261,6 @@ public class MovementTicker {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
             return;
         }
-
-        // Reset stuck speed so it can update
-        if (player.stuckSpeedMultiplier.getX() < 0.99) {
-            player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
-        }
-
-        player.resetStuckSpeedMultiplier();
 
         // 1.15 and older clients use the handleInsideBlocks method for lava
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_16))
@@ -419,7 +418,7 @@ public class MovementTicker {
 
         double restitution = blockRestitution;
         if (riding != null && !riding.isLivingEntity) {
-            restitution *= 0.8F;
+            restitution = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_2) ? blockRestitution * 0.8F : blockRestitution * 0.8;
         }
 
         if (player.getClientVersion().isOlderThan(ClientVersion.V_26_2)) {
@@ -479,6 +478,8 @@ public class MovementTicker {
 
             player.friction = swimFriction; // Not vanilla, just useful for other grim stuff
             doWaterMove(swimSpeed, isFalling, swimFriction);
+            isFalling = player.preMoveY <= 0;
+            playerGravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
 
             player.isClimbing = Collisions.onClimbable(player, player.x, player.y, player.z);
 
@@ -495,6 +496,8 @@ public class MovementTicker {
                 player.friction = 0.5F; // Not vanilla, just useful for other grim stuff
 
                 doLavaMove();
+                isFalling = player.preMoveY <= 0;
+                playerGravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
 
                 // Lava movement changed in 1.16
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && player.getFluidHeight(FluidTag.LAVA) <= 0.4D) {

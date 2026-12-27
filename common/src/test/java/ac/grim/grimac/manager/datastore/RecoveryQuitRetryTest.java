@@ -3,10 +3,10 @@ package ac.grim.grimac.manager.datastore;
 import ac.grim.grimac.api.plugin.GrimPlugin;
 import ac.grim.grimac.api.storage.backend.BackendException;
 import ac.grim.grimac.api.storage.backend.BackendRegistry;
-import ac.grim.grimac.api.storage.backend.BackendV2;
+import ac.grim.grimac.api.storage.backend.Backend;
 import ac.grim.grimac.api.storage.backend.KindAdapter;
 import ac.grim.grimac.api.storage.category.Capability;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.config.DataStoreConfig;
 import ac.grim.grimac.api.storage.config.WritePathConfig;
 import ac.grim.grimac.api.storage.instance.*;
@@ -15,8 +15,7 @@ import ac.grim.grimac.api.storage.model.SessionRecord;
 import ac.grim.grimac.api.storage.registry.StoreId;
 import ac.grim.grimac.internal.storage.backend.sql.v2.SqlEntityAdapter;
 import ac.grim.grimac.internal.storage.backend.sql.v2.dialect.SqliteDialect;
-import ac.grim.grimac.internal.storage.category.V2BuiltinKinds;
-import ac.grim.grimac.internal.storage.core.CategoryRouter;
+import ac.grim.grimac.internal.storage.codec.MethodHandleCodecFactory;
 import ac.grim.grimac.internal.storage.core.DataStoreImpl;
 import ac.grim.grimac.internal.storage.core.V2Routes;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,6 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.EnumSet;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -86,17 +84,18 @@ class RecoveryQuitRetryTest {
         SQLiteDataSource source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + directory.resolve("sessions.sqlite"));
         SqlEntityAdapter sql = new SqlEntityAdapter(source, new SqliteDialect(), LOG);
-        var kind = V2BuiltinKinds.sessions();
+        MethodHandleCodecFactory.installAsDefaultProvider();
+        var kind = BuiltinStores.SESSIONS.kind();
         sql.ensureStore(SESSIONS, kind);
-        BackendV2 backend = mock(BackendV2.class);
+        Backend backend = mock(Backend.class);
         KindAdapter forwarding = mock(KindAdapter.class);
         when(backend.id()).thenReturn("sqlite-test");
         when(backend.capabilities()).thenReturn(EnumSet.noneOf(Capability.class));
         when(backend.adapterFor(any())).thenReturn(Optional.of(forwarding));
         when(forwarding.writeHandler(any(), any(), any())).thenAnswer(call -> sql.writeHandler(
                 call.getArgument(0), call.getArgument(1), call.getArgument(2)));
-        V2Routes routes = V2Routes.builder().register(Categories.SESSION, SESSIONS, kind, backend).build();
-        DataStoreImpl store = new DataStoreImpl(new CategoryRouter(Map.of()), WritePathConfig.defaults(), LOG)
+        V2Routes routes = V2Routes.builder().register(BuiltinStores.SESSIONS, SESSIONS, kind, backend).build();
+        DataStoreImpl store = new DataStoreImpl(WritePathConfig.defaults(), LOG)
                 .withV2Routes(routes).withOwnershipGate(gate);
         DataStoreLifecycle lifecycle = new DataStoreLifecycle(mock(GrimPlugin.class), mock(BackendRegistry.class));
         set(lifecycle, "config", new DataStoreConfig(null, null, null, null, null, null, null, null, null, "test"));
@@ -153,7 +152,7 @@ class RecoveryQuitRetryTest {
             assertFalse(gate.allowWrites(), "first recovery must fail with writes still paused");
             UUID firstCandidate = ownership.row.ownerStartupId();
             SessionRecord handedOff = sql.<Optional<SessionRecord>>execute(SESSIONS, kind,
-                    new EntityOps.GetByIdOp<>(Categories.SESSION, session)).orElseThrow();
+                    new EntityOps.GetByIdOp<>(BuiltinStores.SESSIONS, session)).orElseThrow();
             assertEquals(firstCandidate, handedOff.startupId());
             assertEquals(0, handedOff.closedAtEpochMs(), "quit has not reached the DB yet");
             if (expireCandidate) ownership.now += TTL + 1;
@@ -168,13 +167,13 @@ class RecoveryQuitRetryTest {
             if (!expireCandidate) assertEquals(firstCandidate, ownership.row.ownerStartupId());
             else assertNotEquals(firstCandidate, ownership.row.ownerStartupId());
             SessionRecord closed = sql.<Optional<SessionRecord>>execute(SESSIONS, kind,
-                    new EntityOps.GetByIdOp<>(Categories.SESSION, session)).orElseThrow();
+                    new EntityOps.GetByIdOp<>(BuiltinStores.SESSIONS, session)).orElseThrow();
             assertEquals(quitAt, closed.closedAtEpochMs(), "recovery must persist the retained quit");
             assertEquals(70_000, closed.startedEpochMs());
             assertEquals("fabric", closed.clientBrand());
             assertEquals(765, closed.clientVersion());
             SessionRecord quiet = sql.<Optional<SessionRecord>>execute(SESSIONS, kind,
-                    new EntityOps.GetByIdOp<>(Categories.SESSION, quietSession)).orElseThrow();
+                    new EntityOps.GetByIdOp<>(BuiltinStores.SESSIONS, quietSession)).orElseThrow();
             assertFalse(quiet.isClosed());
             assertEquals(ownership.row.ownerStartupId(), quiet.startupId());
             assertEquals(quietSession, tracker.currentSessionId(quietPlayer));
@@ -182,7 +181,7 @@ class RecoveryQuitRetryTest {
                 assertNotEquals(session, rejoined[0]);
                 assertEquals(rejoined[0], tracker.currentSessionId(player));
                 SessionRecord joined = sql.<Optional<SessionRecord>>execute(SESSIONS, kind,
-                        new EntityOps.GetByIdOp<>(Categories.SESSION, rejoined[0])).orElseThrow();
+                        new EntityOps.GetByIdOp<>(BuiltinStores.SESSIONS, rejoined[0])).orElseThrow();
                 assertEquals("new", joined.clientBrand());
                 assertEquals(767, joined.clientVersion());
                 assertFalse(joined.isClosed());

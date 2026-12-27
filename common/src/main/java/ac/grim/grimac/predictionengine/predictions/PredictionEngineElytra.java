@@ -40,7 +40,9 @@ public class PredictionEngineElytra extends PredictionEngine {
         // However, this is wrong with elytra movement because players can control vertical movement after gravity is calculated
         // Yeah, slow falling needs a refactor in grim.
         double recalculatedGravity = player.compensatedEntities.self.getAttributeValue(Attributes.GRAVITY);
-        if (player.clientVelocity.getY() <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+        // Vanilla decides this on the velocity the tick starts from, which is this vector and not always clientVelocity:
+        // a firework that may or may not have ticked starts the tick from another one
+        if (vector.getY() <= 0 && player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
             recalculatedGravity = player.getClientVersion().isOlderThan(ClientVersion.V_1_20_5) ? 0.01 : Math.min(recalculatedGravity, 0.01);
         }
 

@@ -59,10 +59,8 @@ public class NoFall extends Check implements PacketReceiveListener {
             // I could add that feature but ehh... this works and is better anyway.
             if (flipPlayerGroundStatus) {
                 flipPlayerGroundStatus = false;
-                if (shouldModifyPackets()) {
-                    wrapper.setOnGround(!wrapper.isOnGround());
-                    event.markForReEncode(true);
-                }
+                wrapper.setOnGround(!wrapper.isOnGround());
+                event.markForReEncode(true);
             }
         }
     }

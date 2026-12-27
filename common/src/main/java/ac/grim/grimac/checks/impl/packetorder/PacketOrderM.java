@@ -12,7 +12,7 @@ import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerBlockPlacement;
 
-@CheckData(name = "PacketOrderM", stableKey = "grim.packetorder.interact_use_order", description = "Sent use item and entity interaction packets in an invalid order", experimental = true)
+@CheckData(name = "PacketOrderM", stableKey = "grim.packetorder.interact_use_order", description = "Sent use item and entity interaction packets in an invalid order")
 public class PacketOrderM extends Check implements PacketReceiveListener, PostPredictionListener {
     public PacketOrderM(final GrimPlayer player) {
         super(player);

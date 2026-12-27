@@ -25,9 +25,9 @@ public @interface CheckData {
      */
     String stableKey();
 
-    double decay() default 0.05;
+    float decay() default 0.05f;
 
-    double setback() default 25;
+    float setback() default 25;
 
     boolean experimental() default false;
 

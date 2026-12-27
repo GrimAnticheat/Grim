@@ -101,6 +101,7 @@ public class PointThreeEstimator {
     //
     // If a player is moving upwards and a block is within 0.03 of their head, then they can hit this block
     // This results in what appears to be too great of gravity
+    @Getter
     private boolean headHitter = false;
     // If a player places a ladder in a worldguard region etc.
     @Getter
@@ -348,23 +349,20 @@ public class PointThreeEstimator {
     public boolean determineCanSkipTick(float speed, Set<VectorData> init) {
         // If possible, check for idle packet
         // TODO: Find a better way to fix slime without forcing 0.03 where there is none
-        if (!player.canSkipTicks() && player.packetStateData.didLastMovementIncludePosition && !player.uncertaintyHandler.isSteppingOnSlime) {
+        boolean slimeForcesPointThree = player.uncertaintyHandler.isSteppingOnSlime && !Collisions.simulatesSlime(player);
+        if (!player.canSkipTicks() && player.packetStateData.didLastMovementIncludePosition && !slimeForcesPointThree) {
             return false; // Last packet included a position so not 0.03
         }
 
         // Determine if the player can make an input below 0.03
         double minimum = Double.MAX_VALUE;
 
-        if ((player.isGliding || player.wasGliding) && !player.packetStateData.didLastMovementIncludePosition) {
-            return true;
-        }
-
         // Thankfully vehicles don't have 0.03
         if (player.inVehicle()) {
             return false;
         }
 
-        if (isNearClimbable() || isPushing || player.fireworks.getMaxFireworksAppliedPossible() > 0) {
+        if (isNearClimbable() || isPushing) {
             return true;
         }
 
