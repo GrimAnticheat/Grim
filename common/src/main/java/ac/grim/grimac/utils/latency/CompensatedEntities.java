@@ -52,6 +52,9 @@ public class CompensatedEntities {
     public boolean hasSprintingAttributeEnabled = false;
     // Sprinting again right before an update without the bonus loses it, right after one keeps it, and we don't see which one it was
     private boolean isSprintingAttributeUnknown;
+    // Since their last movement
+    private boolean wasSpeedUpdated;
+    private boolean didUpdateHaveBonus;
     // They can tick between a transaction and the update behind it, so until the next one they might still have one of these
     private final Set<Float> speedsBeforeUpdate = new HashSet<>();
     public TrackerData selfTrackedEntity;
@@ -122,8 +125,28 @@ public class CompensatedEntities {
         final boolean isChange = isSprintingAttributeUnknown || hasSprintingAttributeEnabled != enabled;
         final boolean didServerChangeSprinting = player.lastSprinting != player.lastSprintingForSpeed;
         // An update that's still on its way can overwrite it too
-        isSprintingAttributeUnknown = isChange && didServerChangeSprinting || !speedsBeforeUpdate.isEmpty();
+        final boolean isUpdateDifferent = !speedsBeforeUpdate.isEmpty() && didUpdateHaveBonus != enabled;
+        isSprintingAttributeUnknown = isChange && didServerChangeSprinting || isUpdateDifferent;
         hasSprintingAttributeEnabled = enabled;
+    }
+
+    public void removeSprintingAttribute() {
+        isSprintingAttributeUnknown = false;
+        hasSprintingAttributeEnabled = false;
+    }
+
+    public void tickSprintingAttribute() {
+        if (player.isSprinting != player.lastSprinting) {
+            setSprintingAttribute(player.isSprinting);
+        } else if (player.isSprinting != player.lastSprintingForSpeed) {
+            // The server did it, so they keep what they had. Only an update without the bonus takes it for sure
+            if (hasSprintingAttributeEnabled != player.isSprinting) {
+                isSprintingAttributeUnknown = true;
+            } else if (wasSpeedUpdated && !player.isSprinting) {
+                isSprintingAttributeUnknown = false;
+            }
+        }
+        wasSpeedUpdated = false;
     }
 
     public void confirmSpeedUpdate() {
@@ -164,6 +187,8 @@ public class CompensatedEntities {
                 speedsBeforeUpdate.addAll(getPossiblePlayerSpeeds());
                 hasSprintingAttributeEnabled = found;
                 isSprintingAttributeUnknown = found != player.isSprinting;
+                wasSpeedUpdated = true;
+                didUpdateHaveBonus = found;
                 break;
             }
         }
