@@ -98,6 +98,46 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
+    private static boolean shouldApplyQueuedLook(@NotNull GrimPlayer player, boolean hasLook, long lastActionTime, long now) {
+        Objects.requireNonNull(player, "player");
+        if (!hasLook || player.packetStateData.lastPacketWasTeleport) {
+            return false;
+        }
+        // On 1.7/1.8 (idle flying packet every tick) and 1.21.2+ (CLIENT_TICK_END flushes queued interactions
+        // at each tick boundary), any still-queued interaction belongs to the current tick's rotation.
+        // On 1.9-1.21.1 (or <1.21.2 servers without CLIENT_TICK_END), ticks can be skipped, so fall back to 15ms.
+        return !player.canSkipTicks() || now - lastActionTime < 15;
+    }
+
+    private static void handleClientTickEnd(@NotNull GrimPlayer player) {
+        Objects.requireNonNull(player, "player");
+
+        long now = System.currentTimeMillis();
+        // Flush any remaining block interactions at the end of this tick before idle-tick pose updates
+        // so an idle tick's interactions are never evaluated with the next tick's rotation.
+        handleQueuedPlaces(player, false, 0, 0, now);
+        handleQueuedBreaks(player, false, 0, 0);
+
+        player.serverOpenedInventoryThisTick = false;
+        if (player.packetStateData.tickEndsSinceBaseTick < 2) player.packetStateData.tickEndsSinceBaseTick++;
+        if (!player.packetStateData.didSendMovementBeforeTickEnd) {
+            // The player didn't send a movement packet, so we can predict this like we had idle tick on 1.8
+            player.packetStateData.didLastLastMovementIncludePosition = player.packetStateData.didLastMovementIncludePosition;
+            player.packetStateData.didLastMovementIncludePosition = false;
+
+            // Track dash cooldown
+            if (!player.inVehicle()) {
+                player.dashableEntities.tick();
+                // The client still updates its pose on ticks it sends no movement for, so a crouch
+                // released while standing still has to reach the pose here or the next move uses a stale hitbox
+                PlayerBaseTick.updatePlayerPose(player);
+                player.wasSneaking = player.isSneaking;
+                Collisions.updateStuckSpeed(player);
+            }
+        }
+        player.packetStateData.didSendMovementBeforeTickEnd = false;
+    }
+
     public static void handleQueuedPlaces(@NotNull GrimPlayer player, boolean hasLook, float pitch, float yaw, long now) {
         Objects.requireNonNull(player, "player");
 
@@ -107,6 +147,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
             double lastX = player.x;
             double lastY = player.y;
             double lastZ = player.z;
+            final float beforeYaw = player.yaw;
+            final float beforePitch = player.pitch;
 
             player.x = player.packetStateData.lastClaimedPosition.getX();
             player.y = player.packetStateData.lastClaimedPosition.getY();
@@ -122,32 +164,25 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 player.z = posFromVehicle.getZ();
             }
 
-            // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
-            // Or mojang had the idle packet... for the 1.7/1.8 clients
-            // No idle packet on 1.9+
-            final float beforeYaw = player.yaw;
-            final float beforePitch = player.pitch;
-            if ((now - player.lastBlockPlaceUseItem < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
+            boolean appliedLook = shouldApplyQueuedLook(player, hasLook, player.lastBlockPlaceUseItem, now);
+            if (appliedLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
 
             // The client ran its ray with one of two looks, the one it had before this packet or the one in it, and
             // the check above can only guess which. Send what the other one would have changed again as well
-            if (hasLook && (beforeYaw != yaw || beforePitch != pitch) && snapshot.wrapper() instanceof WrapperPlayClientUseItem use) {
-                boolean tookNew = player.yaw == yaw && player.pitch == pitch;
-                resyncUseItemRay(player, use, tookNew ? beforeYaw : yaw, tookNew ? beforePitch : pitch);
+            if (hasLook && !player.packetStateData.lastPacketWasTeleport
+                    && (beforeYaw != yaw || beforePitch != pitch)
+                    && snapshot.wrapper() instanceof WrapperPlayClientUseItem use) {
+                resyncUseItemRay(player, use, appliedLook ? beforeYaw : yaw, appliedLook ? beforePitch : pitch);
             }
 
             // 1.21 put the rotation the item is used with in the packet, and the server turns the player to it first
-            final float lookYaw = player.yaw;
-            final float lookPitch = player.pitch;
-            boolean packetRotation = false;
             if (snapshot.wrapper() instanceof WrapperPlayClientUseItem useItem
                     && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)
                     && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21)
                     && Float.isFinite(useItem.getYaw()) && Float.isFinite(useItem.getPitch())) {
-                packetRotation = true;
                 player.yaw = useItem.getYaw();
                 player.pitch = GrimMath.clamp(useItem.getPitch(), -90, 90);
             }
@@ -156,14 +191,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
             handleBlockPlaceOrUseItem(player, snapshot.wrapper());
             player.compensatedWorld.stopPredicting(snapshot.wrapper());
 
-            if (packetRotation) {
-                player.yaw = lookYaw;
-                player.pitch = lookPitch;
-            }
-
             player.x = lastX;
             player.y = lastY;
             player.z = lastZ;
+            player.yaw = beforeYaw;
+            player.pitch = beforePitch;
             player.isSneaking = lastSneaking;
         }
     }
@@ -176,6 +208,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
             double lastX = player.x;
             double lastY = player.y;
             double lastZ = player.z;
+            float lastYaw = player.yaw;
+            float lastPitch = player.pitch;
 
             player.x = player.packetStateData.lastClaimedPosition.getX();
             player.y = player.packetStateData.lastClaimedPosition.getY();
@@ -190,7 +224,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
             // The client dug with this look, or with the one before it if it sent nothing on that tick. How far apart the
             // two packets got here doesn't tell which, and RotationBreak tries both
-            if (hasLook) {
+            if (hasLook && !player.packetStateData.lastPacketWasTeleport) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
@@ -200,6 +234,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
             player.x = lastX;
             player.y = lastY;
             player.z = lastZ;
+            player.yaw = lastYaw;
+            player.pitch = lastPitch;
         }
     }
 
@@ -713,24 +749,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTick()) {
-            player.serverOpenedInventoryThisTick = false;
-            if (player.packetStateData.tickEndsSinceBaseTick < 2) player.packetStateData.tickEndsSinceBaseTick++;
-            if (!player.packetStateData.didSendMovementBeforeTickEnd) {
-                // The player didn't send a movement packet, so we can predict this like we had idle tick on 1.8
-                player.packetStateData.didLastLastMovementIncludePosition = player.packetStateData.didLastMovementIncludePosition;
-                player.packetStateData.didLastMovementIncludePosition = false;
-
-                // Track dash cooldown
-                if (!player.inVehicle()) {
-                    player.dashableEntities.tick();
-                    // The client still updates its pose on ticks it sends no movement for, so a crouch
-                    // released while standing still has to reach the pose here or the next move uses a stale hitbox
-                    PlayerBaseTick.updatePlayerPose(player);
-                    player.wasSneaking = player.isSneaking;
-                    Collisions.updateStuckSpeed(player);
-                }
-            }
-            player.packetStateData.didSendMovementBeforeTickEnd = false;
+            handleClientTickEnd(player);
         }
 
         // Finally, remove the packet state variables on this packet
