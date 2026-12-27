@@ -121,6 +121,16 @@ class ScaffoldingPlaceTest {
     }
 
     @Test
+    void leavesOnlyHoldItOn114And115() {
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_14_4);
+        assertEquals(0, placeOnTopOf(StateTypes.OAK_LEAVES).getDistance());
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_15_2);
+        assertEquals(0, placeOnTopOf(StateTypes.OAK_LEAVES).getDistance());
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_16);
+        assertNull(placeOnTopOf(StateTypes.OAK_LEAVES));
+    }
+
+    @Test
     void scaffoldingNextToItHoldsItUpToSixBlocksAway() {
         blocks.put(ABOVE.add(1, 0, 0), scaffolding(5));
         WrappedBlockState placed = placeOnTopOf(StateTypes.COMPOSTER);
