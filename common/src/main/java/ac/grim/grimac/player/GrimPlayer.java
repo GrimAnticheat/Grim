@@ -237,6 +237,7 @@ public class GrimPlayer implements GrimUser {
     public final @NotNull Vector3dm baseTickWaterPushing = new Vector3dm();
     // The speed the client sets to get out of a block, 0 if it doesn't
     public double pushOutOfBlockX, pushOutOfBlockZ;
+    public double lastPushOutOfBlockX, lastPushOutOfBlockZ;
     public final @NotNull Vector3dm baseTickApplied = new Vector3dm();
     public @NotNull Vector3dm startTickClientVel = new Vector3dm();
     public double preMoveY = Double.NaN;

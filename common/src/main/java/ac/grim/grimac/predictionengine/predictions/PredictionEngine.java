@@ -437,18 +437,24 @@ public class PredictionEngine {
 
     // This doesn't add to the speed, it replaces it
     private void addPushOutOfBlock(GrimPlayer player, Set<VectorData> velocities) {
-        if (player.pushOutOfBlockX == 0 && player.pushOutOfBlockZ == 0) return;
-
+        // A block change can reach them a tick later, so without the push and the one from last tick have to stay possible
         Set<VectorData> pushed = new HashSet<>();
+        addPushOutOfBlock(velocities, pushed, player.pushOutOfBlockX, player.pushOutOfBlockZ);
+        if (player.lastPushOutOfBlockX != player.pushOutOfBlockX || player.lastPushOutOfBlockZ != player.pushOutOfBlockZ) {
+            addPushOutOfBlock(velocities, pushed, player.lastPushOutOfBlockX, player.lastPushOutOfBlockZ);
+        }
+        velocities.addAll(pushed);
+    }
+
+    private void addPushOutOfBlock(Set<VectorData> velocities, Set<VectorData> pushed, double pushX, double pushZ) {
+        if (pushX == 0 && pushZ == 0) return;
+
         for (VectorData data : velocities) {
             Vector3dm vector = data.vector.clone();
-            if (player.pushOutOfBlockX != 0) vector.setX(player.pushOutOfBlockX);
-            if (player.pushOutOfBlockZ != 0) vector.setZ(player.pushOutOfBlockZ);
+            if (pushX != 0) vector.setX(pushX);
+            if (pushZ != 0) vector.setZ(pushZ);
             pushed.add(data.returnNewModified(vector, data.vectorType));
         }
-
-        // The block could be there a tick later for them, so without the push has to stay possible
-        velocities.addAll(pushed);
     }
 
     // Renamed from applyPointZeroZeroThree to avoid confusion with applyZeroPointZeroThree

@@ -104,6 +104,8 @@ public final class PlayerBaseTick {
 
         if (player.inVehicle()) player.isSlowMovement = false;
 
+        player.lastPushOutOfBlockX = player.pushOutOfBlockX;
+        player.lastPushOutOfBlockZ = player.pushOutOfBlockZ;
         player.pushOutOfBlockX = player.pushOutOfBlockZ = 0;
         // Players in boats don't care about being in blocks
         if (!player.inVehicle()) {
