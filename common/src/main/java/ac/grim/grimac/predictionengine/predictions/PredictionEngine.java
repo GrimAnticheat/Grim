@@ -283,7 +283,6 @@ public class PredictionEngine {
             pointThreePossibilities.add(new VectorData(hackyClimbVector, VectorData.VectorType.ZeroPointZeroThree));
         }
 
-        addPushOutOfBlock(player, pointThreePossibilities);
         // This is a secure method to add jumping vectors to this list
         addJumpsToPossibilities(player, pointThreePossibilities);
         addExplosionToPossibilities(player, pointThreePossibilities);
@@ -352,6 +351,8 @@ public class PredictionEngine {
         addPushOutOfBlock(player, velocities);
         // Attack slowing is done BEFORE 0.003! Moving this before 0.003 will cause falses!
         applyMovementThreshold(player, velocities);
+        // After a tick without a position 0.003 already took what was left of their speed
+        addPushOutOfBlock(player, velocities);
         // Jumps are done after 0.003, for sure.
         addJumpsToPossibilities(player, velocities);
 
