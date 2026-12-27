@@ -41,6 +41,7 @@ public class PacketStateData {
     @Getter
     private @Range(from = -1, to = 8) byte slowedByUsingItemSlot = -1;
     public int remainingItemUsageTicks; // 1.8 only
+    public int ticksUntilUseReset; // 1.9 to 1.14.3, their client stopped using it and the server didn't
     public boolean sendingBundlePacket;
     public boolean showsDeathScreen = true;
 
