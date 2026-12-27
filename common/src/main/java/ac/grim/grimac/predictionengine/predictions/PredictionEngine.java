@@ -209,11 +209,6 @@ public class PredictionEngine {
 
     private Triple<Vector3dm, Vector3dm, Vector3dm> doSeekingWallCollisions(GrimPlayer player, Vector3dm primaryPushMovement, Vector3dm originalClientVel, VectorData clientVelAfterInput) {
         boolean vehicleKB = player.inVehicle() && clientVelAfterInput.isKnockback() && clientVelAfterInput.vector.getY() == 0;
-        // 1.13+ clients don't move less than this. A yaw of exactly 180 leaves something that small, and with the epsilon on top we'd step up
-        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13)) {
-            if (Math.abs(primaryPushMovement.getX()) < SimpleCollisionBox.COLLISION_EPSILON) primaryPushMovement.setX(0);
-            if (Math.abs(primaryPushMovement.getZ()) < SimpleCollisionBox.COLLISION_EPSILON) primaryPushMovement.setZ(0);
-        }
         // Extra collision epsilon required for vehicles to be accurate
         double xAdditional = Math.signum(primaryPushMovement.getX()) * SimpleCollisionBox.COLLISION_EPSILON;
         // The server likes sending y=0 kb "lifting" the player off the ground.
