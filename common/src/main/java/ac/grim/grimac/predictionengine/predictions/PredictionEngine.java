@@ -283,6 +283,7 @@ public class PredictionEngine {
             pointThreePossibilities.add(new VectorData(hackyClimbVector, VectorData.VectorType.ZeroPointZeroThree));
         }
 
+        addPushOutOfBlock(player, pointThreePossibilities);
         // This is a secure method to add jumping vectors to this list
         addJumpsToPossibilities(player, pointThreePossibilities);
         addExplosionToPossibilities(player, pointThreePossibilities);
@@ -347,6 +348,8 @@ public class PredictionEngine {
         addAttackSlowToPossibilities(player, velocities);
         // Non-effective AI for vehicles is done AFTER fluid pushing but BEFORE 0.003
         addNonEffectiveAI(player, velocities);
+        // The client gets out of a block right before 0.003
+        addPushOutOfBlock(player, velocities);
         // Attack slowing is done BEFORE 0.003! Moving this before 0.003 will cause falses!
         applyMovementThreshold(player, velocities);
         // Jumps are done after 0.003, for sure.
@@ -429,6 +432,22 @@ public class PredictionEngine {
     }
 
     public void addJumpsToPossibilities(GrimPlayer player, Set<VectorData> existingVelocities) {
+    }
+
+    // This doesn't add to the speed, it replaces it
+    private void addPushOutOfBlock(GrimPlayer player, Set<VectorData> velocities) {
+        if (player.pushOutOfBlockX == 0 && player.pushOutOfBlockZ == 0) return;
+
+        Set<VectorData> pushed = new HashSet<>();
+        for (VectorData data : velocities) {
+            Vector3dm vector = data.vector.clone();
+            if (player.pushOutOfBlockX != 0) vector.setX(player.pushOutOfBlockX);
+            if (player.pushOutOfBlockZ != 0) vector.setZ(player.pushOutOfBlockZ);
+            pushed.add(data.returnNewModified(vector, data.vectorType));
+        }
+
+        // The block could be there a tick later for them, so without the push has to stay possible
+        velocities.addAll(pushed);
     }
 
     // Renamed from applyPointZeroZeroThree to avoid confusion with applyZeroPointZeroThree

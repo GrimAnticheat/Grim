@@ -104,6 +104,7 @@ public final class PlayerBaseTick {
 
         if (player.inVehicle()) player.isSlowMovement = false;
 
+        player.pushOutOfBlockX = player.pushOutOfBlockZ = 0;
         // Players in boats don't care about being in blocks
         if (!player.inVehicle()) {
             moveTowardsClosestSpace(player, player.lastX - (player.boundingBox.maxX - player.boundingBox.minX) * 0.35, player.lastZ + (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.35);
@@ -355,24 +356,28 @@ public final class PlayerBaseTick {
             }
 
             if (i == 0) { // Negative X
+                player.pushOutOfBlockX = -0.1F;
                 player.uncertaintyHandler.xNegativeUncertainty -= 0.1;
                 player.uncertaintyHandler.xPositiveUncertainty += 0.1;
                 player.pointThreeEstimator.setPushing(true);
             }
 
             if (i == 1) { // Positive X
+                player.pushOutOfBlockX = 0.1F;
                 player.uncertaintyHandler.xNegativeUncertainty -= 0.1;
                 player.uncertaintyHandler.xPositiveUncertainty += 0.1;
                 player.pointThreeEstimator.setPushing(true);
             }
 
             if (i == 4) { // Negative Z
+                player.pushOutOfBlockZ = -0.1F;
                 player.uncertaintyHandler.zNegativeUncertainty -= 0.1;
                 player.uncertaintyHandler.zPositiveUncertainty += 0.1;
                 player.pointThreeEstimator.setPushing(true);
             }
 
             if (i == 5) { // Positive Z
+                player.pushOutOfBlockZ = 0.1F;
                 player.uncertaintyHandler.zNegativeUncertainty -= 0.1;
                 player.uncertaintyHandler.zPositiveUncertainty += 0.1;
                 player.pointThreeEstimator.setPushing(true);
@@ -410,15 +415,18 @@ public final class PlayerBaseTick {
             direction = direction2;
         }
         if (direction != null) {
+            // Without 0.03 we know exactly where they are and with that where they get pushed
+            double uncertainty = player.isPointThree() ? 0.15 : 0;
             if (direction == BlockFace.WEST || direction == BlockFace.EAST) {
-                player.uncertaintyHandler.xPositiveUncertainty += 0.15;
-                player.uncertaintyHandler.xNegativeUncertainty -= 0.15;
-                player.pointThreeEstimator.setPushing(true);
+                player.pushOutOfBlockX = 0.1 * direction.getModX();
+                player.uncertaintyHandler.xPositiveUncertainty += uncertainty;
+                player.uncertaintyHandler.xNegativeUncertainty -= uncertainty;
             } else {
-                player.uncertaintyHandler.zPositiveUncertainty += 0.15;
-                player.uncertaintyHandler.zNegativeUncertainty -= 0.15;
-                player.pointThreeEstimator.setPushing(true);
+                player.pushOutOfBlockZ = 0.1 * direction.getModZ();
+                player.uncertaintyHandler.zPositiveUncertainty += uncertainty;
+                player.uncertaintyHandler.zNegativeUncertainty -= uncertainty;
             }
+            player.pointThreeEstimator.setPushing(true);
         }
     }
 
