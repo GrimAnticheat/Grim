@@ -7,6 +7,7 @@ import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PacketSendListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
+import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.TrackerData;
 import ac.grim.grimac.utils.data.interpolation.EntityMovementTransaction;
@@ -480,7 +481,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     private static void handleItemInUseUpdate(@NotNull GrimPlayer player) {
         if (player.packetStateData.isSlowedByUsingItem() && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
             player.packetStateData.setSlowedByUsingItem(false);
-            player.packetStateData.ticksUntilUseReset = 5;
+            player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
+            player.packetStateData.ticksUntilUseReset = PacketStateData.USE_RESET_TICKS;
         }
     }
 
