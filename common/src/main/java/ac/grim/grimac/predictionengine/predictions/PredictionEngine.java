@@ -109,10 +109,13 @@ public class PredictionEngine {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
             // If just moving there ends at the same height it wasn't a hidden bounce, like when they step up from slime
             double startY = clientVelAfterInput.vector.getY();
-            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && (primaryPushMovement.getY() > 0 || !player.lastOnGround)
-                    && Math.abs(Collisions.collide(player, primaryPushMovement.getX(), startY, primaryPushMovement.getZ()).getY() - player.actualMovement.getY()) < 1e-6) {
+            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && (primaryPushMovement.getY() > 0 || !player.lastOnGround)) {
+                // Only looking, so it can't leave a step behind
+                final boolean isStepMovement = player.uncertaintyHandler.isStepMovement;
+                final double movedY = Collisions.collide(player, primaryPushMovement.getX(), startY, primaryPushMovement.getZ()).getY();
+                player.uncertaintyHandler.isStepMovement = isStepMovement;
                 // On the ground they could still be bouncing, so we don't know that speed
-                primaryPushMovement.setY(player.lastOnGround ? 0 : startY);
+                if (Math.abs(movedY - player.actualMovement.getY()) < 1e-6) primaryPushMovement.setY(player.lastOnGround ? 0 : startY);
             }
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
