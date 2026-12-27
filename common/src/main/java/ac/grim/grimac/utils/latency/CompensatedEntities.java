@@ -31,10 +31,12 @@ import it.unimi.dsi.fastutil.ints.IntArraySet;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 
 public class CompensatedEntities {
@@ -48,6 +50,10 @@ public class CompensatedEntities {
     public final Object2ObjectOpenHashMap<UUID, UserProfile> profiles = new Object2ObjectOpenHashMap<>();
     public Integer serverPlayerVehicle = null;
     public boolean hasSprintingAttributeEnabled = false;
+    // Sprinting again right before an update without the bonus loses it, right after one keeps it, and we don't see which one it was
+    private boolean isSprintingAttributeUnknown;
+    // They can tick between a transaction and the update behind it, so until the next one they might still have one of these
+    private final Set<Float> speedsBeforeUpdate = new HashSet<>();
     public TrackerData selfTrackedEntity;
     public PacketEntitySelf self;
     private final GrimPlayer player;
@@ -111,28 +117,55 @@ public class CompensatedEntities {
         return self.getRiding() != null ? self.getRiding() : self;
     }
 
-    // Whether a speed update carries the sprinting speed bonus, or null if it doesn't update movement speed
-    public static Boolean findSprintingModifier(List<WrapperPlayServerUpdateAttributes.Property> objects) {
-        for (WrapperPlayServerUpdateAttributes.Property snapshotWrapper : objects) {
-            if (snapshotWrapper.getAttribute() != Attributes.MOVEMENT_SPEED) continue;
+    // The client only sets this if it changes sprinting by itself, not if the server did right before that
+    public void setSprintingAttribute(boolean enabled) {
+        final boolean isChange = isSprintingAttributeUnknown || hasSprintingAttributeEnabled != enabled;
+        final boolean didServerChangeSprinting = player.lastSprinting != player.lastSprintingForSpeed;
+        // An update that's still on its way can overwrite it too
+        isSprintingAttributeUnknown = isChange && didServerChangeSprinting || !speedsBeforeUpdate.isEmpty();
+        hasSprintingAttributeEnabled = enabled;
+    }
 
-            for (WrapperPlayServerUpdateAttributes.PropertyModifier modifier : snapshotWrapper.getModifiers()) {
-                final ResourceLocation name = modifier.getName();
-                if (name.getKey().equals(SPRINTING_MODIFIER_UUID.toString()) || name.getKey().equals("sprinting")) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return null;
+    public void confirmSpeedUpdate() {
+        speedsBeforeUpdate.clear();
+    }
+
+    public float getPlayerSpeed(boolean sprinting) {
+        // Multiplying by 1.3 or 1.3f results in precision loss, you must multiply by 0.3
+        final double speed = self.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        return (float) (sprinting ? speed + speed * 0.3F : speed);
+    }
+
+    public Set<Float> getPossiblePlayerSpeeds() {
+        final Set<Float> speeds = new HashSet<>(speedsBeforeUpdate);
+        speeds.add(getPlayerSpeed(hasSprintingAttributeEnabled));
+        if (isSprintingAttributeUnknown) speeds.add(getPlayerSpeed(!hasSprintingAttributeEnabled));
+        return speeds;
     }
 
     public void updateAttributes(int entityID, List<WrapperPlayServerUpdateAttributes.Property> objects) {
         if (entityID == player.entityID) {
             // Check for sprinting attribute. Note that this value can desync: https://bugs.mojang.com/browse/MC-69459
-            Boolean found = findSprintingModifier(objects);
-            // The server can set the player's sprinting attribute
-            if (found != null) hasSprintingAttributeEnabled = found;
+            for (WrapperPlayServerUpdateAttributes.Property snapshotWrapper : objects) {
+                final Attribute attribute = snapshotWrapper.getAttribute();
+                if (attribute != Attributes.MOVEMENT_SPEED) continue;
+
+                boolean found = false;
+                List<WrapperPlayServerUpdateAttributes.PropertyModifier> modifiers = snapshotWrapper.getModifiers();
+                for (WrapperPlayServerUpdateAttributes.PropertyModifier modifier : modifiers) {
+                    final ResourceLocation name = modifier.getName();
+                    if (name.getKey().equals(SPRINTING_MODIFIER_UUID.toString()) || name.getKey().equals("sprinting")) {
+                        found = true;
+                        break;
+                    }
+                }
+
+                // The server can set the player's sprinting attribute
+                speedsBeforeUpdate.addAll(getPossiblePlayerSpeeds());
+                hasSprintingAttributeEnabled = found;
+                isSprintingAttributeUnknown = found != player.isSprinting;
+                break;
+            }
         }
 
         PacketEntity entity = player.compensatedEntities.getEntity(entityID);

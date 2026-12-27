@@ -157,14 +157,13 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             player.z = (vehiclePos.minZ + vehiclePos.maxZ) / 2;
 
             if (player.isSprinting != player.lastSprinting) {
-                player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
+                player.compensatedEntities.setSprintingAttribute(player.isSprinting);
             }
             player.lastSprinting = player.isSprinting;
 
             // 1.21.5+ sprint desync
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
-                player.compensatedEntities.hasSprintingAttributeEnabled = false;
-                player.sprintBonusAmbiguous = false; // set outright, so no doubt from before carries on
+                player.compensatedEntities.setSprintingAttribute(false);
             }
         }
 

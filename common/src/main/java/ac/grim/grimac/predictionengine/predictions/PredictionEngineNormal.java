@@ -16,10 +16,30 @@ import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
 
 public class PredictionEngineNormal extends PredictionEngine {
+
+    private final Set<Float> otherSpeeds;
+
+    public PredictionEngineNormal() {
+        this(Set.of());
+    }
+
+    public PredictionEngineNormal(Set<Float> otherSpeeds) {
+        this.otherSpeeds = otherSpeeds;
+    }
+
+    @Override
+    public List<VectorData> applyInputsToVelocityPossibilities(GrimPlayer player, Set<VectorData> possibleVectors, float speed) {
+        final List<VectorData> velocities = super.applyInputsToVelocityPossibilities(player, possibleVectors, speed);
+        for (float other : otherSpeeds) {
+            loopVectors(player, possibleVectors, other, velocities, true);
+        }
+        return velocities;
+    }
 
     public static void staticVectorEndOfTick(GrimPlayer player, Vector3dm vector) {
         staticVectorEndOfTick(player, vector, vector.getY());

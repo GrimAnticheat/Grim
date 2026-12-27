@@ -81,10 +81,6 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
-        // Whether this movement landed between one of the player's own speed updates and the transaction in
-        // front of it. A teleport accept isn't a client tick, the client sends it straight from the packet handler
-        if (!data.isTeleport()) player.updateSprintBonusWindows();
-
         long start = System.nanoTime();
         check(data);
         long length = System.nanoTime() - start;
@@ -330,11 +326,8 @@ public class MovementCheckRunner extends GrimProcessor {
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
 
-        if (player.isSprinting != player.lastSprinting) {
-            player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
-            // The client sets its sprint speed bonus along with its sprint state here, whatever earlier speed updates did,
-            // unless one it may not have handled yet is still in flight
-            if (!player.insideSprintBonusWindow && !player.inVehicle()) player.sprintBonusAmbiguous = false;
+        if (player.isSprinting != player.lastSprinting || player.isSprinting != player.lastSprintingForSpeed) {
+            player.compensatedEntities.setSprintingAttribute(player.isSprinting);
         }
 
         player.lastJumping = player.isJumping;
@@ -360,22 +353,13 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
-        // Multiplying by 1.3 or 1.3f results in precision loss, you must multiply by 0.3
         // The player updates their attribute if it doesn't match the last value
         // This last value can be changed by the server, however.
         //
         // Sprinting status itself does not desync, only the attribute as mojang forgot that the server
         // can change the attribute
-        player.sprintBonusSlowSpeed = Float.NaN;
-        player.frictionSpeedSlow = Float.NaN;
         if (!player.inVehicle()) {
-            double movementSpeed = player.speed;
-            if (player.compensatedEntities.hasSprintingAttributeEnabled) {
-                // A speed update may have left the client without the bonus, so also try the speed without it
-                if (player.sprintBonusAmbiguous) player.sprintBonusSlowSpeed = (float) movementSpeed;
-                movementSpeed += movementSpeed * 0.3F;
-            }
-            player.speed = (float) movementSpeed;
+            player.speed = player.compensatedEntities.getPlayerSpeed(player.compensatedEntities.hasSprintingAttributeEnabled);
         }
 
         boolean clientClaimsRiptide = player.packetStateData.tryingToRiptide;
@@ -587,7 +571,6 @@ public class MovementCheckRunner extends GrimProcessor {
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
         double offset = player.predictedVelocity.vector.distance(player.actualMovement);
         offset = player.uncertaintyHandler.reduceOffset(offset);
-        resolveSprintBonus();
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
             player.getSetbackTeleportUtil().executeForceResync(); // Could technically be lag due to packet timings.
@@ -704,29 +687,6 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.trigHandler.setOffset(offset);
         player.pointThreeEstimator.endOfTickTick();
-    }
-
-    // Settles whether a speed update left the client without its sprint speed bonus, once a clean ground
-    // movement fits only one of the two speeds. Pushing, the 0.03 room and offset reductions can make both fit, and
-    // then this waits. It only ever settles on the slower speed, never on a bonus we don't already predict
-    private void resolveSprintBonus() {
-        if (!player.sprintBonusAmbiguous || Float.isNaN(player.frictionSpeedSlow)) return;
-        // The client may still handle the update after this movement
-        if (player.insideSprintBonusWindow) return;
-        // Nothing settles from a movement we don't trust either
-        if (player.getSetbackTeleportUtil().shouldBlockMovement()) return;
-
-        VectorData best = player.predictedVelocity;
-        if (best.isZeroPointZeroThree() || best.isKnockback() || best.isExplosion()) return;
-
-        double primary = Math.sqrt(player.sprintBonusExactPrimary);
-        double slow = Math.sqrt(player.sprintBonusExactSlow);
-        if (slow < GrimPlayer.SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundPrimary) > slow + GrimPlayer.SPRINT_BONUS_MARGIN) {
-            player.compensatedEntities.hasSprintingAttributeEnabled = false;
-            player.sprintBonusAmbiguous = false;
-        } else if (primary < GrimPlayer.SPRINT_BONUS_FIT && Math.sqrt(player.sprintBonusBoundSlow) > primary + GrimPlayer.SPRINT_BONUS_MARGIN) {
-            player.sprintBonusAmbiguous = false;
-        }
     }
 
     /**
