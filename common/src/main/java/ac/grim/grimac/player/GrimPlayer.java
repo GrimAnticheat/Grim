@@ -167,6 +167,8 @@ public class GrimPlayer implements GrimUser {
     public float pitch;
     public float lastYaw;
     public float lastPitch;
+    public float lastTickYaw;
+    public float lastTickPitch;
     public boolean onGround;
     public boolean lastOnGround;
     public boolean isSneaking;

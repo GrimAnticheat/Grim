@@ -729,6 +729,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     player.wasSneaking = player.isSneaking;
                     Collisions.updateStuckSpeed(player);
                 }
+
+                player.lastTickYaw = player.yaw;
+                player.lastTickPitch = player.pitch;
             }
             player.packetStateData.didSendMovementBeforeTickEnd = false;
         }
@@ -807,8 +810,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
         if (!player.isIgnoreDuplicatePacketRotation()) {
             final float clampedPitch = GrimMath.clamp(pitch, -90, 90);
             if (player.yaw != yaw || player.pitch != clampedPitch) {
-                player.lastYaw = player.yaw;
-                player.lastPitch = player.pitch;
+                player.lastYaw = player.lastTickYaw = player.yaw;
+                player.lastPitch = player.lastTickPitch = player.pitch;
             }
 
             // Take the pitch and yaw, just in case we were wrong about this being a duplicate packet
@@ -822,6 +825,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(teleportData, "teleportData");
+
+        player.lastTickYaw = player.yaw;
+        player.lastTickPitch = player.pitch;
 
         long now = System.currentTimeMillis();
 
