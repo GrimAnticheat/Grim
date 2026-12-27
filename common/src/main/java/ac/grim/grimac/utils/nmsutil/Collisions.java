@@ -772,6 +772,11 @@ public final class Collisions {
         // 1.16 players are pushed by dirt paths, 1.8 players don't have this block, so it gets converted to a full block
         if (mat == StateTypes.DIRT_PATH)
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) || player.getClientVersion().isOlderThan(ClientVersion.V_1_9);
+        // These never push, but clients without them see oak wood and spawners there
+        if (mat == StateTypes.MANGROVE_ROOTS)
+            return player.getClientVersion().isOlderThan(ClientVersion.V_1_19);
+        if (mat.getName().endsWith("copper_grate"))
+            return player.getClientVersion().isOlderThan(ClientVersion.V_1_20_3);
         // Only 1.14+ players are pushed by beacons
         if (mat == StateTypes.BEACON)
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14);
