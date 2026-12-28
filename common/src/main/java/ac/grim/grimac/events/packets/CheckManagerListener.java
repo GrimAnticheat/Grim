@@ -537,16 +537,13 @@ public class CheckManagerListener extends PacketListenerAbstract {
             teleportData = !TELEPORT_CONTAINS_POSITION && flying.hasPositionChanged() && flying.hasRotationChanged() ? player.getSetbackTeleportUtil().checkTeleportQueue(position.getX(), position.getY(), position.getZ(), location.getYaw(), location.getPitch()) : new TeleportAcceptData();
             player.packetStateData.lastPacketWasTeleport = teleportData.isTeleport();
 
-            if (flying.hasRotationChanged() && !flying.hasPositionChanged() && !flying.isOnGround() && !flying.isHorizontalCollision()) {
-                RotationData data = player.pendingRotations.peek();
-
-                if (data != null && data.transaction() == player.getLastTransactionReceived()) {
-                    player.pendingRotations.remove();
-                    if (data.allowRotation(location.getYaw(), location.getPitch())) {
-                        player.packetStateData.lastPacketWasTeleport = true;
-                    } else {
-                        player.checkManager.get(BadPacketsB.class).flag();
-                    }
+            RotationData pendingRotation = player.getPendingRotation(flying);
+            if (pendingRotation != null) {
+                player.pendingRotations.remove();
+                if (pendingRotation.allowRotation(location.getYaw(), location.getPitch())) {
+                    player.packetStateData.lastPacketWasTeleport = true;
+                } else {
+                    player.checkManager.get(BadPacketsB.class).flag();
                 }
             }
 
@@ -729,6 +726,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     player.wasSneaking = player.isSneaking;
                     Collisions.updateStuckSpeed(player);
                 }
+
+                player.lastTickYaw = player.yaw;
+                player.lastTickPitch = player.pitch;
             }
             player.packetStateData.didSendMovementBeforeTickEnd = false;
         }
@@ -807,8 +807,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
         if (!player.isIgnoreDuplicatePacketRotation()) {
             final float clampedPitch = GrimMath.clamp(pitch, -90, 90);
             if (player.yaw != yaw || player.pitch != clampedPitch) {
-                player.lastYaw = player.yaw;
-                player.lastPitch = player.pitch;
+                player.lastYaw = player.lastTickYaw = player.yaw;
+                player.lastPitch = player.lastTickPitch = player.pitch;
             }
 
             // Take the pitch and yaw, just in case we were wrong about this being a duplicate packet
@@ -822,6 +822,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
     private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {
         Objects.requireNonNull(player, "player");
         Objects.requireNonNull(teleportData, "teleportData");
+
+        player.lastTickYaw = player.yaw;
+        player.lastTickPitch = player.pitch;
 
         long now = System.currentTimeMillis();
 
@@ -846,6 +849,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         CheckManagerListener.handleQueuedPlaces(player, hasLook, pitch, yaw, now);
         CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw);
+        player.sneakOffset = player.packetStateData.lastPacketWasTeleport ? 0 : (player.isSneaking ? 0.2f : player.sneakOffset) * 0.4f;
 
         // We can set the new pos after the places
         if (hasPosition) {
