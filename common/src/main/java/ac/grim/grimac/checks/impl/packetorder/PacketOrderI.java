@@ -165,7 +165,7 @@ public class PacketOrderI extends Check implements PacketReceiveListener, PostPr
     }
 
     private boolean shouldCheckPlacingWhileDigging() {
-        return !exemptPlacingWhileDigging && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8);
+        return !exemptPlacingWhileDigging && player.getClientVersion().isNewerThan(ClientVersion.V_1_8);
     }
 
     @Override
