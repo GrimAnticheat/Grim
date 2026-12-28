@@ -7,6 +7,7 @@ import ac.grim.grimac.utils.math.VectorUtils;
 
 /** Horizontal impulses from one snapshot of the client's nearby entities. */
 public final class EntityPush {
+    private static final double PUSH_QUERY_EXPANSION = 0.2;
     private double minX, maxX, minZ, maxZ;
     private double minSum, maxSum, minDifference, maxDifference;
 
@@ -15,12 +16,12 @@ public final class EntityPush {
     }
 
     public void add(SimpleCollisionBox player, SimpleCollisionBox entity, double halfWidth, double margin) {
-        if (!player.isCollided(entity)) return;
+        if (!player.copy().expand(PUSH_QUERY_EXPANSION).isCollided(entity)) return;
 
         // Undo hitbox expansion, retaining interpolation and packet rounding. Only overlapping centers qualify.
         double x = (player.minX + player.maxX) * 0.5;
         double z = (player.minZ + player.maxZ) * 0.5;
-        double reach = (player.maxX - player.minX) * 0.5 + halfWidth;
+        double reach = (player.maxX - player.minX) * 0.5 + halfWidth + PUSH_QUERY_EXPANSION;
         add(Math.max(-reach, x - entity.maxX + halfWidth - margin),
                 Math.min(reach, x - entity.minX - halfWidth + margin),
                 Math.max(-reach, z - entity.maxZ + halfWidth - margin),
