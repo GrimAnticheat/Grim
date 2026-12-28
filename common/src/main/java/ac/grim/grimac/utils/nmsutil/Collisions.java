@@ -775,7 +775,7 @@ public final class Collisions {
         // These never push, but clients without them see oak wood and spawners there
         if (mat == StateTypes.MANGROVE_ROOTS)
             return player.getClientVersion().isOlderThan(ClientVersion.V_1_19);
-        if (mat.getName().endsWith("copper_grate"))
+        if (Materials.isCopperGrate(mat))
             return player.getClientVersion().isOlderThan(ClientVersion.V_1_20_3);
         // Only 1.14+ players are pushed by beacons
         if (mat == StateTypes.BEACON)
