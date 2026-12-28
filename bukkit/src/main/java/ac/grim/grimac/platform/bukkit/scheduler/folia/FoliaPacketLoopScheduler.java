@@ -20,7 +20,7 @@ public class FoliaPacketLoopScheduler extends BukkitPacketLoopScheduler {
         final ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
 
         if (version.isOlderThanOrEquals(ServerVersion.V_1_21_8)) {
-            Class<?> CraftEntity = Class.forName("org.bukkit.craftbukkit.entity.CraftEntity");
+            Class<?> CraftEntity = Class.forName(Bukkit.getServer().getClass().getPackageName() + ".entity.CraftEntity"); // versioned up to 1.20.4
             Field taskSchedulerField = CraftEntity.getField("taskScheduler");
             Class<?> EntityScheduler = Class.forName("io.papermc.paper.threadedregions.EntityScheduler"); // not the same as the public API scheduler
             Method scheduleMethod = EntityScheduler.getDeclaredMethod("schedule", Consumer.class, Consumer.class, long.class);
