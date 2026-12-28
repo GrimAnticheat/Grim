@@ -503,11 +503,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         }
     }
 
-    // Up to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
+    // From 1.9 to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
     // It starts again by itself while they hold right click and the server keeps using it all along.
     // That can be before they answer the second transaction, so this only goes with the first
     private static void handleItemInUseUpdate(@NotNull GrimPlayer player) {
-        if (player.packetStateData.isSlowedByUsingItem() && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
+        if (player.packetStateData.isSlowedByUsingItem()
+                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
             player.packetStateData.setSlowedByUsingItem(false);
             player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
             player.packetStateData.ticksUntilUseReset = PacketStateData.USE_RESET_TICKS;
