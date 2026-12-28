@@ -3,11 +3,7 @@ package ac.grim.grimac.checks.impl.velocity;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
-import com.github.retrooper.packetevents.protocol.util.LpVector3d;
 import com.github.retrooper.packetevents.util.Vector3d;
-import com.github.retrooper.packetevents.wrapper.PacketWrapper;
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
@@ -33,15 +29,17 @@ public class VectorPrecisionConverter {
         return impulse;
     }
 
+    // Same as writing it with LpVector3d and reading it again, but that needs netty 4.1 and servers up to 1.11.2 have 4.0
     public static Vector3d legacyToLp(Vector3d legacy) {
-        ByteBuf buf = Unpooled.buffer();
-        try {
-            PacketWrapper<?> wrapper = PacketWrapper.createUniversalPacketWrapper(buf);
-            LpVector3d.write(wrapper, legacy);
-            return LpVector3d.read(wrapper);
-        } finally {
-            buf.release();
-        }
+        double max = Math.max(Math.abs(legacy.getX()), Math.max(Math.abs(legacy.getY()), Math.abs(legacy.getZ())));
+        if (max < 3.051944088384301E-5) return Vector3d.zero();
+
+        double scale = Math.ceil(max);
+        return new Vector3d(toLp(legacy.getX() / scale) * scale, toLp(legacy.getY() / scale) * scale, toLp(legacy.getZ() / scale) * scale);
+    }
+
+    private static double toLp(double value) {
+        return Math.round((value * 0.5 + 0.5) * 32766) * 2.0 / 32766 - 1;
     }
 
     public static Vector3d lpToLegacy(Vector3d lp) {
