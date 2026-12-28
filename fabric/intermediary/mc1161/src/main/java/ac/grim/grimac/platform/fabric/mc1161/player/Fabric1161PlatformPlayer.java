@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.NotNull;
 
 public class Fabric1161PlatformPlayer extends AbstractFabricPlatformPlayer<ServerPlayer> {
     public Fabric1161PlatformPlayer(ServerPlayer player) {
@@ -45,5 +46,10 @@ public class Fabric1161PlatformPlayer extends AbstractFabricPlatformPlayer<Serve
             );
             return true;
         });
+    }
+
+    @Override
+    public void injectTaskIntoPacketLoop(@NotNull Runnable runnable) {
+        GrimACFabricIntermediaryLoaderPlugin.FABRIC_SERVER.execute(runnable);
     }
 }
