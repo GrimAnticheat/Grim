@@ -20,11 +20,6 @@ public class FoliaPacketLoopScheduler extends BukkitPacketLoopScheduler {
         final ServerVersion version = PacketEvents.getAPI().getServerManager().getVersion();
 
         if (version.isOlderThanOrEquals(ServerVersion.V_1_21_8)) {
-            Server bukkitServer = Bukkit.getServer();
-            Method getServer = bukkitServer.getClass().getMethod("getServer");
-            Object server = getServer.invoke(bukkitServer);
-            Method isSameThread = server.getClass().getMethod("isSameThread");
-
             Class<?> CraftEntity = Class.forName("org.bukkit.craftbukkit.entity.CraftEntity");
             Field taskSchedulerField = CraftEntity.getField("taskScheduler");
             Class<?> EntityScheduler = Class.forName("io.papermc.paper.threadedregions.EntityScheduler"); // not the same as the public API scheduler
@@ -32,7 +27,7 @@ public class FoliaPacketLoopScheduler extends BukkitPacketLoopScheduler {
 
             return (player, runnable) -> {
                 try {
-                    if ((boolean) isSameThread.invoke(server)) {
+                    if (Bukkit.isOwnedByCurrentRegion(player)) {
                         runnable.run();
                         return;
                     }
