@@ -102,6 +102,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         // Teleports don't interpolate, duplicate 1.17 packets don't interpolate
         if (!isTickPacket(event.getPacketType())) return;
         player.compensatedEntities.entitiesRemovedThisTick.clear();
+        player.compensatedEntities.removedEntities.clear();
         boolean isTickingReliably = player.isTickingReliablyFor(3);
 
         PacketEntity playerVehicle = player.compensatedEntities.self.getRiding();

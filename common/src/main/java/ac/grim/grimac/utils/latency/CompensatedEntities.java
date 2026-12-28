@@ -44,6 +44,7 @@ public class CompensatedEntities {
 
     public final Int2ObjectOpenHashMap<PacketEntity> entityMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
     public final IntArraySet entitiesRemovedThisTick = new IntArraySet();
+    public final List<PacketEntity> removedEntities = new ArrayList<>(0);
     public final Int2ObjectOpenHashMap<TrackerData> serverPositionsMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
     public final Object2ObjectOpenHashMap<UUID, UserProfile> profiles = new Object2ObjectOpenHashMap<>();
     public Integer serverPlayerVehicle = null;
@@ -79,6 +80,7 @@ public class CompensatedEntities {
     public void removeEntity(int entityID) {
         PacketEntity entity = entityMap.remove(entityID);
         if (entity == null) return;
+        removedEntities.add(entity);
 
         if (entity instanceof PacketEntityEnderDragon dragon) {
             for (int i = 1; i < dragon.getParts().size() + 1; i++) {

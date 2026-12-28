@@ -2,6 +2,7 @@ package ac.grim.grimac.predictionengine;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.EntityPush;
 import ac.grim.grimac.utils.data.LastInstance;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
@@ -65,8 +66,8 @@ public class UncertaintyHandler {
     public boolean lastMovementWasUnknown003VectorReset = false;
     // Handles 0.03 vertical false where actual velocity is greater than predicted because of previous lenience
     public boolean wasZeroPointThreeVertically = false;
-    // How many entities are within 0.5 blocks of the player's bounding box that are pushable?
-    public final EvictingQueue<Integer> collidingEntities = new EvictingQueue<>(3);
+    public EntityPush entityPush = EntityPush.NONE;
+    public EntityPush loadingEntityPush = EntityPush.NONE;
     // How many entities are within 0.5 blocks of the player's bounding box? Should only exclude entities in spectator
     public final EvictingQueue<Integer> riptideEntities = new EvictingQueue<>(3);
     // Fishing rod pulling is another method of adding to a player's velocity
@@ -112,7 +113,6 @@ public class UncertaintyHandler {
         tick();
 
         this.riptideEntities.add(0);
-        this.collidingEntities.add(0);
     }
 
     public void tick() {

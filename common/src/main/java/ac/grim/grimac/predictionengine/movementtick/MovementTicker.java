@@ -6,6 +6,7 @@ import ac.grim.grimac.predictionengine.blockeffects.PotentSulfurGeyser;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.EntityPush;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
@@ -34,6 +35,7 @@ import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.google.common.collect.Iterables;
 import com.viaversion.viaversion.api.Via;
 import lombok.RequiredArgsConstructor;
 
@@ -53,6 +55,7 @@ public class MovementTicker {
                 && (!ViaVersionUtil.isAvailable || Via.getConfig().isPreventCollision())));
         if (!hasEntityPushing) return;
 
+        EntityPush push = EntityPush.NONE;
         int possibleCollidingEntities = 0;
         int possibleRiptideEntities = 0;
 
@@ -65,8 +68,7 @@ public class MovementTicker {
 
             final TeamHandler teamHandler = player.checkManager.get(TeamHandler.class);
             final EntityTeam playerTeam = teamHandler != null ? teamHandler.getPlayerTeam() : null;
-            for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-                // TODO actually handle entity collisions instead of this awfulness
+            for (PacketEntity entity : Iterables.concat(player.compensatedEntities.entityMap.values(), player.compensatedEntities.removedEntities)) {
                 SimpleCollisionBox entityBox = entity.getPossibleCollisionBoxes();
                 if (!playerBox.isCollided(entityBox)) continue;
 
@@ -82,7 +84,12 @@ public class MovementTicker {
                 }
 
                 possibleCollidingEntities++;
+                push = push.add(EntityPush.from(player, entity));
             }
+        }
+
+        if (possibleCollidingEntities > 0) {
+            push = push.add(EntityPush.beforeRounding(player.clientVelocity));
         }
 
         if (player.isGliding && possibleCollidingEntities > 0) {
@@ -93,7 +100,8 @@ public class MovementTicker {
         }
 
         player.uncertaintyHandler.riptideEntities.add(possibleRiptideEntities);
-        player.uncertaintyHandler.collidingEntities.add(possibleCollidingEntities);
+        player.uncertaintyHandler.entityPush = push.add(player.uncertaintyHandler.loadingEntityPush);
+        player.uncertaintyHandler.loadingEntityPush = EntityPush.NONE;
     }
 
     private boolean isHorizontalCollisionSoft(Vector3dm collide) {

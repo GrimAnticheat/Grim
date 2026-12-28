@@ -5,6 +5,7 @@ import ac.grim.grimac.predictionengine.blockeffects.PotentSulfurGeyser;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.EntityPush;
 import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.enums.BoatEntityStatus;
@@ -27,7 +28,7 @@ import java.util.Set;
 
 public class PredictionEngineBoat extends PredictionEngine {
     public PredictionEngineBoat(GrimPlayer player) {
-        player.uncertaintyHandler.collidingEntities.add(0); // We don't do collisions like living entities
+        player.uncertaintyHandler.entityPush = EntityPush.NONE; // We don't do collisions like living entities
         player.vehicleData.midTickY = 0;
 
         // This does stuff like getting the boat's movement on the water

@@ -170,6 +170,15 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
     }
 
     @Override
+    public SimpleCollisionBox nextPosition() {
+        if (oldPacketLocation == null) {
+            return newPacketLocation.getNextPossibleLocationCombined();
+        }
+
+        return ReachInterpolationData.combineCollisionBox(oldPacketLocation.getNextPossibleLocationCombined(), newPacketLocation.getNextPossibleLocationCombined());
+    }
+
+    @Override
     public SimpleCollisionBox hitbox(GrimPlayer player, PacketEntity entity) {
         if (oldPacketLocation == null) {
             return newPacketLocation.getPossibleHitboxCombined();

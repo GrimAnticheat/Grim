@@ -21,6 +21,10 @@ public interface EntityInterpolation {
 
     SimpleCollisionBox position();
 
+    default SimpleCollisionBox nextPosition() {
+        return position();
+    }
+
     default SimpleCollisionBox hitbox(GrimPlayer player, PacketEntity entity) {
         SimpleCollisionBox hitbox = position();
         GetBoundingBox.expandBoundingBoxByEntityDimensions(hitbox, player, entity);
