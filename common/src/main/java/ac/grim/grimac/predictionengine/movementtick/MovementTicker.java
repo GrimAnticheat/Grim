@@ -14,6 +14,7 @@ import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
+import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.EntityTypeTags;
 import ac.grim.grimac.utils.nmsutil.FluidFallingAdjustedMovement;
@@ -53,7 +54,6 @@ public class MovementTicker {
                 && (!ViaVersionUtil.isAvailable || Via.getConfig().isPreventCollision())));
         if (!hasEntityPushing) return;
 
-        int possibleCollidingEntities = 0;
         int possibleRiptideEntities = 0;
 
         // Players in vehicles do not have collisions
@@ -62,17 +62,19 @@ public class MovementTicker {
             SimpleCollisionBox playerBox = GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, player.lastY, player.lastZ, 0.6f, 1.8f);
             playerBox.encompass(GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.x, player.y, player.z, 0.6f, 1.8f).expand(player.getMovementThreshold()));
             playerBox.expand(0.2);
+            double margin = player.getMovementThreshold();
+            SimpleCollisionBox start = GetBoundingBox.getPlayerBoundingBox(player, player.lastX, player.lastY, player.lastZ).expand(margin);
+            SimpleCollisionBox end = GetBoundingBox.getPlayerBoundingBox(player, player.x, player.y, player.z).expand(margin);
 
             final TeamHandler teamHandler = player.checkManager.get(TeamHandler.class);
             final EntityTeam playerTeam = teamHandler != null ? teamHandler.getPlayerTeam() : null;
             for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-                // TODO actually handle entity collisions instead of this awfulness
                 SimpleCollisionBox entityBox = entity.getPossibleCollisionBoxes();
                 if (!playerBox.isCollided(entityBox)) continue;
 
                 possibleRiptideEntities++;
 
-                if (!entity.isPushable()) continue;
+                if (!entity.isPushable() || entity.isDead || entity.getRootVehicle() == player.compensatedEntities.self) continue;
 
                 // Filters out entities that can't be pushed/collided because of team collision rules
                 // Also handles 1.9+ player on 1.8- server with ViaVersion prevent-collision disabled.
@@ -81,11 +83,13 @@ public class MovementTicker {
                     if (!EntityPredicates.canBePushedBy(entityTeam, playerTeam)) continue;
                 }
 
-                possibleCollidingEntities++;
+                float width = BoundingBoxSize.getWidth(player, entity) * (float) entity.getAttributeValue(Attributes.SCALE);
+                player.uncertaintyHandler.beforeTravel.add(start, entityBox, width / 2.0, margin);
+                player.uncertaintyHandler.afterTravel.add(end, entityBox, width / 2.0, margin);
             }
         }
 
-        if (player.isGliding && possibleCollidingEntities > 0) {
+        if (player.isGliding && (!player.uncertaintyHandler.beforeTravel.isEmpty() || !player.uncertaintyHandler.previousAfterTravel.isEmpty())) {
             // Horizontal starting movement affects vertical movement with elytra, hack around this.
             // This can likely be reduced but whatever, I don't see this as too much of a problem
             player.uncertaintyHandler.yNegativeUncertainty -= 0.05;
@@ -93,7 +97,6 @@ public class MovementTicker {
         }
 
         player.uncertaintyHandler.riptideEntities.add(possibleRiptideEntities);
-        player.uncertaintyHandler.collidingEntities.add(possibleCollidingEntities);
     }
 
     private boolean isHorizontalCollisionSoft(Vector3dm collide) {
