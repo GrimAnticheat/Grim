@@ -852,6 +852,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         CheckManagerListener.handleQueuedPlaces(player, hasLook, pitch, yaw, now);
         CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw);
+        player.sneakOffset = player.packetStateData.lastPacketWasTeleport ? 0 : (player.isSneaking ? 0.2f : player.sneakOffset) * 0.4f;
 
         // We can set the new pos after the places
         if (hasPosition) {
