@@ -173,6 +173,7 @@ public class GrimPlayer implements GrimUser {
     public boolean lastOnGround;
     public boolean isSneaking;
     public boolean wasSneaking;
+    public float sneakOffset;
     public boolean isSprinting;
     public boolean lastSprinting;
     // The client updates sprinting attribute at end of each tick
@@ -562,6 +563,7 @@ public class GrimPlayer implements GrimUser {
     }
 
     public double getEyeHeight() {
+        if (getClientVersion().isOlderThan(ClientVersion.V_1_8)) return 1.62f - sneakOffset;
         return getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) ?
                 compensatedEntities.self.getAttributeValue(Attributes.SCALE) * pose.eyeHeight
                 : isSneaking ? 1.54f : 1.62f;
