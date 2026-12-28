@@ -356,8 +356,8 @@ public class BlockBreakSpeed {
     // The server only sends what a tool is fast on since 1.17, older clients have their own lists and these weren't on them yet
     private static boolean isSlowOnOldClients(ClientVersion version, ItemType tool, StateType block) {
         if (version.isNewerThanOrEquals(ClientVersion.V_1_17)) return false;
-        if (block == StateTypes.CONDUIT || block == StateTypes.POLISHED_BLACKSTONE_BUTTON) return true;
-        if (version.isNewerThanOrEquals(ClientVersion.V_1_16)) return false;
+        if (block == StateTypes.CONDUIT) return true;
+        if (version.isNewerThanOrEquals(ClientVersion.V_1_16)) return block == StateTypes.POLISHED_BLACKSTONE_BUTTON; // before that it's a stone button for them
         return tool.hasAttribute(ItemTypes.ItemAttribute.HOE) // not fast on anything
                 || block == StateTypes.PISTON || block == StateTypes.PISTON_HEAD || block == StateTypes.STICKY_PISTON
                 || version.isOlderThan(ClientVersion.V_1_13) && OLD_INFESTED_BLOCKS.contains(block)
