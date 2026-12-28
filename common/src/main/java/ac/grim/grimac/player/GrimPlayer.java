@@ -530,7 +530,6 @@ public class GrimPlayer implements GrimUser {
             return;
         }
 
-        lastTransSent = System.currentTimeMillis();
         short transactionID = (short) (-1 * (transactionIDCounter.getAndIncrement() & 0x7FFF));
         try {
 
