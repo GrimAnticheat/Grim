@@ -361,6 +361,7 @@ public class BlockBreakSpeed {
         return tool.hasAttribute(ItemTypes.ItemAttribute.HOE) // not fast on anything
                 || block == StateTypes.PISTON || block == StateTypes.PISTON_HEAD || block == StateTypes.STICKY_PISTON
                 || version.isOlderThan(ClientVersion.V_1_13) && OLD_INFESTED_BLOCKS.contains(block)
-                || version.isOlderThan(ClientVersion.V_1_9) && BlockTags.BUTTONS.contains(block);
+                || version.isOlderThan(ClientVersion.V_1_9) && BlockTags.BUTTONS.contains(block)
+                || version.isOlderThan(ClientVersion.V_1_8) && (block == StateTypes.MELON || block == StateTypes.LADDER || block == StateTypes.PACKED_ICE);
     }
 }

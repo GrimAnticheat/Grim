@@ -556,6 +556,7 @@ class FastBreakTest {
             "V_1_15_2,diamond_hoe,oak_leaves,1", "V_1_16,diamond_hoe,oak_leaves,8",
             "V_1_12_2,diamond_pickaxe,infested_stone,1", "V_1_17,diamond_pickaxe,infested_stone,8",
             "V_1_8,diamond_pickaxe,stone_button,1", "V_1_9,diamond_pickaxe,stone_button,8",
+            "V_1_7_10,diamond_axe,melon,1", "V_1_8,diamond_axe,melon,8",
             "V_1_16_4,shears,vine,1", "V_1_17,shears,vine,2"
     })
     void oldClientsAreOnlyFastOnWhatTheyKnow(ClientVersion client, String tool, String block, double speed) throws ReflectiveOperationException {
