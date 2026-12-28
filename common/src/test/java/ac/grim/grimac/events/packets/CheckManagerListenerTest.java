@@ -70,6 +70,7 @@ class CheckManagerListenerTest {
         when(user.getClientVersion()).thenReturn(ClientVersion.V_1_20_3);
         when(player.getClientVersion()).thenReturn(ClientVersion.V_1_20_3);
         when(player.getMovementThreshold()).thenReturn(0.03);
+        when(player.getPendingRotation(any())).thenCallRealMethod();
         player.pitch = 15;
         player.yaw = 30;
         set(GrimPlayer.class, player, "checkManager", manager);

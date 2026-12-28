@@ -537,16 +537,13 @@ public class CheckManagerListener extends PacketListenerAbstract {
             teleportData = !TELEPORT_CONTAINS_POSITION && flying.hasPositionChanged() && flying.hasRotationChanged() ? player.getSetbackTeleportUtil().checkTeleportQueue(position.getX(), position.getY(), position.getZ(), location.getYaw(), location.getPitch()) : new TeleportAcceptData();
             player.packetStateData.lastPacketWasTeleport = teleportData.isTeleport();
 
-            if (flying.hasRotationChanged() && !flying.hasPositionChanged() && !flying.isOnGround() && !flying.isHorizontalCollision()) {
-                RotationData data = player.pendingRotations.peek();
-
-                if (data != null && data.transaction() == player.getLastTransactionReceived()) {
-                    player.pendingRotations.remove();
-                    if (data.allowRotation(location.getYaw(), location.getPitch())) {
-                        player.packetStateData.lastPacketWasTeleport = true;
-                    } else {
-                        player.checkManager.get(BadPacketsB.class).flag();
-                    }
+            RotationData pendingRotation = player.getPendingRotation(flying);
+            if (pendingRotation != null) {
+                player.pendingRotations.remove();
+                if (pendingRotation.allowRotation(location.getYaw(), location.getPitch())) {
+                    player.packetStateData.lastPacketWasTeleport = true;
+                } else {
+                    player.checkManager.get(BadPacketsB.class).flag();
                 }
             }
 
