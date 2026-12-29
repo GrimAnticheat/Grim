@@ -4,10 +4,12 @@ import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PreViaPacketSendListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.connection.ConnectionUtils;
 import ac.grim.grimac.utils.math.GrimMath;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTickingState;
 import org.jetbrains.annotations.NotNull;
 
@@ -45,6 +47,14 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
         float tickRate = GrimMath.clamp(packet.getTickRate(), 1f, 20f);
         long nanosPerTick = (long) (NANOS_PER_SECOND / tickRate);
         boolean frozen = packet.isFrozen();
+
+        if (!player.packetStateData.sendingBundlePacket) {
+            ConnectionUtils.sendPacketPreVia(player, new WrapperPlayServerBundle());
+            event.getTasksAfterSend().add(() -> ConnectionUtils.sendPacketPreVia(player, new WrapperPlayServerBundle()));
+        }
+
+        player.sendTransaction();
+
         player.addRealTimeTaskNow(() -> {
             possibleTickingStates.removeIf(tickingState -> tickingState.tick == this.tick);
             possibleTickingStates.add(new ClientTickingState(nanosPerTick, frozen, this.tick));
