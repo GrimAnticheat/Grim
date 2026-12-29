@@ -48,6 +48,7 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
         long nanosPerTick = (long) (NANOS_PER_SECOND / tickRate);
         boolean frozen = packet.isFrozen();
 
+        // This packet was added after bundle packets, so this is always safe.
         if (!player.packetStateData.sendingBundlePacket) {
             ConnectionUtils.sendPacketPreVia(player, new WrapperPlayServerBundle());
             event.getTasksAfterSend().add(() -> ConnectionUtils.sendPacketPreVia(player, new WrapperPlayServerBundle()));
@@ -68,10 +69,16 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
     @Override
     public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         if (isTransaction(event.getPacketType())) {
+            // If the client answers a transaction, they must be using the newest ticking state...
+            // unless they received the newest ticking state in the same frame as this transaction,
+            // in which case, they are using the previous one.
             dropBefore(this.tick - 1);
         } else if (isTickPacket(event.getPacketType())) {
-            tick++;
-            dropBefore(tick - 10);
+            this.tick++;
+            // if the client receives a tick rate change during a lag spike,
+            // the client can use the old value for up to 10 ticks. Thanks Mojang.
+            // They also cannot answer any transactions during these 10 ticks.
+            dropBefore(this.tick - 10);
 
             if (receivedNewTickingStateThisTick) {
                 receivedNewTickingStateThisTick = false;
@@ -80,6 +87,9 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
         }
     }
 
+    // The client's frozen state is updated on the tick after it receives the update. (Thanks Mojang!)
+    // Additionally, the client may use the old value for up to 10 ticks
+    // if they received the new ticking state in a lag spike.
     private void updateFrozenCache() {
         mustBeFrozen = true;
         couldBeFrozen = false;
