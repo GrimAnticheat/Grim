@@ -26,17 +26,17 @@ import com.github.retrooper.packetevents.protocol.world.Direction;
 import com.github.retrooper.packetevents.resources.ResourceLocation;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import it.unimi.dsi.fastutil.floats.FloatList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArraySet;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.UUID;
 
 public class CompensatedEntities {
@@ -56,7 +56,9 @@ public class CompensatedEntities {
     private boolean wasSpeedUpdated;
     private boolean didUpdateHaveBonus;
     // They can tick between a transaction and the update behind it, so until the next one they might still have one of these
-    private final Set<Float> speedsBeforeUpdate = new HashSet<>();
+    private final FloatList speedsBeforeUpdate = new FloatArrayList();
+    // Reused by getPossiblePlayerSpeeds
+    private final FloatList possibleSpeeds = new FloatArrayList();
     public TrackerData selfTrackedEntity;
     public PacketEntitySelf self;
     private final GrimPlayer player;
@@ -159,11 +161,17 @@ public class CompensatedEntities {
         return (float) (sprinting ? speed + speed * 0.3F : speed);
     }
 
-    public Set<Float> getPossiblePlayerSpeeds() {
-        final Set<Float> speeds = new HashSet<>(speedsBeforeUpdate);
-        speeds.add(getPlayerSpeed(hasSprintingAttributeEnabled));
-        if (isSprintingAttributeUnknown) speeds.add(getPlayerSpeed(!hasSprintingAttributeEnabled));
-        return speeds;
+    // Only valid until the next call
+    public FloatList getPossiblePlayerSpeeds() {
+        possibleSpeeds.clear();
+        possibleSpeeds.addAll(speedsBeforeUpdate);
+        addPossibleSpeed(getPlayerSpeed(hasSprintingAttributeEnabled));
+        if (isSprintingAttributeUnknown) addPossibleSpeed(getPlayerSpeed(!hasSprintingAttributeEnabled));
+        return possibleSpeeds;
+    }
+
+    private void addPossibleSpeed(float speed) {
+        if (!possibleSpeeds.contains(speed)) possibleSpeeds.add(speed);
     }
 
     public void updateAttributes(int entityID, List<WrapperPlayServerUpdateAttributes.Property> objects) {
@@ -184,7 +192,9 @@ public class CompensatedEntities {
                 }
 
                 // The server can set the player's sprinting attribute
-                speedsBeforeUpdate.addAll(getPossiblePlayerSpeeds());
+                final FloatList speeds = getPossiblePlayerSpeeds();
+                speedsBeforeUpdate.clear();
+                speedsBeforeUpdate.addAll(speeds);
                 hasSprintingAttributeEnabled = found;
                 isSprintingAttributeUnknown = found != player.isSprinting;
                 wasSpeedUpdated = true;
