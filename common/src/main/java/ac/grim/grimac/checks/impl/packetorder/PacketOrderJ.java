@@ -9,7 +9,7 @@ import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 
-@CheckData(name = "PacketOrderJ", stableKey = "grim.packetorder.attack_interact_use_order", description = "Sent use item after attacking without the expected interaction packet", experimental = true)
+@CheckData(name = "PacketOrderJ", stableKey = "grim.packetorder.attack_interact_use_order", description = "Sent use item after attacking without the expected interaction packet")
 public class PacketOrderJ extends Check implements PacketReceiveListener, PostPredictionListener {
     public PacketOrderJ(final GrimPlayer player) {
         super(player);

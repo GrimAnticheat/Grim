@@ -9,8 +9,10 @@ import ac.grim.grimac.utils.blockplace.BlockPlaceResult;
 import ac.grim.grimac.utils.blockplace.ConsumesBlockPlace;
 import ac.grim.grimac.utils.change.BlockModification;
 import ac.grim.grimac.utils.data.*;
+import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.inventory.Inventory;
 import ac.grim.grimac.utils.latency.CompensatedWorld;
+import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.VectorUtils;
 import ac.grim.grimac.utils.nmsutil.*;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -39,10 +41,13 @@ import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.configuration.client.WrapperConfigClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.*;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import org.jetbrains.annotations.NotNull;
+
+import java.util.Objects;
 
 public class CheckManagerListener extends PacketListenerAbstract {
     private static final boolean TELEPORT_CONTAINS_POSITION = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_3);
@@ -51,7 +56,12 @@ public class CheckManagerListener extends PacketListenerAbstract {
         super(PacketListenerPriority.LOW);
     }
 
-    private static void placeWaterLavaSnowBucket(GrimPlayer player, ItemStack held, StateType toPlace, InteractionHand hand, int sequence) {
+    private static void placeWaterLavaSnowBucket(@NotNull GrimPlayer player, @NotNull ItemStack held, @NotNull StateType toPlace, @NotNull InteractionHand hand, int sequence) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(held, "held");
+        Objects.requireNonNull(toPlace, "toPlace");
+        Objects.requireNonNull(hand, "hand");
+
         HitData data = WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true);
         if (data != null) {
             BlockPlace blockPlace = new BlockPlace(player, hand, data.position(), data.closestDirection().getFaceValue(), data.closestDirection(), held, data, sequence);
@@ -74,6 +84,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 // Powder snow, lava, and water all behave like placing normal blocks after checking for waterlogging (replace clicked always false though)
                 blockPlace.replaceClicked = false;
                 blockPlace.set(toPlace);
+                resyncUseItemBlock(player, blockPlace.getPlacedBlockPos(), sequence);
             }
 
             if (player.gamemode != GameMode.CREATIVE) {
@@ -87,8 +98,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    public static void handleQueuedPlaces(GrimPlayer player, boolean hasLook, float pitch, float yaw, long now) {
-        // Handle queue'd block places
+    public static void handleQueuedPlaces(@NotNull GrimPlayer player, boolean hasLook, float pitch, float yaw, long now) {
+        Objects.requireNonNull(player, "player");
+
+        // Handle queued block places
         BlockPlaceSnapshot snapshot;
         while ((snapshot = player.placeUseItemPackets.poll()) != null) {
             double lastX = player.x;
@@ -112,14 +125,41 @@ public class CheckManagerListener extends PacketListenerAbstract {
             // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
             // Or mojang had the idle packet... for the 1.7/1.8 clients
             // No idle packet on 1.9+
+            final float beforeYaw = player.yaw;
+            final float beforePitch = player.pitch;
             if ((now - player.lastBlockPlaceUseItem < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
 
+            // The client ran its ray with one of two looks, the one it had before this packet or the one in it, and
+            // the check above can only guess which. Send what the other one would have changed again as well
+            if (hasLook && (beforeYaw != yaw || beforePitch != pitch) && snapshot.wrapper() instanceof WrapperPlayClientUseItem use) {
+                boolean tookNew = player.yaw == yaw && player.pitch == pitch;
+                resyncUseItemRay(player, use, tookNew ? beforeYaw : yaw, tookNew ? beforePitch : pitch);
+            }
+
+            // 1.21 put the rotation the item is used with in the packet, and the server turns the player to it first
+            final float lookYaw = player.yaw;
+            final float lookPitch = player.pitch;
+            boolean packetRotation = false;
+            if (snapshot.wrapper() instanceof WrapperPlayClientUseItem useItem
+                    && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21)
+                    && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21)
+                    && Float.isFinite(useItem.getYaw()) && Float.isFinite(useItem.getPitch())) {
+                packetRotation = true;
+                player.yaw = useItem.getYaw();
+                player.pitch = GrimMath.clamp(useItem.getPitch(), -90, 90);
+            }
+
             player.compensatedWorld.startPredicting();
-            handleBlockPlaceOrUseItem(snapshot.wrapper(), player);
+            handleBlockPlaceOrUseItem(player, snapshot.wrapper());
             player.compensatedWorld.stopPredicting(snapshot.wrapper());
+
+            if (packetRotation) {
+                player.yaw = lookYaw;
+                player.pitch = lookPitch;
+            }
 
             player.x = lastX;
             player.y = lastY;
@@ -128,7 +168,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    public static void handleQueuedBreaks(GrimPlayer player, boolean hasLook, float pitch, float yaw, long now) {
+    public static void handleQueuedBreaks(@NotNull GrimPlayer player, boolean hasLook, float pitch, float yaw) {
+        Objects.requireNonNull(player, "player");
+
         BlockBreak blockBreak;
         while ((blockBreak = player.queuedBreaks.poll()) != null) {
             double lastX = player.x;
@@ -146,10 +188,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 player.z = posFromVehicle.getZ();
             }
 
-            // Less than 15 milliseconds ago means this is likely (fix all look vectors being a tick behind server sided)
-            // Or mojang had the idle packet... for the 1.7/1.8 clients
-            // No idle packet on 1.9+
-            if ((now - player.lastBlockBreak < 15 || player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) && hasLook) {
+            // The client dug with this look, or with the one before it if it sent nothing on that tick. How far apart the
+            // two packets got here doesn't tell which, and RotationBreak tries both
+            if (hasLook) {
                 player.yaw = yaw;
                 player.pitch = pitch;
             }
@@ -162,7 +203,45 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    private static void handleUseItem(GrimPlayer player, ItemStack placedWith, InteractionHand hand, int sequence) {
+    // A client before 1.19 keeps a block it predicted until the server sends that position again, and for a use item the
+    // server only updates the block its own ray hit. Its ray can end somewhere else: a 1.20.5+ server stops at the block
+    // interaction range (4.5) where these clients go 5, and before 1.17 it runs from a rotation a tick old. The block is
+    // then changed in the client's world and in ours and never on the server, so have the server send it again
+    private static void resyncUseItemBlock(@NotNull GrimPlayer player, @NotNull Vector3i pos, int sequence) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        player.resyncPosition(pos.getX(), pos.getY(), pos.getZ(), sequence);
+    }
+
+    private static void resyncUseItemRay(@NotNull GrimPlayer player, @NotNull WrapperPlayClientUseItem use, float yaw, float pitch) {
+        if (player.getClientVersion().isNewerThan(ClientVersion.V_1_18_2)) return;
+        ItemType item = (use.getHand() == InteractionHand.MAIN_HAND ? player.inventory.getHeldItem() : player.inventory.getOffHand()).getType();
+        boolean fills = Materials.transformBucketMaterial(item) != null;
+        if (!fills && item != ItemTypes.BUCKET && item != ItemTypes.LILY_PAD) return;
+
+        final float lookYaw = player.yaw;
+        final float lookPitch = player.pitch;
+        player.yaw = yaw;
+        player.pitch = pitch;
+        HitData data = fills
+                ? WorldRayTrace.getNearestBlockHitResult(player, StateTypes.AIR, false, true, true)
+                : WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
+        player.yaw = lookYaw;
+        player.pitch = lookPitch;
+        if (data == null) return;
+
+        // An empty bucket changes the block it hit, a full one that block or the one on the face it hit, a lily pad the one above
+        Vector3i pos = data.position();
+        BlockFace face = data.closestDirection();
+        resyncUseItemBlock(player, pos, use.getSequence());
+        if (fills) resyncUseItemBlock(player, pos.add(face.getModX(), face.getModY(), face.getModZ()), use.getSequence());
+        if (item == ItemTypes.LILY_PAD) resyncUseItemBlock(player, pos.add(0, 1, 0), use.getSequence());
+    }
+
+    private static void handleUseItem(@NotNull GrimPlayer player, @NotNull ItemStack placedWith, @NotNull InteractionHand hand, int sequence) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(placedWith, "placedWith");
+        Objects.requireNonNull(hand, "hand");
+
         // Lilypads are USE_ITEM (THIS CAN DESYNC, WTF MOJANG)
         if (placedWith.getType() == ItemTypes.LILY_PAD) {
             placeLilypad(player, hand, sequence); // Pass a block place because lily pads have a hitbox
@@ -179,48 +258,44 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    private static void handleBlockPlaceOrUseItem(PacketWrapper<?> packet, GrimPlayer player) {
-        // Legacy "use item" packet
-        if (packet instanceof WrapperPlayClientPlayerBlockPlacement place &&
-                PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9)) {
-
-            if (player.gamemode == GameMode.SPECTATOR || player.gamemode == GameMode.ADVENTURE)
-                return;
-
-            if (place.getFace() == BlockFace.OTHER) {
-                ItemStack placedWith = player.inventory.getHeldItem();
-                if (place.getHand() == InteractionHand.OFF_HAND) {
-                    placedWith = player.inventory.getOffHand();
-                }
-
-                handleUseItem(player, placedWith, place.getHand(), place.getSequence());
-                return;
-            }
-        }
+    private static void handleBlockPlaceOrUseItem(@NotNull GrimPlayer player, @NotNull PacketWrapper<?> packet) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(packet, "packet");
 
         if (packet instanceof WrapperPlayClientUseItem place) {
             if (player.gamemode == GameMode.SPECTATOR || player.gamemode == GameMode.ADVENTURE)
                 return;
 
-            ItemStack placedWith = player.inventory.getHeldItem();
-            if (place.getHand() == InteractionHand.OFF_HAND) {
-                placedWith = player.inventory.getOffHand();
-            }
+            ItemStack placedWith = place.getHand() == InteractionHand.MAIN_HAND
+                    ? player.inventory.getHeldItem()
+                    : player.inventory.getOffHand();
 
             handleUseItem(player, placedWith, place.getHand(), place.getSequence());
-        }
-
-        // Check for interactable first (door, etc)
-        if (packet instanceof WrapperPlayClientPlayerBlockPlacement place) {
+        } else if (packet instanceof WrapperPlayClientPlayerBlockPlacement place) {
+            // Check for interactable first (door, etc)
             ItemStack placedWith = player.inventory.getHeldItem();
+
+            // Legacy "use item" packet
+            if (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9)) {
+                if (player.gamemode == GameMode.SPECTATOR || player.gamemode == GameMode.ADVENTURE)
+                    return;
+
+                if (place.getFaceId() == 255) {
+                    handleUseItem(player, placedWith, InteractionHand.MAIN_HAND, 0);
+                    return;
+                }
+            }
+
             ItemStack offhand = player.inventory.getOffHand();
+            Vector3i blockPosition = place.getBlockPosition();
+            BlockFace face = place.getFace();
+            InteractionHand hand = place.getHand();
 
             boolean onlyAir = placedWith.isEmpty() && offhand.isEmpty();
 
             // The offhand is unable to interact with blocks like this... try to stop some desync points before they happen
-            if ((!player.isSneaking || onlyAir) && place.getHand() == InteractionHand.MAIN_HAND) {
-                Vector3i blockPosition = place.getBlockPosition();
-                BlockPlace blockPlace = new BlockPlace(player, place.getHand(), blockPosition, place.getFaceId(), place.getFace(), placedWith, WorldRayTrace.getNearestBlockHitResult(player, null, true, false, false), place.getSequence());
+            if ((!player.isSneaking || onlyAir) && hand == InteractionHand.MAIN_HAND) {
+                BlockPlace blockPlace = new BlockPlace(player, hand, blockPosition, place.getFaceId(), face, placedWith, WorldRayTrace.getNearestBlockHitResult(player, null, true, false, false), place.getSequence());
 
                 // Right-clicking a trapdoor/door/etc.
                 StateType placedAgainst = blockPlace.getPlacedAgainstMaterial();
@@ -242,20 +317,15 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     return;
                 }
             }
-        }
 
-        if (packet instanceof WrapperPlayClientPlayerBlockPlacement place) {
             if (player.gamemode == GameMode.SPECTATOR || player.gamemode == GameMode.ADVENTURE)
                 return;
 
-            Vector3i blockPosition = place.getBlockPosition();
-            BlockFace face = place.getFace();
-            ItemStack placedWith = player.inventory.getHeldItem();
-            if (place.getHand() == InteractionHand.OFF_HAND) {
-                placedWith = player.inventory.getOffHand();
+            if (hand == InteractionHand.OFF_HAND) {
+                placedWith = offhand;
             }
 
-            BlockPlace blockPlace = new BlockPlace(player, place.getHand(), blockPosition, place.getFaceId(), face, placedWith, WorldRayTrace.getNearestBlockHitResult(player, null, true, false, false), place.getSequence());
+            BlockPlace blockPlace = new BlockPlace(player, hand, blockPosition, place.getFaceId(), face, placedWith, WorldRayTrace.getNearestBlockHitResult(player, null, true, false, false), place.getSequence());
             // At this point, it is too late to cancel, so we can only flag, and cancel subsequent block places more aggressively
             player.checkManager.onPostFlyingBlockPlace(blockPlace);
 
@@ -267,7 +337,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    private static void placeBucket(GrimPlayer player, InteractionHand hand, int sequence) {
+    private static void placeBucket(@NotNull GrimPlayer player, @NotNull InteractionHand hand, int sequence) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(hand, "hand");
+
         HitData data = WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
 
         if (data != null) {
@@ -315,6 +388,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             if (!placed) {
                 blockPlace.set(StateTypes.AIR);
             }
+            resyncUseItemBlock(player, data.position(), sequence);
 
             if (player.gamemode != GameMode.CREATIVE) {
                 player.inventory.markSlotAsResyncing(blockPlace);
@@ -323,7 +397,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    public static void setPlayerItem(GrimPlayer player, InteractionHand hand, ItemType type) {
+    public static void setPlayerItem(@NotNull GrimPlayer player, @NotNull InteractionHand hand, @NotNull ItemType type) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(hand, "hand");
+        Objects.requireNonNull(type, "type");
+
         // Give the player a water bucket
         if (player.gamemode != GameMode.CREATIVE) {
             if (hand == InteractionHand.MAIN_HAND) {
@@ -346,7 +424,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    private static void placeLilypad(GrimPlayer player, InteractionHand hand, int sequence) {
+    private static void placeLilypad(@NotNull GrimPlayer player, @NotNull InteractionHand hand, int sequence) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(hand, "hand");
+
         HitData data = WorldRayTrace.getNearestBlockHitResult(player, null, true, false, true);
 
         if (data != null) {
@@ -359,11 +440,12 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
             // We checked for a full fluid block below here.
             if (player.compensatedWorld.getWaterFluidLevelAt(data.position().getX(), data.position().getY(), data.position().getZ()) > 0
-                    || data.state().getType() == StateTypes.ICE || data.state().getType() == StateTypes.FROSTED_ICE) {
+                    || player.tagManager.block(SyncedTags.SUPPORTS_LILY_PAD).contains(data.state().getType())) {
                 Vector3i pos = data.position();
                 pos = pos.add(0, 1, 0);
 
                 blockPlace.set(pos, StateTypes.LILY_PAD.createBlockState(CompensatedWorld.blockVersion));
+                resyncUseItemBlock(player, pos, sequence);
 
                 if (player.gamemode != GameMode.CREATIVE) {
                     player.inventory.markSlotAsResyncing(blockPlace);
@@ -377,21 +459,47 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
     }
 
-    @Override
-    public void onPacketReceive(PacketReceiveEvent event) {
-        GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
-        if (player == null) return;
+    public static boolean isNonVanillaPluginMessage(@NotNull PacketReceiveEvent event) {
+        if (event.getPacketType() == PacketType.Play.Client.PLUGIN_MESSAGE) {
+            WrapperPlayClientPluginMessage wrapper = new WrapperPlayClientPluginMessage(event);
+            return isNonVanillaPluginMessageChannel(wrapper.getChannelName());
+        } else if (event.getPacketType() == PacketType.Configuration.Client.PLUGIN_MESSAGE) {
+            WrapperConfigClientPluginMessage wrapper = new WrapperConfigClientPluginMessage(event);
+            return isNonVanillaPluginMessageChannel(wrapper.getChannelName());
+        } else {
+            return false;
+        }
+    }
 
+    public static boolean isNonVanillaPluginMessageChannel(@NotNull String channel) {
+        return !channel.startsWith("minecraft:") && !channel.startsWith("MC|");
+    }
+
+    @Override
+    public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.getConnectionState() != ConnectionState.PLAY) {
             // Allow checks to listen to configuration packets
             if (event.getConnectionState() != ConnectionState.CONFIGURATION) return;
+
+            GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
+            if (player == null) return;
+
+            if (isNonVanillaPluginMessage(event)) return; // we don't care about this packet
+
             player.checkManager.onPacketReceive(event);
             return;
         }
 
-        if (event.isCancelled() && (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE || event.getPacketType() == PacketType.Play.Client.TELEPORT_CONFIRM)) {
+        if (event.isCancelled() && (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())
+                || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE
+                || event.getPacketType() == PacketType.Play.Client.TELEPORT_CONFIRM)) {
             return;
         }
+
+        GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
+        if (player == null) return;
+
+        if (isNonVanillaPluginMessage(event)) return; // we don't care about this packet
 
         // Determine if teleport BEFORE we call the pre-prediction vehicle
         if (event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE) {
@@ -411,12 +519,14 @@ public class CheckManagerListener extends PacketListenerAbstract {
                 return;
             }
 
-            Vector3d position = VectorUtils.clampVector(new Vector3d(teleportConfirm.getX(), teleportConfirm.getY(), teleportConfirm.getZ()));
+            Vector3d position = VectorUtils.clampVector(teleportConfirm.getX(), teleportConfirm.getY(), teleportConfirm.getZ());
             teleportData = player.getSetbackTeleportUtil().checkTeleportQueue(position.getX(), position.getY(), position.getZ(), teleportConfirm.getYaw(), teleportConfirm.getPitch());
             player.packetStateData.lastPacketWasTeleport = teleportData.isTeleport();
         }
 
-        if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())) {
+        boolean isFlying = WrapperPlayClientPlayerFlying.isFlying(event.getPacketType());
+
+        if (isFlying) {
             player.serverOpenedInventoryThisTick = false;
 
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
@@ -427,26 +537,20 @@ public class CheckManagerListener extends PacketListenerAbstract {
             teleportData = !TELEPORT_CONTAINS_POSITION && flying.hasPositionChanged() && flying.hasRotationChanged() ? player.getSetbackTeleportUtil().checkTeleportQueue(position.getX(), position.getY(), position.getZ(), location.getYaw(), location.getPitch()) : new TeleportAcceptData();
             player.packetStateData.lastPacketWasTeleport = teleportData.isTeleport();
 
-            if (flying.hasRotationChanged() && !flying.hasPositionChanged() && !flying.isOnGround() && !flying.isHorizontalCollision()) {
-                RotationData data = player.pendingRotations.peek();
-
-                if (data != null && data.transaction() == player.getLastTransactionReceived()) {
-                    player.pendingRotations.remove();
-                    if (data.allowRotation(location.getYaw(), location.getPitch())) {
-                        player.packetStateData.lastPacketWasTeleport = true;
-                    } else {
-                        player.checkManager.get(BadPacketsB.class).flag();
-                    }
+            RotationData pendingRotation = player.getPendingRotation(flying);
+            if (pendingRotation != null) {
+                player.pendingRotations.remove();
+                if (pendingRotation.allowRotation(location.getYaw(), location.getPitch())) {
+                    player.packetStateData.lastPacketWasTeleport = true;
+                } else {
+                    player.checkManager.get(BadPacketsB.class).flag();
                 }
             }
 
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = isDuplicatePacket(player, flying);
-            if (player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
-                handleDuplicatePacket(player, event, flying);
-            }
         }
 
-        if ((teleportConfirm != null && teleportData.isTeleport()) || (player.inVehicle() ? event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE : WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate)) {
+        if ((teleportConfirm != null && teleportData.isTeleport()) || (player.inVehicle() ? event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE : isFlying && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate)) {
             // Update knockback and explosions immediately, before anything can setback
             int kbEntityId = player.inVehicle() ? player.getRidingVehicleId() : player.entityID;
 
@@ -463,9 +567,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         player.checkManager.onPrePredictionReceivePacket(event);
 
-        // The player flagged crasher or timer checks, therefore we must protect predictions against these attacks
-        if (event.isCancelled() && (teleportConfirm != null || WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
+        // Only commit movement after the pre-prediction checks accept the packet.
+        if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
             player.packetStateData.cancelDuplicatePacket = false;
+            player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
             return;
         }
@@ -475,8 +580,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
             handleFlying(player, teleportConfirm.getX(), teleportConfirm.getY(), teleportConfirm.getZ(), teleportConfirm.getYaw(), teleportConfirm.getPitch(), true, true, false, teleportData);
         }
 
-        if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType())) {
+        if (isFlying) {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
+            if (player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
+                handleDuplicatePacket(player, event, flying);
+            }
             Location pos = flying.getLocation();
             boolean ignoreRotation = player.packetStateData.lastPacketWasOnePointSeventeenDuplicate && player.isIgnoreDuplicatePacketRotation();
             handleFlying(player, pos.getX(), pos.getY(), pos.getZ(), ignoreRotation ? 0 : pos.getYaw(), ignoreRotation ? 0 : pos.getPitch(), flying.hasPositionChanged(), flying.hasRotationChanged() && !ignoreRotation, flying.isOnGround(), teleportData);
@@ -547,14 +655,16 @@ public class CheckManagerListener extends PacketListenerAbstract {
                         player.onPacketCancel();
                     }
 
-                    Vector3i facePos = new Vector3i(packet.getBlockPosition().getX() + packet.getFace().getModX(), packet.getBlockPosition().getY() + packet.getFace().getModY(), packet.getBlockPosition().getZ() + packet.getFace().getModZ());
-
                     // Ends the client prediction introduced in 1.19+
                     if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_19) && PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_19)) {
                         player.user.sendPacket(new WrapperPlayServerAcknowledgeBlockChanges(packet.getSequence()));
                     } else { // The client isn't smart enough to revert changes
                         player.resyncPosition(packet.getBlockPosition());
-                        player.resyncPosition(facePos);
+                        player.resyncPosition(
+                                packet.getBlockPosition().getX() + packet.getFace().getModX(),
+                                packet.getBlockPosition().getY() + packet.getFace().getModY(),
+                                packet.getBlockPosition().getZ() + packet.getFace().getModZ()
+                        );
                     }
 
                     // Stop inventory desync from cancelling place
@@ -589,7 +699,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
             player.packetStateData.cancelDuplicatePacket = false;
         }
 
-        if (WrapperPlayClientPlayerFlying.isFlying(event.getPacketType()) && player.packetStateData.lastPacketWasTeleport && teleportData != null) {
+        if (isFlying && player.packetStateData.lastPacketWasTeleport) {
             WrapperPlayClientPlayerFlying flying = new WrapperPlayClientPlayerFlying(event);
             SetBackData setback = teleportData.getSetback();
 
@@ -601,6 +711,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTick()) {
             player.serverOpenedInventoryThisTick = false;
+            if (player.packetStateData.tickEndsSinceBaseTick < 2) player.packetStateData.tickEndsSinceBaseTick++;
             if (!player.packetStateData.didSendMovementBeforeTickEnd) {
                 // The player didn't send a movement packet, so we can predict this like we had idle tick on 1.8
                 player.packetStateData.didLastLastMovementIncludePosition = player.packetStateData.didLastMovementIncludePosition;
@@ -613,7 +724,11 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     // released while standing still has to reach the pose here or the next move uses a stale hitbox
                     PlayerBaseTick.updatePlayerPose(player);
                     player.wasSneaking = player.isSneaking;
+                    Collisions.updateStuckSpeed(player);
                 }
+
+                player.lastTickYaw = player.yaw;
+                player.lastTickPitch = player.pitch;
             }
             player.packetStateData.didSendMovementBeforeTickEnd = false;
         }
@@ -624,7 +739,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
     }
 
     @Override
-    public void onPacketSend(PacketSendEvent event) {
+    public void onPacketSend(@NotNull PacketSendEvent event) {
         if (event.getConnectionState() != ConnectionState.PLAY) return;
         GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
         if (player == null) return;
@@ -632,6 +747,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
     }
 
     private static boolean isDuplicatePacket(@NotNull GrimPlayer player, @NotNull WrapperPlayClientPlayerFlying flying) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(flying, "flying");
+
         // teleports are not duplicate packets
         if (player.packetStateData.lastPacketWasTeleport) return false;
 
@@ -661,6 +779,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
             @NotNull GrimPlayer player,
             @NotNull PacketReceiveEvent event,
             @NotNull WrapperPlayClientPlayerFlying flying) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(event, "event");
+        Objects.requireNonNull(flying, "flying");
+
         final float yaw = flying.getLocation().getYaw();
         final float pitch = flying.getLocation().getPitch();
         final Vector3d position = flying.getLocation().getPosition();
@@ -682,23 +804,28 @@ public class CheckManagerListener extends PacketListenerAbstract {
             event.markForReEncode(true);
         }
 
-        player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = true;
-
         if (!player.isIgnoreDuplicatePacketRotation()) {
-            if (player.yaw != yaw || player.pitch != pitch) {
-                player.lastYaw = player.yaw;
-                player.lastPitch = player.pitch;
+            final float clampedPitch = GrimMath.clamp(pitch, -90, 90);
+            if (player.yaw != yaw || player.pitch != clampedPitch) {
+                player.lastYaw = player.lastTickYaw = player.yaw;
+                player.lastPitch = player.lastTickPitch = player.pitch;
             }
 
             // Take the pitch and yaw, just in case we were wrong about this being a duplicate packet
             player.yaw = yaw;
-            player.pitch = pitch;
+            player.pitch = clampedPitch;
         }
 
         player.packetStateData.lastClaimedPosition = position;
     }
 
-    private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, TeleportAcceptData teleportData) {
+    private static void handleFlying(GrimPlayer player, double x, double y, double z, float yaw, float pitch, boolean hasPosition, boolean hasLook, boolean onGround, @NotNull TeleportAcceptData teleportData) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(teleportData, "teleportData");
+
+        player.lastTickYaw = player.yaw;
+        player.lastTickPitch = player.pitch;
+
         long now = System.currentTimeMillis();
 
         if (!hasPosition) {
@@ -706,6 +833,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
             // 1.8 ghost clients can't abuse this anyway
             player.uncertaintyHandler.lastPointThree.reset();
         }
+
+        // Checks can be configured to observe a packet without modifying it.
+        if (hasLook && !player.packetStateData.lastPacketWasTeleport) pitch = GrimMath.clamp(pitch, -90, 90);
 
         // We can't set the look if this is actually a duplicate packet
         // If the last packet wasn't stupid, then ignore this logic
@@ -718,7 +848,8 @@ public class CheckManagerListener extends PacketListenerAbstract {
         }
 
         CheckManagerListener.handleQueuedPlaces(player, hasLook, pitch, yaw, now);
-        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw, now);
+        CheckManagerListener.handleQueuedBreaks(player, hasLook, pitch, yaw);
+        player.sneakOffset = player.packetStateData.lastPacketWasTeleport ? 0 : (player.isSneaking ? 0.2f : player.sneakOffset) * 0.4f;
 
         // We can set the new pos after the places
         if (hasPosition) {
@@ -800,8 +931,9 @@ public class CheckManagerListener extends PacketListenerAbstract {
         return !type.isAir() && type.getHardness() != -1.0f && type != StateTypes.WATER && type != StateTypes.LAVA;
     }
 
-    private static void handleDigging(GrimPlayer player, PacketReceiveEvent event) {
-        player.lastBlockBreak = System.currentTimeMillis();
+    private static void handleDigging(@NotNull GrimPlayer player, @NotNull PacketReceiveEvent event) {
+        Objects.requireNonNull(player, "player");
+        Objects.requireNonNull(event, "event");
 
         final WrapperPlayClientPlayerDigging packet = new WrapperPlayClientPlayerDigging(event);
         final DiggingAction action = packet.getAction();
@@ -827,7 +959,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         if (action == DiggingAction.FINISHED_DIGGING && isBreakable(blockBreak.block.getType())) {
             player.compensatedWorld.startPredicting();
-            player.compensatedWorld.updateBlock(blockBreak.position.x, blockBreak.position.y, blockBreak.position.z, 0);
+            player.compensatedWorld.updateBlock(blockBreak.position, 0);
             player.compensatedWorld.stopPredicting(packet);
         }
 
@@ -852,7 +984,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     // We can simply treat all waterlogged blocks or source blocks as source blocks
                     player.compensatedWorld.updateBlock(blockBreak.position, StateTypes.WATER.createBlockState(CompensatedWorld.blockVersion));
                 } else {
-                    player.compensatedWorld.updateBlock(blockBreak.position.x, blockBreak.position.y, blockBreak.position.z, 0);
+                    player.compensatedWorld.updateBlock(blockBreak.position, 0);
                 }
                 player.compensatedWorld.stopPredicting(packet);
             }

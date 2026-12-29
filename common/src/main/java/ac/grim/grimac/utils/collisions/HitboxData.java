@@ -1,6 +1,7 @@
 package ac.grim.grimac.utils.collisions;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.collisions.blocks.DynamicChorusPlant;
 import ac.grim.grimac.utils.collisions.blocks.connecting.DynamicHitboxFence;
 import ac.grim.grimac.utils.collisions.blocks.connecting.DynamicHitboxPane;
 import ac.grim.grimac.utils.collisions.blocks.connecting.DynamicHitboxWall;
@@ -473,6 +474,12 @@ public enum HitboxData implements HitBoxFactory {
     // Hitbox/Outline is Same as Collision
     COCOA_BEANS((player, item, version, data, isTargetBlock, x, y, z) ->
             CollisionData.getCocoa(version, data.getAge(), data.getFacing()), StateTypes.COCOA),
+
+    CHORUS_PLANT((player, item, version, data, isTargetBlock, x, y, z) ->
+            version.isNewerThanOrEquals(ClientVersion.V_1_9) && version.isOlderThanOrEquals(ClientVersion.V_1_12_2)
+                    ? DynamicChorusPlant.getLegacyHitbox(player, version, x, y, z)
+                    : CollisionData.getRawData(StateTypes.CHORUS_PLANT).fetch(player, version, data, x, y, z),
+            StateTypes.CHORUS_PLANT),
 
     // Easier to just use no collision box
     // Redstone wire is very complex with its collision shapes and has many de-syncs

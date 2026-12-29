@@ -17,6 +17,9 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
+import org.jetbrains.annotations.NotNull;
+
+import java.util.Objects;
 
 public class PacketPlayerSteer extends PacketListenerAbstract {
 
@@ -30,7 +33,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
     }
 
     @Override
-    public void onPacketReceive(PacketReceiveEvent event) {
+    public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         if (event.isCancelled()) return;
         if (event.getPacketType() == PacketType.Play.Client.STEER_VEHICLE) {
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
@@ -46,7 +49,7 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             player.vehicleData.nextVehicleForward = forwards;
             player.vehicleData.nextVehicleHorizontal = sideways;
 
-            this.tickPlayerWorld(player);
+            tickPlayerWorld(player);
         } else if (event.getPacketType() == PacketType.Play.Client.PLAYER_INPUT) {
             GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
@@ -88,11 +91,12 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             if (player == null || !player.inVehicle() || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) return;
 
             // player_input is not sent every tick, so we need to stick to this packet
-            this.tickPlayerWorld(player);
+            tickPlayerWorld(player);
         }
     }
 
-    private void tickPlayerWorld(GrimPlayer player) {
+    private static void tickPlayerWorld(@NotNull GrimPlayer player) {
+        Objects.requireNonNull(player, "player");
         PacketEntity riding = player.compensatedEntities.self.getRiding();
 
         // Multiple steer vehicles in a row, the player is not in control of their vehicle
@@ -153,15 +157,15 @@ public class PacketPlayerSteer extends PacketListenerAbstract {
             player.z = (vehiclePos.minZ + vehiclePos.maxZ) / 2;
 
             if (player.isSprinting != player.lastSprinting) {
-                player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
+                player.compensatedEntities.setSprintingAttribute(player.isSprinting);
             }
             player.lastSprinting = player.isSprinting;
 
             // 1.21.5+ sprint desync
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
-                player.compensatedEntities.hasSprintingAttributeEnabled = false;
-                // The client stops sprinting here and sends nothing, so if it starts again by itself once it's off, the sync
-                // in MovementCheckRunner turns the speed back on
+                player.compensatedEntities.removeSprintingAttribute();
+                // The client stops sprinting here and sends nothing, so if it starts again by itself once it's off,
+                // tickSprintingAttribute turns the speed back on
                 player.lastSprinting = false;
             }
         }

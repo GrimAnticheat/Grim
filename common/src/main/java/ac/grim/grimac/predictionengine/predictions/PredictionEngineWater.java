@@ -6,6 +6,7 @@ import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.enums.FluidTag;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.math.Vector3dm;
+import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.FluidFallingAdjustedMovement;
 import ac.grim.grimac.utils.nmsutil.ReachUtils;
@@ -82,7 +83,7 @@ public class PredictionEngineWater extends PredictionEngine {
                 existingVelocities.add(new VectorData(vector.vector.clone().add(0, 0.04f, 0), vector, VectorData.VectorType.Jump));
             }
 
-            if (player.getFluidHeight(FluidTag.WATER) <= 0.4D && player.lastOnGround && !player.onGround) {
+            if (player.getFluidJumpHeight(FluidTag.WATER) <= 0.4D && player.lastOnGround && !player.onGround) {
                 Vector3dm withJump = vector.vector.clone();
                 super.doJump(player, withJump);
                 existingVelocities.add(new VectorData(withJump, vector, VectorData.VectorType.Jump));
@@ -94,8 +95,10 @@ public class PredictionEngineWater extends PredictionEngine {
     public void endOfTick(GrimPlayer player, double playerGravity) {
         super.endOfTick(player, playerGravity);
 
+        boolean falling = player.preMoveY <= 0;
+        double gravity = BlockProperties.getEffectiveGravity(player, player.preMoveY);
         for (VectorData vector : player.getPossibleVelocitiesMinusKnockback()) {
-            staticVectorEndOfTick(player, vector.vector, swimmingFriction, playerGravity, isFalling);
+            staticVectorEndOfTick(player, vector.vector, swimmingFriction, gravity, falling);
         }
     }
 

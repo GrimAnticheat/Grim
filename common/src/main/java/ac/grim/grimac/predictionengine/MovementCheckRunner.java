@@ -13,6 +13,7 @@ import ac.grim.grimac.predictionengine.movementtick.MovementTickerNautilus;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerPig;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerPlayer;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerStrider;
+import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineNormal;
 import ac.grim.grimac.predictionengine.predictions.rideable.PredictionEngineBoat;
 import ac.grim.grimac.predictionengine.predictions.rideable.PredictionEngineRideableUtils;
@@ -37,6 +38,7 @@ import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
+import ac.grim.grimac.utils.nmsutil.ReachUtils;
 import ac.grim.grimac.utils.nmsutil.Riptide;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.PacketEvents;
@@ -91,6 +93,21 @@ public class MovementCheckRunner extends GrimProcessor {
         }
     }
 
+    // Whether this tick's move is one more step of a glide from the velocity it starts with (the step is the one
+    // SetbackTeleportUtil simulates), and not what the tick does without gliding
+    private boolean movedLikeAGlide() {
+        Vector3dm start = player.clientVelocity;
+        Vector3dm step = PredictionEngineElytra.getElytraMovement(player, start.clone(),
+                ReachUtils.getLook(player, player.yaw, player.pitch))
+                .multiply(player.stuckSpeedMultiplier).multiply(0.99F, 0.98F, 0.99F);
+        // collide() marks a step when it finds one. That mark belongs to the tick itself, a probe must not leave it
+        final boolean isStepMovement = player.uncertaintyHandler.isStepMovement;
+        Vector3dm glided = Collisions.collide(player, step.getX(), step.getY(), step.getZ());
+        Vector3dm plain = Collisions.collide(player, start.getX(), start.getY(), start.getZ());
+        player.uncertaintyHandler.isStepMovement = isStepMovement;
+        return glided.distanceSquared(player.actualMovement) < 1e-8 && plain.distanceSquared(player.actualMovement) > 1e-8;
+    }
+
     private void handleTeleport(PositionUpdate update) {
         player.lastX = player.x;
         player.lastY = player.y;
@@ -126,6 +143,7 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         player.uncertaintyHandler.lastTeleportTicks.reset();
+        player.fireworks.possibleVelocities.clear();
 
         // Teleports OVERRIDE explosions and knockback
         player.checkManager.getExplosionHandler().forceExempt();
@@ -140,6 +158,11 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.uncertaintyHandler.lastHorizontalOffset = 0;
         player.uncertaintyHandler.lastVerticalOffset = 0;
+    }
+
+    private boolean isEdge(double x, double z) {
+        Vector3dm movement = new Vector3dm(x, 0, z);
+        return !Collisions.maybeBackOffFromEdge(movement, player, true).equals(movement);
     }
 
     private void check(PositionUpdate update) {
@@ -159,20 +182,25 @@ public class MovementCheckRunner extends GrimProcessor {
             // 0.05 - Mojang's magic value that they use to calculate precision of sneaking
             // They move the position back by 0.05 blocks repeatedly until they are above ground
             // So by going forwards 0.05 blocks, we can determine if the player was influenced by this
-            double posX = Math.max(0.05, GrimMath.clamp(player.actualMovement.getX(), -16, 16) + 0.05);
-            double posZ = Math.max(0.05, GrimMath.clamp(player.actualMovement.getZ(), -16, 16) + 0.05);
-            double negX = Math.min(-0.05, GrimMath.clamp(player.actualMovement.getX(), -16, 16) - 0.05);
-            double negZ = Math.min(-0.05, GrimMath.clamp(player.actualMovement.getZ(), -16, 16) - 0.05);
+
+            // actualMovement is still last tick's here, the edge cuts this tick's movement
+            double movedX = GrimMath.clamp(player.x - player.lastX, -16, 16);
+            double movedZ = GrimMath.clamp(player.z - player.lastZ, -16, 16);
+            double posX = Math.max(0.05, movedX + 0.05);
+            double posZ = Math.max(0.05, movedZ + 0.05);
+            double negX = Math.min(-0.05, movedX - 0.05);
+            double negZ = Math.min(-0.05, movedZ - 0.05);
 
             Vector3dm NE = Collisions.maybeBackOffFromEdge(new Vector3dm(posX, 0, negZ), player, true);
             Vector3dm NW = Collisions.maybeBackOffFromEdge(new Vector3dm(negX, 0, negZ), player, true);
             Vector3dm SE = Collisions.maybeBackOffFromEdge(new Vector3dm(posX, 0, posZ), player, true);
             Vector3dm SW = Collisions.maybeBackOffFromEdge(new Vector3dm(negX, 0, posZ), player, true);
 
-            boolean isEast = NE.getX() != posX || SE.getX() != posX;
-            boolean isWest = NW.getX() != negX || SW.getX() != negX;
-            boolean isNorth = NE.getZ() != negZ || NW.getZ() != negZ;
-            boolean isSouth = SE.getZ() != posZ || SW.getZ() != posZ;
+            // The gap between a fence and a wall is only 0.025 wide, 0.05 steps over it
+            boolean isEast = NE.getX() != posX || SE.getX() != posX || isEdge(posX - 0.025, 0);
+            boolean isWest = NW.getX() != negX || SW.getX() != negX || isEdge(negX + 0.025, 0);
+            boolean isNorth = NE.getZ() != negZ || NW.getZ() != negZ || isEdge(0, negZ + 0.025);
+            boolean isSouth = SE.getZ() != posZ || SW.getZ() != posZ || isEdge(0, posZ - 0.025);
 
             if (isEast) player.uncertaintyHandler.lastStuckEast.reset();
             if (isWest) player.uncertaintyHandler.lastStuckWest.reset();
@@ -237,7 +265,7 @@ public class MovementCheckRunner extends GrimProcessor {
             } else {
                 // Server always teleports the player when they eject anyways,
                 // so just let the player control where they eject within reason, they get set back anyways
-                if (new Vector3dm(player.lastX, player.lastY, player.lastZ).distance(new Vector3dm(player.x, player.y, player.z)) > 3) {
+                if (VectorUtils.distance(player.lastX, player.lastY, player.lastZ, player.x, player.y, player.z) > 3) {
                     player.getSetbackTeleportUtil().executeForceResync(); // Too far! (I think this value is sane)
                 }
 
@@ -261,7 +289,6 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.isInBed) return;
 
         if (!player.inVehicle()) {
-            player.speed = player.compensatedEntities.self.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if (player.hasGravity != player.playerEntityHasGravity) {
                 player.pointThreeEstimator.updatePlayerGravity();
             }
@@ -326,9 +353,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
 
-        if (player.isSprinting != player.lastSprinting) {
-            player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
-        }
+        player.compensatedEntities.tickSprintingAttribute();
 
         player.lastJumping = player.isJumping;
         player.isJumping = player.packetStateData.knownInput.jump();
@@ -337,6 +362,24 @@ public class MovementCheckRunner extends GrimProcessor {
         boolean oldGliding = player.isGliding;
         boolean oldSprinting = player.isSprinting;
         boolean oldSneaking = player.isSneaking;
+
+        // A client starts or stops gliding on the server's say once it has that metadata, and the ping that told us
+        // went out in front of the packet. Until it answers a later ping it can have ticked with the ping and without
+        // the packet, and that tick still moves the old way. Taken the new way it fits as well (a gliding change gets
+        // 0.03 of room) and the next tick then starts from the wrong velocity
+        final boolean glidingChangePending = !player.inVehicle()
+                && player.lastTransactionReceived.get() == player.packetStateData.glidingChangeTransaction;
+        // Starting, before 1.15 only (later clients start a glide themselves): a plain fall moves down by the velocity
+        // it started with
+        final boolean fellBeforeGliding = glidingChangePending && player.isGliding && !player.wasGliding
+                && player.getClientVersion().isOlderThan(ClientVersion.V_1_15)
+                // a tick in water or lava moves the same with or without the flag and never gets to the glide
+                && !player.wasTouchingWater && !player.wasTouchingLava
+                && Math.abs(player.actualMovement.getY() - player.clientVelocity.getY()) < 1e-9;
+        // Stopping: one more step of the glide lands on the move
+        final boolean glidedAfterStop = glidingChangePending && !player.isGliding && player.wasGliding && movedLikeAGlide();
+        if (fellBeforeGliding) player.isGliding = false;
+        if (glidedAfterStop) player.isGliding = true;
 
         // Stop stuff like clients using elytra in a vehicle...
         // Interesting, on a pig or strider, a player can climb a ladder
@@ -353,28 +396,29 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
-        // Multiplying by 1.3 or 1.3f results in precision loss, you must multiply by 0.3
         // The player updates their attribute if it doesn't match the last value
         // This last value can be changed by the server, however.
         //
         // Sprinting status itself does not desync, only the attribute as mojang forgot that the server
         // can change the attribute
         if (!player.inVehicle()) {
-            double movementSpeed = player.speed;
-            if (player.compensatedEntities.hasSprintingAttributeEnabled) {
-                movementSpeed += movementSpeed * 0.3F;
-            }
-            player.speed = (float) movementSpeed;
+            player.speed = player.compensatedEntities.getPlayerSpeed(player.compensatedEntities.hasSprintingAttributeEnabled);
         }
 
         boolean clientClaimsRiptide = player.packetStateData.tryingToRiptide;
         if (player.packetStateData.tryingToRiptide) {
             long currentTime = System.currentTimeMillis();
-            boolean isInWater = player.isInWaterOrRain();
+            // The client checks this before its tick, with the in water state its last tick's base tick left. That is
+            // ours too if that tick was our last base tick. After a tick we ran none for (no movement, a teleport,
+            // flying), or on a client that can skip ticks, ours can be older than the client's: those keep the wider check
+            boolean isInWater = player.packetStateData.tickEndsSinceBaseTick == 1
+                    ? player.compensatedWorld.isRaining || player.wasTouchingWater
+                    : player.isInWaterOrRain();
 
-            if (currentTime - player.packetStateData.lastRiptide < 450 || !isInWater) {
+            if (currentTime - player.packetStateData.lastRiptide < 450 || !isInWater || player.packetStateData.riptideUseUnproven) {
                 player.packetStateData.tryingToRiptide = false;
             }
+            player.packetStateData.riptideUseUnproven = false;
 
             player.packetStateData.lastRiptide = currentTime;
         }
@@ -477,6 +521,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.uncertaintyHandler.shouldSimulateStuckSpeed = hasDifferentStuckSpeeds || hasMultipleStuckSpeeds || lastStuckSpeedNotIncluded;
         player.uncertaintyHandler.stuckSpeedMultiplierMask = maxStuckSpeed;
+        player.uncertaintyHandler.minimumStuckSpeedMultiplierMask = minStuckSpeed;
 
         if (couldBeStuckSpeed) {
             player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
@@ -501,6 +546,8 @@ public class MovementCheckRunner extends GrimProcessor {
             player.gravity = 0;
             player.friction = BlockProperties.getModifiedAirDrag(0.91f, player);
             PredictionEngineNormal.staticVectorEndOfTick(player, player.clientVelocity);
+            // Nothing else moves the box here, so when they land it would still be where they took off
+            if (riding == null) PlayerBaseTick.updatePlayerPose(player);
         } else if (riding == null) {
             wasChecked = true;
 
@@ -598,7 +645,8 @@ public class MovementCheckRunner extends GrimProcessor {
             boolean lavaBugFix = player.wasTouchingLava && player.predictedVelocity.isJump() &&
                     player.predictedVelocity.vector.getY() < 0.06 && player.predictedVelocity.vector.getY() > -0.02;
             // Player ignored the knockback or is delaying it a tick... bad!
-            if (!player.predictedVelocity.isKnockback() && !lavaBugFix && player.getSetbackTeleportUtil().getRequiredSetBack().getVelocity() != null) {
+            // A setback without velocity sends no velocity packet, so there is no knockback to take
+            if (!player.predictedVelocity.isKnockback() && !lavaBugFix && setbackVel != null && setbackVel.lengthSquared() > 0) {
                 // And then send it again!
                 player.getSetbackTeleportUtil().executeForceResync();
             }
@@ -607,7 +655,13 @@ public class MovementCheckRunner extends GrimProcessor {
         // Let's hope this doesn't desync :)
         if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
 
-        if (player.skippedTickInActualMovement || !wasChecked)
+        // A tick hidden right before knockback lands is folded into the knockback's move. getOffsetHorizontal gives a
+        // knockback vector the movement threshold of room for that (newVectorPointThree), so it still wins the
+        // prediction and nothing else marks that a tick may have been skipped
+        boolean hiddenBeforeKnockback = wasChecked && player.couldSkipTick
+                && player.predictedVelocity.isKnockback() && !player.predictedVelocity.isSetbackKb(player);
+
+        if (player.skippedTickInActualMovement || !wasChecked || hiddenBeforeKnockback)
             player.uncertaintyHandler.lastPointThree.reset();
 
         // We shouldn't attempt to send this prediction analysis into checks if we didn't predict anything
@@ -633,6 +687,8 @@ public class MovementCheckRunner extends GrimProcessor {
         player.lastSprintingForSpeed = player.isSprinting;
         player.wasFlying = player.isFlying;
         player.wasGliding = player.isGliding;
+        if (fellBeforeGliding) player.isGliding = true;
+        if (glidedAfterStop) player.isGliding = false;
         player.wasSwimming = player.isSwimming;
         player.wasSneaking = player.isSneaking;
         player.packetStateData.tryingToRiptide = false;
@@ -645,7 +701,8 @@ public class MovementCheckRunner extends GrimProcessor {
             player.isSneaking = oldSneaking;
         }
 
-        player.riptideSpinAttackTicks--;
+        // Has to stop somewhere, it is a byte and would be positive again after 128 ticks
+        if (player.riptideSpinAttackTicks >= 0) player.riptideSpinAttackTicks--;
         if (player.predictedVelocity.isTrident())
             player.riptideSpinAttackTicks = 20;
 
@@ -664,6 +721,7 @@ public class MovementCheckRunner extends GrimProcessor {
                 ((player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && player.pointThreeEstimator.controlsVerticalMovement())
                         || !player.pointThreeEstimator.canPredictNextVerticalMovement() || !player.pointThreeEstimator.isWasAlwaysCertain());
 
+        player.uncertaintyHandler.couldHaveHiddenStuckReset = !player.inVehicle() && player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && stuckSpeed.getIndex() != player.predictedVelocity.stuckSpeedMultiplier.getIndex();
         player.uncertaintyHandler.lastPacketWasGroundPacket = player.uncertaintyHandler.onGroundUncertain;
         player.uncertaintyHandler.onGroundUncertain = false;
 

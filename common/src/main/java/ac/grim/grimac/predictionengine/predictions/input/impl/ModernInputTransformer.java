@@ -61,7 +61,7 @@ public class ModernInputTransformer extends DoubleInputTransformer { // 1.21.5+
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_11) || !USE_EFFECTS_COMPONENT_EXISTS)
             return 0.2F;
 
-        ItemStack itemInHand = player.inventory.getItemInHand(player.packetStateData.itemInUseHand);
+        ItemStack itemInHand = player.inventory.getItemInHand(player.packetStateData.getItemInUseHand());
         ItemUseEffects useEffects = itemInHand.getComponentOr(ComponentTypes.USE_EFFECTS, null);
         return useEffects == null ? 0.2F : useEffects.getSpeedMultiplier();
     }

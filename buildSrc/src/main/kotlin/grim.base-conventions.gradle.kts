@@ -12,7 +12,7 @@ description = rootProject.description
 
 // Java compilation settings
 java {
-    toolchain.languageVersion.set(JavaLanguageVersion.of(21))
+    toolchain.languageVersion.set(JavaLanguageVersion.of(25))
     disableAutoTargetJvm()
     withSourcesJar()
     withJavadocJar()
@@ -22,7 +22,7 @@ java {
 spotless {
     java {
         endWithNewline()
-        indentWithSpaces(4)
+        leadingTabsToSpaces(4)
         removeUnusedImports()
         trimTrailingWhitespace()
         targetExclude("build/generated/**/*")
@@ -30,7 +30,7 @@ spotless {
 
     kotlinGradle {
         endWithNewline()
-        indentWithSpaces(4)
+        leadingTabsToSpaces(4)
         trimTrailingWhitespace()
     }
 }

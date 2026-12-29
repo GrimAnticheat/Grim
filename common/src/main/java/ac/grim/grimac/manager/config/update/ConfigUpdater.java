@@ -388,6 +388,12 @@ public final class ConfigUpdater {
         return spec.resourceDirectory + "en.yml";
     }
 
+    /** Read a schema marker directly from the file, including quoted integers. */
+    public static int fileVersion(Map<?, ?> values) {
+        Object raw = values.get("config-version");
+        return raw instanceof Integer || raw instanceof String ? parseVersion(raw) : 0;
+    }
+
     private static int parseVersion(@Nullable Object raw) {
         if (raw == null) return 0;
         if (raw instanceof Number n) return n.intValue();

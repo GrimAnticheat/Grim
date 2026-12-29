@@ -1,14 +1,5 @@
 # ===========================================================================
 #  Grim データストア
-#
-#  DataStore のカテゴリ（violation / session / player-identity / setting /
-#  blob）を具体的なバックエンドインスタンスにルーティングします。`routing:`
-#  に登場する各バックエンドは `databases/<backend-id>.yml` に独自の設定
-#  ファイルを持ちます。
-#
-#  初回起動時、既存のレガシーストア（violations.sqlite）があれば自動的に
-#  新ストアへ移行します。後で手動で移行したい場合は migration.skip を
-#  true に設定してください。
 # ===========================================================================
 
 # データストアのすべてのキーは、この最上位ラッパーの下に置かれます。
@@ -22,18 +13,16 @@ database:
   # されなくなります。
   enabled: true
 
-  # カテゴリ → バックエンド ID。ここに現れる各 ID は対応する
-  # `databases/<id>.yml`（初回起動時に同梱デフォルトから自動生成）と、
-  # 実行時に登録された BackendProvider を必要とします。`none` を指定すると
-  # そのカテゴリの永続化が完全に無効になります。バックエンドの混在も
-  # 可能で、例えば違反はネットワーク SQL ストア、blob はオブジェクト
-  # ストアにする、といった構成も許容されます。
+  # カテゴリごとに異なるデータベースを使えます。none で無効になります。
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    blob: file
+
+  # file は data/blobs/ に保存します。ファイルごとの上限は 0 で無制限です。
+  max-blob-bytes: 0
 
   session:
     # 移行時のみ使用されます。レガシー V0 リーダーには join/quit の
@@ -65,6 +54,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false
     session:
       enabled: true
       max-age-days: 90
@@ -75,11 +65,13 @@ database:
       enabled: false
     setting:
       enabled: false
+    # 両方の設定を有効にすると、拡張機能のファイルも最終更新日からの経過日数で削除されます。
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = タイムアウトなし
 
@@ -100,4 +92,4 @@ database:
 
 # スキーマ用マーカー — config.yml のヘッダーコメントを参照。
 config-flavor: V2
-config-version: 1
+config-version: 2

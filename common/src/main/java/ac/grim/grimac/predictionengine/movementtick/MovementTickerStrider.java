@@ -64,13 +64,13 @@ public class MovementTickerStrider extends MovementTickerRideable {
         final ValuedAttribute movementSpeedAttr = strider.getAttribute(Attributes.MOVEMENT_SPEED).orElseThrow();
         float updatedMovementSpeed = (float) movementSpeedAttr.get();
         if (newSpeed) {
-            final WrapperPlayServerUpdateAttributes.Property lastProperty = movementSpeedAttr.property().orElse(null);
-            if (lastProperty != null && (!strider.isShaking || lastProperty.getModifiers().stream().noneMatch(mod -> mod.getName().getKey().equals("suffocating")))) {
-                WrapperPlayServerUpdateAttributes.Property newProperty = new WrapperPlayServerUpdateAttributes.Property(lastProperty.getAttribute(), lastProperty.getValue(), new ArrayList<>(lastProperty.getModifiers()));
+            final ValuedAttribute.LastProperty lastProperty = movementSpeedAttr.property();
+            if (lastProperty != null && (!strider.isShaking || lastProperty.modifiers().stream().noneMatch(mod -> mod.getName().getKey().equals("suffocating")))) {
+                ValuedAttribute.LastProperty newProperty = new ValuedAttribute.LastProperty(lastProperty.baseValue(), new ArrayList<>(lastProperty.modifiers()));
                 if (!strider.isShaking) {
-                    newProperty.getModifiers().removeIf(modifier -> modifier.getName().getKey().equals("suffocating"));
+                    newProperty.modifiers().removeIf(modifier -> modifier.getName().getKey().equals("suffocating"));
                 } else {
-                    newProperty.getModifiers().add(SUFFOCATING_MODIFIER);
+                    newProperty.modifiers().add(SUFFOCATING_MODIFIER);
                 }
                 movementSpeedAttr.with(newProperty);
                 updatedMovementSpeed = (float) movementSpeedAttr.get();

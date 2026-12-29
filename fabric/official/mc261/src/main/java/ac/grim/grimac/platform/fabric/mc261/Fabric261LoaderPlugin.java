@@ -15,7 +15,8 @@ public class Fabric261LoaderPlugin extends GrimACFabricOfficialLoaderPlugin {
                 ),
                 new Fabric261PlatformServer(),
                 new Fabric261MessageUtil(),
-                new Fabric261ConversionUtil()
+                new Fabric261ConversionUtil(),
+                new Fabric261PermissionChecker()
         );
     }
 

@@ -2,12 +2,11 @@
 #  Grim datastore
 #
 #  Routes the DataStore categories (violation / session / player-identity /
-#  setting / blob) to specific backend instances. Each backend listed in
-#  `routing:` has its own settings file under `databases/<backend-id>.yml`.
+#  setting) to backends configured in databases/<backend-id>.yml.
+#  Use file for local blobs. Set every structured route to none for a files-only store.
 #
-#  On first boot, if the legacy store (violations.sqlite) is present, it
-#  is migrated into the new store automatically. Set migration.skip to
-#  true if you prefer to carry over manually later.
+#  Back up existing history before changing backends. Stop source writes
+#  before the final transfer and verify the destination before cleanup.
 # ===========================================================================
 
 # Every datastore key lives under this top-level wrapper so the keyspace is
@@ -24,13 +23,17 @@ database:
   # `databases/<id>.yml` file (auto-created from bundled defaults on first
   # boot) and a registered BackendProvider at runtime. `none` disables
   # persistence for that category entirely. Mixed backends are fine — e.g.
-  # violations in a networked SQL store and blobs in an object store.
+  # violations in a networked SQL store and blobs on local disk.
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    # file creates data/blobs/ on first use. Set none to disable binary storage.
+    blob: file
+
+  # Maximum size of each streamed file in bytes. Zero means unlimited.
+  max-blob-bytes: 0
 
   session:
     # Used at migration time only — the legacy V0 reader has no join/quit
@@ -83,6 +86,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false  # Global opt-in for deletion, in addition to the individual rules.
     session:
       enabled: true
       max-age-days: 90
@@ -93,11 +97,17 @@ database:
       enabled: false
     setting:
       enabled: false
+    # Applies to all namespaces under data/blobs/, including extension data.
+    # Only enable for disposable files. Age is measured from the last write.
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    # Legacy source, independent of routing. Use mysql or postgres to read the
+    # matching databases/<id>.yml, sqlite for violations.sqlite, or none.
+    # Auto reads old inline history settings, falling back to SQLite.
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = no timeout
 
@@ -117,4 +127,4 @@ database:
 
 # Schema markers — see header comment in config.yml.
 config-flavor: V2
-config-version: 1
+config-version: 2

@@ -85,7 +85,7 @@ public class RotationPlace extends BlockPlaceCheck implements BlockPlaceListener
 
         List<Vector3f> possibleLookDirs = new ArrayList<>(Arrays.asList(
                 new Vector3f(player.yaw, player.pitch, 0),
-                new Vector3f(player.lastYaw, player.pitch, 0)
+                new Vector3f(player.lastTickYaw, player.pitch, 0)
         ));
 
         final double[] possibleEyeHeights = player.getPossibleEyeHeights();
@@ -109,7 +109,7 @@ public class RotationPlace extends BlockPlaceCheck implements BlockPlaceListener
 
         // 1.9+ players could be a tick behind because we don't get skipped ticks
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9)) {
-            possibleLookDirs.add(new Vector3f(player.lastYaw, player.lastPitch, 0));
+            possibleLookDirs.add(new Vector3f(player.lastTickYaw, player.lastTickPitch, 0));
         }
 
         // 1.7 players do not have any of these issues! They are always on the latest look vector
@@ -121,10 +121,9 @@ public class RotationPlace extends BlockPlaceCheck implements BlockPlaceListener
         for (double d : possibleEyeHeights) {
             for (Vector3f lookDir : possibleLookDirs) {
                 // x, y, z are correct for the block placement even after post tick because of code elsewhere
-                Vector3d starting = new Vector3d(player.x, player.y + d, player.z);
                 // xRot and yRot are a tick behind
-                Ray trace = new Ray(player, starting.getX(), starting.getY(), starting.getZ(), lookDir.getX(), lookDir.getY());
-                Pair<Vector3d, BlockFace> intercept = ReachUtils.calculateIntercept(box, trace.origin(), trace.getPointAtDistance(distance));
+                Ray trace = Ray.from(player, player.x, player.y + d, player.z, lookDir.getX(), lookDir.getY());
+                Pair<Vector3d, BlockFace> intercept = ReachUtils.calculateIntercept(box, trace, distance);
 
                 if (intercept.first() != null) return true;
             }

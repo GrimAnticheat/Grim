@@ -1,14 +1,5 @@
 # ===========================================================================
 #  Grim-Datenspeicher
-#
-#  Routet die DataStore-Kategorien (violation / session / player-identity /
-#  setting / blob) an konkrete Backend-Instanzen. Jedes in `routing:`
-#  aufgeführte Backend hat seine eigene Settings-Datei unter
-#  `databases/<backend-id>.yml`.
-#
-#  Beim ersten Start wird ein vorhandener Legacy-Speicher (violations.sqlite)
-#  automatisch in den neuen Speicher migriert. Setze migration.skip auf true,
-#  wenn du später manuell migrieren möchtest.
 # ===========================================================================
 
 # Alle Datastore-Schlüssel liegen unter diesem obersten Wrapper, damit der
@@ -23,18 +14,16 @@ database:
   # nur nicht mehr persistiert.
   enabled: true
 
-  # Kategorien → Backend-IDs. Jede hier verwendete ID braucht eine
-  # passende `databases/<id>.yml` (wird beim ersten Start aus den
-  # mitgelieferten Defaults erzeugt) und einen registrierten BackendProvider
-  # zur Laufzeit. `none` deaktiviert die Persistenz für diese Kategorie
-  # vollständig. Gemischte Backends sind erlaubt — z. B. Verstöße in einem
-  # vernetzten SQL-Store und Blobs in einem Object-Store.
+  # Routen dürfen verschiedene Datenbanken verwenden. none schaltet die jeweilige Route ab.
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    blob: file
+
+  # file speichert lokal in data/blobs/. 0 bedeutet keine Größenbegrenzung pro Datei.
+  max-blob-bytes: 0
 
   session:
     # Wird ausschließlich zur Migrationszeit benutzt — der Legacy-V0-Reader
@@ -67,6 +56,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false
     session:
       enabled: true
       max-age-days: 90
@@ -77,11 +67,13 @@ database:
       enabled: false
     setting:
       enabled: false
+    # Beide Schalter müssen aktiv sein. Die Frist gilt ab der letzten Änderung auch für Erweiterungen.
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = kein Timeout
 
@@ -102,4 +94,4 @@ database:
 
 # Schema-Marker — siehe Kopf-Kommentar in config.yml.
 config-flavor: V2
-config-version: 1
+config-version: 2

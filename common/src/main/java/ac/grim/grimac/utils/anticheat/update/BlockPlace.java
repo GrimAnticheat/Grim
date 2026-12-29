@@ -267,7 +267,9 @@ public class BlockPlace {
             return state.getFacing() == bukkitFace;
         } else if (blockMaterial == StateTypes.COMPOSTER) { // Composters have solid faces except for on the top
             return face != BlockFace.UP;
-        } else if (blockMaterial == StateTypes.SOUL_SAND) { // Soul sand is considered to be a full block when placing things
+        } else if (blockMaterial == StateTypes.SOUL_SAND || blockMaterial == StateTypes.MUD) { // Considered to be full blocks when placing things
+            return true;
+        } else if (blockMaterial == StateTypes.HONEY_BLOCK && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_4)) { // 26.4 gave honey a full support shape
             return true;
         } else if (blockMaterial == StateTypes.LADDER) { // Yes, although it breaks immediately, you can place blocks on ladders
             return state.getFacing().getOppositeFace() == bukkitFace;
@@ -517,21 +519,10 @@ public class BlockPlace {
     public Vector3i getPlacedBlockPos() {
         if (replaceClicked) return position;
 
-        int x = position.getX() + getNormalBlockFace().getX();
-        int y = position.getY() + getNormalBlockFace().getY();
-        int z = position.getZ() + getNormalBlockFace().getZ();
+        int x = position.getX() + face.getModX();
+        int y = position.getY() + face.getModY();
+        int z = position.getZ() + face.getModZ();
         return new Vector3i(x, y, z);
-    }
-
-    public Vector3i getNormalBlockFace() {
-        return switch (face) {
-            case DOWN -> new Vector3i(0, -1, 0);
-            case SOUTH -> new Vector3i(0, 0, 1);
-            case NORTH -> new Vector3i(0, 0, -1);
-            case WEST -> new Vector3i(-1, 0, 0);
-            case EAST -> new Vector3i(1, 0, 0);
-            default -> new Vector3i(0, 1, 0);
-        };
     }
 
     public void set(StateType material) {
@@ -608,7 +599,7 @@ public class BlockPlace {
         }
 
         player.inventory.onBlockPlace(this);
-        player.compensatedWorld.updateBlock(position.getX(), position.getY(), position.getZ(), state.getGlobalId());
+        player.compensatedWorld.updateBlock(position, state);
     }
 
     public boolean isZAxis() {
@@ -649,13 +640,17 @@ public class BlockPlace {
         Vector3dm look = ReachUtils.getLook(player, player.yaw, player.pitch);
 
         final double distance = player.compensatedEntities.self.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) + 3;
-        Vector3d eyePos = new Vector3d(player.x, player.y + player.getEyeHeight(), player.z);
-        Vector3d endReachPos = eyePos.add(look.getX() * distance, look.getY() * distance, look.getZ() * distance);
-        Vector3d intercept = ReachUtils.calculateIntercept(box, eyePos, endReachPos).first();
+        double eyeX = player.x;
+        double eyeY = player.y + player.getEyeHeight();
+        double eyeZ = player.z;
+        double endX = eyeX + look.getX() * distance;
+        double endY = eyeY + look.getY() * distance;
+        double endZ = eyeZ + look.getZ() * distance;
+        Vector3d intercept = ReachUtils.calculateIntercept(box, eyeX, eyeY, eyeZ, endX, endY, endZ).first();
 
         // Bring this back to relative to the block
         // The player didn't even click the block... (we should force resync BEFORE we get here!)
-        if (intercept == null) return new Vector3dm();
+        if (intercept == null) return look.zero(); // reuse look vector object
 
         // reuse look vector object
         look.setX(intercept.getX() - box.minX);

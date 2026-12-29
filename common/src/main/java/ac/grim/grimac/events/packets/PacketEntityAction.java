@@ -1,7 +1,7 @@
 package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
-import ac.grim.grimac.checks.impl.elytra.ElytraA;
+import ac.grim.grimac.checks.impl.elytra.ElytraAlreadyGliding;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.data.IntToObjectPair;
 import ac.grim.grimac.utils.data.SprintingState;
@@ -17,6 +17,8 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 
 public class PacketEntityAction extends PacketListenerAbstract {
+
+    private static final boolean SERVER_SUPPORTS_GLIDING = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_9);
 
     public PacketEntityAction() {
         super(PacketListenerPriority.LOW);
@@ -47,8 +49,7 @@ public class PacketEntityAction extends PacketListenerAbstract {
                 case START_SNEAKING -> player.isSneaking = true;
                 case STOP_SNEAKING -> player.isSneaking = false;
                 case START_FLYING_WITH_ELYTRA -> {
-                    if (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9))
-                        return;
+                    if (!SERVER_SUPPORTS_GLIDING) return;
 
                     if (player.onGround || player.lastOnGround) {
                         player.getSetbackTeleportUtil().executeNonSimulatingForceResync();
@@ -58,7 +59,7 @@ public class PacketEntityAction extends PacketListenerAbstract {
                         return;
                     }
 
-                    player.checkManager.get(ElytraA.class).onStartGliding(event);
+                    player.checkManager.get(ElytraAlreadyGliding.class).onStartGliding(event);
 
                     // Starting fall flying is server sided on 1.14 and below
                     if (player.getClientVersion().isOlderThan(ClientVersion.V_1_15)) return;

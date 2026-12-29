@@ -25,7 +25,7 @@ public class PacketEntityNautilus extends PacketEntity implements JumpableEntity
     public PacketEntityNautilus(GrimPlayer player, UUID uuid, EntityType type, double x, double y, double z) {
         super(player, uuid, type, x, y, z);
         this.trackEntityEquipment = true;
-        trackAttribute(ValuedAttribute.ranged(Attributes.MOVEMENT_SPEED, 1d, 0d, 1024d));
+        trackAttribute(Attributes.MOVEMENT_SPEED, ValuedAttribute.ranged(1d, 0d, 1024d));
         setAttribute(Attributes.STEP_HEIGHT, 1f);
     }
 

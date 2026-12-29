@@ -14,6 +14,7 @@ import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
@@ -175,7 +176,7 @@ public class PredictionEngineBoat extends PredictionEngine {
     private void addStuckSpeedResults(GrimPlayer player, List<VectorData> vectors, VectorData result) {
         if (player.uncertaintyHandler.shouldSimulateStuckSpeed) {
             // only simulate no stuck speed if player is leaving
-            if (player.uncertaintyHandler.stuckSpeedMultiplierMask == 0 || !player.isForceStuckSpeed())
+            if (player.uncertaintyHandler.minimumStuckSpeedMultiplierMask == 0 || !player.isForceStuckSpeed())
                 addStuckSpeedResult(vectors, result, null);
             addStuckSpeedResult(vectors, result, player.stuckSpeedMultiplier);
             addPossibleStuckSpeedResults(player, vectors, result);
@@ -222,9 +223,9 @@ public class PredictionEngineBoat extends PredictionEngine {
         super.endOfTick(player, d);
         Collisions.handleInsideBlocks(player);
 
-        // yes, this is how mojank does it
+        // yes, this is how mojank does it, only the first one counts the fall
         Collisions.applyEffectsFromBlocks(player);
-        Collisions.applyEffectsFromBlocks(player);
+        Collisions.applyEffectsFromBlocks(player, false);
         PotentSulfurGeyser.launchEntityTicker(player, player.clientVelocity, true);
     }
 
@@ -234,7 +235,8 @@ public class PredictionEngineBoat extends PredictionEngine {
     }
 
     private void floatBoat(GrimPlayer player, Vector3dm vector) {
-        double d1 = player.hasGravity ? -0.04f : 0;
+        double gravity = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5) ? 0.04 : 0.04F;
+        double d1 = player.hasGravity ? -gravity : 0;
         double d2 = 0.0D;
         float invFriction = 0.05F;
 
@@ -262,7 +264,6 @@ public class PredictionEngineBoat extends PredictionEngine {
                 invFriction = 0.9F;
             } else if (player.vehicleData.status == BoatEntityStatus.ON_LAND) {
                 invFriction = player.vehicleData.landFriction;
-                player.vehicleData.landFriction /= 2.0F;
             }
 
             vector.setX(vector.getX() * invFriction);
@@ -324,6 +325,6 @@ public class PredictionEngineBoat extends PredictionEngine {
             f -= 0.005F;
         }
 
-        vector.add(new Vector3dm(player.trigHandler.sin(GrimMath.radians(-player.yaw)) * f, 0, (double) (player.trigHandler.cos(GrimMath.radians(player.yaw)) * f)));
+        vector.add(player.trigHandler.sin(GrimMath.radians(-player.yaw)) * f, 0, player.trigHandler.cos(GrimMath.radians(player.yaw)) * f);
     }
 }

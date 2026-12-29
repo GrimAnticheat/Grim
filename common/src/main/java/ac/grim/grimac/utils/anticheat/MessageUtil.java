@@ -109,6 +109,7 @@ public class MessageUtil {
                     // LAZY EVALUATION: We only call the expensive function (like getTPS)
                     // if we actually found its placeholder in the string.
                     value = func.apply(grimPlayer);
+                    if (value != null) value = value.replace('%', PLACEHOLDER_ESCAPE_CHAR);
                 }
             }
 

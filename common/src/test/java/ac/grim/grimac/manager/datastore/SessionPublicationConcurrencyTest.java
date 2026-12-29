@@ -1,7 +1,7 @@
 package ac.grim.grimac.manager.datastore;
 
 import ac.grim.grimac.api.storage.DataStore;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.event.SessionEvent;
 import org.junit.jupiter.api.Test;
 
@@ -142,7 +142,7 @@ class SessionPublicationConcurrencyTest {
                 fill.accept(event);
                 writes.add(event);
                 return null;
-            }).when(store).submit(eq(Categories.SESSION), any());
+            }).when(store).submit(eq(BuiltinStores.SESSIONS), any());
             tracker = new SessionTrackerImpl(store, "test", 1_000, initialOwner, writable::get);
         }
 

@@ -28,12 +28,17 @@ public class PreViaCheckManagerListener extends PacketListenerAbstract {
         if (event.getConnectionState() == ConnectionState.CONFIGURATION) {
             final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
             if (player == null) return;
+
+            if (CheckManagerListener.isNonVanillaPluginMessage(event)) return; // we don't care about this packet
+
             player.checkManager.onPreViaPacketReceive(event);
         }
 
         if (event.getConnectionState() != ConnectionState.PLAY) return;
         final GrimPlayer player = GrimAPI.INSTANCE.getPlayerDataManager().getPlayer(event.getUser());
         if (player == null) return;
+
+        if (CheckManagerListener.isNonVanillaPluginMessage(event)) return; // we don't care about this packet
 
         player.checkManager.onPreViaPacketReceive(event);
     }

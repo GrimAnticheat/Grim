@@ -8,11 +8,12 @@ import ac.grim.grimac.platform.fabric.player.FabricPlatformPlayerFactory;
 import ac.grim.grimac.platform.fabric.scheduler.FabricPlatformScheduler;
 import ac.grim.grimac.platform.fabric.sender.AbstractFabricSenderFactory;
 import ac.grim.grimac.platform.fabric.sender.FabricOfficialSenderFactory;
-import me.lucko.fabric.api.permissions.v0.Permissions;
+import ac.grim.grimac.platform.fabric.sender.FabricOfficialPermissionChecker;
 import ac.grim.grimac.platform.fabric.utils.FabricOfficialPolymerHook;
 import ac.grim.grimac.platform.fabric.utils.convert.IFabricConversionUtil;
 import ac.grim.grimac.platform.fabric.utils.message.IFabricMessageUtil;
 import ac.grim.grimac.utils.lazy.LazyHolder;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -27,11 +28,14 @@ public abstract class GrimACFabricOfficialLoaderPlugin extends AbstractGrimACFab
     public static MinecraftServer FABRIC_SERVER;
     public static GrimACFabricOfficialLoaderPlugin LOADER;
 
+    private final FabricOfficialPermissionChecker permissionChecker;
+
     public GrimACFabricOfficialLoaderPlugin(
             FabricPlatformPlayerFactory playerFactory,
             AbstractFabricPlatformServer platformServer,
             IFabricMessageUtil fabricMessageUtil,
-            IFabricConversionUtil fabricConversionUtil
+            IFabricConversionUtil fabricConversionUtil,
+            FabricOfficialPermissionChecker permissionChecker
     ) {
         super(
                 LazyHolder.simple(FabricPlatformScheduler::new),
@@ -41,8 +45,11 @@ public abstract class GrimACFabricOfficialLoaderPlugin extends AbstractGrimACFab
                 LazyHolder.simple(() -> new FabricPermissionRegistrationManager(
                         LOADER.getFabricSenderFactory(),
                         name -> {
-                            if (AbstractFabricSenderFactory.HAS_PERMISSIONS_API) {
-                                Permissions.check(FABRIC_SERVER.createCommandSourceStack(), name);
+                            if (!AbstractFabricSenderFactory.HAS_PERMISSIONS_API) return;
+                            // 26.4 has no command source until a level is loaded
+                            CommandSourceStack source = FABRIC_SERVER.createCommandSourceStack();
+                            if (source != null) {
+                                permissionChecker.check(source, name, false);
                             }
                         })),
                 playerFactory,
@@ -50,6 +57,7 @@ public abstract class GrimACFabricOfficialLoaderPlugin extends AbstractGrimACFab
                 fabricMessageUtil,
                 fabricConversionUtil
         );
+        this.permissionChecker = permissionChecker;
         FabricPlatformServices.configure(
                 playerFactory::getPlatformInventory,
                 playerFactory::getPlatformEntity,
@@ -58,6 +66,10 @@ public abstract class GrimACFabricOfficialLoaderPlugin extends AbstractGrimACFab
                 platformServer::getProfileByName,
                 fabricConversionUtil
         );
+    }
+
+    public FabricOfficialPermissionChecker getPermissionChecker() {
+        return permissionChecker;
     }
 
     public FabricOfficialSenderFactory getFabricSenderFactory() {

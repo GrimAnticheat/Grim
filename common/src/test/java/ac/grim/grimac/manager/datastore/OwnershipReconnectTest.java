@@ -3,10 +3,10 @@ package ac.grim.grimac.manager.datastore;
 import ac.grim.grimac.api.AbstractCheck;
 import ac.grim.grimac.api.plugin.GrimPlugin;
 import ac.grim.grimac.api.storage.backend.BackendRegistry;
-import ac.grim.grimac.api.storage.backend.BackendV2;
+import ac.grim.grimac.api.storage.backend.Backend;
 import ac.grim.grimac.api.storage.backend.KindAdapter;
 import ac.grim.grimac.api.storage.backend.StorageEventHandler;
-import ac.grim.grimac.api.storage.category.Categories;
+import ac.grim.grimac.api.storage.category.BuiltinStores;
 import ac.grim.grimac.api.storage.category.Capability;
 import ac.grim.grimac.api.storage.config.DataStoreConfig;
 import ac.grim.grimac.api.storage.config.WritePathConfig;
@@ -22,8 +22,7 @@ import ac.grim.grimac.api.storage.instance.ServerOwnershipGate;
 import ac.grim.grimac.api.storage.instance.ServerOwnershipMetadata;
 import ac.grim.grimac.api.storage.instance.ServerOwnershipSnapshot;
 import ac.grim.grimac.api.storage.registry.StoreId;
-import ac.grim.grimac.internal.storage.category.V2BuiltinKinds;
-import ac.grim.grimac.internal.storage.core.CategoryRouter;
+import ac.grim.grimac.internal.storage.codec.MethodHandleCodecFactory;
 import ac.grim.grimac.internal.storage.core.DataStoreImpl;
 import ac.grim.grimac.internal.storage.core.V2Routes;
 import org.junit.jupiter.api.Test;
@@ -47,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -68,10 +68,31 @@ class OwnershipReconnectTest {
     private final AtomicInteger lost = new AtomicInteger();
 
     @Test
+    void queuedMaintenanceCannotResumeUnderAReplacementLease() throws Exception {
+        DataStoreLifecycle lifecycle = new DataStoreLifecycle(mock(GrimPlugin.class), mock(BackendRegistry.class));
+        set(lifecycle, "loaded", true);
+        set(lifecycle, "ownershipGate", gate);
+        set(lifecycle, "backendsByIdSnapshot", Map.of("sqlite", mock(Backend.class)));
+        gate.open(originalStartup, originalFence, TTL, 5000L);
+        DataStoreLifecycle.MaintenanceAccess access = lifecycle.maintenanceAccess();
+        assertNotNull(access);
+        access.verify().run();
+        gate.close("lost ownership");
+        assertTrue(lifecycle.allBackendsForCommands().isEmpty());
+        assertNull(lifecycle.maintenanceAccess());
+        gate.open(UUID.randomUUID(), UUID.randomUUID(), TTL, 5000L);
+        assertThrows(IllegalStateException.class, access.verify()::run);
+        DataStoreLifecycle.MaintenanceAccess replacement = lifecycle.maintenanceAccess();
+        assertNotNull(replacement);
+        set(lifecycle, "shutdownPrepared", true);
+        assertThrows(IllegalStateException.class, replacement.verify()::run);
+    }
+
+    @Test
     void outagePastTwentySecondsPreservesLiveSessionsAndMetadata() throws Exception {
         List<SessionEvent> sessions = new CopyOnWriteArrayList<>();
         List<ViolationEvent> violations = new CopyOnWriteArrayList<>();
-        BackendV2 backend = mock(BackendV2.class);
+        Backend backend = mock(Backend.class);
         KindAdapter adapter = mock(KindAdapter.class);
         when(backend.id()).thenReturn("test");
         when(backend.capabilities()).thenReturn(EnumSet.noneOf(Capability.class));
@@ -85,7 +106,7 @@ class OwnershipReconnectTest {
             throw new AssertionError("unexpected operation " + call.getArgument(2));
         });
         when(adapter.writeHandler(any(), any(), any())).thenAnswer(invocation -> {
-            if (invocation.getArgument(2) == Categories.SESSION) {
+            if (invocation.getArgument(2) == BuiltinStores.SESSIONS) {
                 return (StorageEventHandler<SessionEvent>) (e, seq, end) -> sessions.add(
                         new SessionEvent().sessionId(e.sessionId()).startupId(e.startupId()).playerUuid(e.playerUuid())
                                 .clientBrand(e.clientBrand()).clientVersion(e.clientVersion()).startedEpochMs(e.startedEpochMs()).closedAtEpochMs(e.closedAtEpochMs()));
@@ -93,10 +114,11 @@ class OwnershipReconnectTest {
             return (StorageEventHandler<ViolationEvent>) (e, seq, end) -> violations.add(
                     new ViolationEvent().sessionId(e.sessionId()).playerUuid(e.playerUuid()).vl(e.vl()));
         });
-        V2Routes routes = V2Routes.builder().register(Categories.SESSION, StoreId.grim("sessions"),
-                V2BuiltinKinds.sessions(), backend)
-                .register(Categories.VIOLATION, StoreId.grim("violations"), V2BuiltinKinds.violations(), backend).build();
-        DataStoreImpl store = new DataStoreImpl(new CategoryRouter(Map.of()), WritePathConfig.defaults(), LOGGER)
+        MethodHandleCodecFactory.installAsDefaultProvider();
+        V2Routes routes = V2Routes.builder().register(BuiltinStores.SESSIONS, StoreId.grim("sessions"),
+                BuiltinStores.SESSIONS.kind(), backend)
+                .register(BuiltinStores.VIOLATIONS, StoreId.grim("violations"), BuiltinStores.VIOLATIONS.kind(), backend).build();
+        DataStoreImpl store = new DataStoreImpl(WritePathConfig.defaults(), LOGGER)
                 .withV2Routes(routes).withOwnershipGate(gate);
         store.start();
         DataStoreLifecycle lifecycle = new DataStoreLifecycle(mock(GrimPlugin.class), mock(BackendRegistry.class));

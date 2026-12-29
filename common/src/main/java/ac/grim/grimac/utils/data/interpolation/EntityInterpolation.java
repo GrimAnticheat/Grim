@@ -13,7 +13,9 @@ public interface EntityInterpolation {
 
     void confirm(int transaction);
 
-    void tick(boolean tickingReliably);
+    boolean tick(boolean tickingReliably);
+
+    boolean tickUncertain();
 
     void reset(SimpleCollisionBox position);
 

@@ -1,7 +1,7 @@
 package ac.grim.grimac.utils.data.packetentity;
 
+import ac.grim.grimac.checks.impl.sprint.BlindSprint;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.PositionPath;
-import ac.grim.grimac.checks.impl.sprint.SprintD;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
@@ -19,20 +19,17 @@ import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
 import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 
 public class PacketEntitySelf extends PacketEntity {
 
-    private final GrimPlayer player;
     public int opLevel;
 
     public PacketEntitySelf(GrimPlayer player) {
         super(player, EntityTypes.PLAYER);
         this.trackEntityEquipment = true;
-        this.player = player;
     }
 
     public PacketEntitySelf(GrimPlayer player, PacketEntitySelf old) {
@@ -70,24 +67,24 @@ public class PacketEntitySelf extends PacketEntity {
             }
         });
 
-        final ValuedAttribute movementSpeed = ValuedAttribute.ranged(Attributes.MOVEMENT_SPEED, 0.1f, 0, 1024);
-        movementSpeed.with(new WrapperPlayServerUpdateAttributes.Property(Attributes.MOVEMENT_SPEED, 0.1f, new ArrayList<>()));
-        trackAttribute(movementSpeed);
-        trackAttribute(ValuedAttribute.ranged(Attributes.ATTACK_DAMAGE, 2, 0, 2048)); // NOTE: Not synced to client currently.
-        trackAttribute(ValuedAttribute.ranged(Attributes.ATTACK_SPEED, 4, 0, 1024)
+        final ValuedAttribute movementSpeed = ValuedAttribute.ranged(0.1f, 0, 1024);
+        movementSpeed.with(new ValuedAttribute.LastProperty(0.1f, new ArrayList<>()));
+        trackAttribute(Attributes.MOVEMENT_SPEED, movementSpeed);
+        trackAttribute(Attributes.ATTACK_DAMAGE, ValuedAttribute.ranged(2, 0, 2048)); // NOTE: Not synced to client currently.
+        trackAttribute(Attributes.ATTACK_SPEED, ValuedAttribute.ranged(4, 0, 1024)
                 .requiredVersion(player, ClientVersion.V_1_9)
                 .withGetRewriter(value -> PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9) ? 20 : value));
-        trackAttribute(ValuedAttribute.ranged(Attributes.JUMP_STRENGTH, 0.42f, 0, 32)
+        trackAttribute(Attributes.JUMP_STRENGTH, ValuedAttribute.ranged(0.42f, 0, 32)
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(ValuedAttribute.ranged(Attributes.BLOCK_BREAK_SPEED, 1.0, 0, 1024)
+        trackAttribute(Attributes.BLOCK_BREAK_SPEED, ValuedAttribute.ranged(1.0, 0, 1024)
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(ValuedAttribute.ranged(Attributes.MINING_EFFICIENCY, 0, 0, 1024)
+        trackAttribute(Attributes.MINING_EFFICIENCY, ValuedAttribute.ranged(0, 0, 1024)
                 .requiredVersion(player, ClientVersion.V_1_21));
-        trackAttribute(ValuedAttribute.ranged(Attributes.SUBMERGED_MINING_SPEED, 0.2, 0, 20)
+        trackAttribute(Attributes.SUBMERGED_MINING_SPEED, ValuedAttribute.ranged(0.2, 0, 20)
                 .requiredVersion(player, ClientVersion.V_1_21));
-        trackAttribute(ValuedAttribute.ranged(Attributes.ENTITY_INTERACTION_RANGE, 3, 0, 64)
+        trackAttribute(Attributes.ENTITY_INTERACTION_RANGE, ValuedAttribute.ranged(3, 0, 64)
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(ValuedAttribute.ranged(Attributes.BLOCK_INTERACTION_RANGE, 4.5, 0, 64)
+        trackAttribute(Attributes.BLOCK_INTERACTION_RANGE, ValuedAttribute.ranged(4.5, 0, 64)
                 .withGetRewriter(value -> {
                     // Server versions older than 1.20.5 don't send the attribute, if the player is in creative then assume legacy max reach distance.
                     if (player.gamemode == GameMode.CREATIVE
@@ -100,7 +97,7 @@ public class PacketEntitySelf extends PacketEntity {
                     return value;
                 })
                 .requiredVersion(player, ClientVersion.V_1_20_5));
-        trackAttribute(ValuedAttribute.ranged(Attributes.WATER_MOVEMENT_EFFICIENCY, 0, 0, 1)
+        trackAttribute(Attributes.WATER_MOVEMENT_EFFICIENCY, ValuedAttribute.ranged(0, 0, 1)
                 .withGetRewriter(value -> {
                     // Depth strider was added in 1.8
                     if (player.getClientVersion().isOlderThan(ClientVersion.V_1_8)) {
@@ -123,9 +120,9 @@ public class PacketEntitySelf extends PacketEntity {
                     return value;
                 })
                 .requiredVersion(player, ClientVersion.V_1_21));
-        trackAttribute(ValuedAttribute.ranged(Attributes.MOVEMENT_EFFICIENCY, 0, 0, 1)
+        trackAttribute(Attributes.MOVEMENT_EFFICIENCY, ValuedAttribute.ranged(0, 0, 1)
                 .requiredVersion(player, ClientVersion.V_1_21));
-        trackAttribute(ValuedAttribute.ranged(Attributes.SNEAKING_SPEED, 0.3, 0, 1)
+        trackAttribute(Attributes.SNEAKING_SPEED, ValuedAttribute.ranged(0.3, 0, 1)
                 .withGetRewriter(value -> {
                     if (player.getClientVersion().isOlderThan(ClientVersion.V_1_19)) {
                         return 0.3f;
@@ -154,8 +151,14 @@ public class PacketEntitySelf extends PacketEntity {
 
     @Override
     public void addPotionEffect(PotionType effect, int amplifier) {
+        if (effect == PotionTypes.MINING_FATIGUE || effect == PotionTypes.HASTE || effect == PotionTypes.CONDUIT_POWER) {
+            // MobEffectInstance clamps VarInts since 1.20.5. Older clients receive signed bytes.
+            amplifier = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_5)
+                    ? GrimMath.clamp(amplifier, 0, 255)
+                    : GrimMath.clamp(amplifier, Byte.MIN_VALUE, Byte.MAX_VALUE);
+        }
         if (effect == PotionTypes.BLINDNESS && !hasPotionEffect(PotionTypes.BLINDNESS)) {
-            player.checkManager.get(SprintD.class).startedSprintingBeforeBlind = player.isSprinting;
+            player.checkManager.get(BlindSprint.class).startedSprintingBeforeBlind = player.isSprinting;
         }
 
         player.pointThreeEstimator.updatePlayerPotions(effect, amplifier);

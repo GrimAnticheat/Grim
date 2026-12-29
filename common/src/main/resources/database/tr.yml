@@ -1,14 +1,5 @@
 # ===========================================================================
 #  Grim datastore
-#
-#  DataStore kategorilerini (violation / session / player-identity / setting /
-#  blob) belirli backend örneklerine yönlendirir. `routing:` altında listelenen
-#  her backend, `databases/<backend-id>.yml` altında kendi ayar dosyasına
-#  sahiptir.
-#
-#  İlk başlatmada, eski legacy depo (violations.sqlite) varsa otomatik olarak
-#  yeni depoya taşınır. Daha sonra elle taşımayı tercih ediyorsan
-#  migration.skip değerini true yap.
 # ===========================================================================
 
 # Tüm datastore anahtarları bu üst düzey wrapper altında yer alır; böylece
@@ -23,18 +14,16 @@ database:
   # flag'ler kalıcılaştırılmaz.
   enabled: true
 
-  # Kategoriler → backend id'leri. Burada kullanılan her farklı id için bir
-  # `databases/<id>.yml` dosyası (ilk başlatmada paketlenmiş varsayılanlardan
-  # otomatik oluşturulur) ve çalışma zamanında kayıtlı bir BackendProvider
-  # gerekir. `none` o kategori için kalıcılığı tamamen kapatır. Backend
-  # karışımı yapılabilir — örn. ihlaller ağdaki bir SQL deposunda, blob'lar
-  # bir nesne deposunda.
+  # Her kategori farklı bir veri tabanı kullanabilir. none ile kapatabilirsiniz.
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    blob: file
+
+  # file, data/blobs/ dizinine yazar. 0 değeri dosya başına boyut sınırını kaldırır.
+  max-blob-bytes: 0
 
   session:
     # Yalnızca taşıma sırasında kullanılır — legacy V0 reader'ın join/quit
@@ -68,6 +57,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false
     session:
       enabled: true
       max-age-days: 90
@@ -78,11 +68,13 @@ database:
       enabled: false
     setting:
       enabled: false
+    # Her iki ayar da açıksa eklenti dosyaları dahil tüm dosyalar son değişiklik tarihine göre silinir.
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = zaman aşımı yok
 
@@ -103,4 +95,4 @@ database:
 
 # Şema işaretçileri — bkz. config.yml'deki başlık yorumu.
 config-flavor: V2
-config-version: 1
+config-version: 2

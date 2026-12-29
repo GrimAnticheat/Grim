@@ -1,14 +1,5 @@
 # ===========================================================================
 #  Grim datastore
-#
-#  Routet de DataStore-categorieën (violation / session / player-identity /
-#  setting / blob) naar specifieke backend-instanties. Elke backend in
-#  `routing:` heeft zijn eigen instellingenbestand onder
-#  `databases/<backend-id>.yml`.
-#
-#  Bij de eerste start wordt een aanwezige legacy-store (violations.sqlite)
-#  automatisch naar de nieuwe store gemigreerd. Zet migration.skip op true
-#  als je liever later handmatig migreert.
 # ===========================================================================
 
 # Alle datastore-sleutels staan onder deze top-level wrapper zodat de
@@ -23,18 +14,16 @@ database:
   # alleen de flags worden niet meer opgeslagen.
   enabled: true
 
-  # Categorieën → backend-ids. Elke unieke id hier moet een bijhorend
-  # `databases/<id>.yml` hebben (wordt bij de eerste start uit de meegeleverde
-  # defaults aangemaakt) en een geregistreerde BackendProvider in runtime.
-  # `none` schakelt persistence voor die categorie volledig uit. Backends
-  # mengen mag — bijv. overtredingen in een netwerk-SQL-store en blobs in
-  # een objectstore.
+  # Elke categorie kan een andere database gebruiken. Met none schakel je die categorie uit.
   routing:
     violation: sqlite
     session: sqlite
     player-identity: sqlite
     setting: sqlite
-    blob: none
+    blob: file
+
+  # file schrijft naar data/blobs/. De waarde 0 betekent geen limiet per bestand.
+  max-blob-bytes: 0
 
   session:
     # Wordt alleen tijdens migratie gebruikt — de legacy V0-reader heeft
@@ -67,6 +56,7 @@ database:
     wait-strategy: BLOCKING
 
   retention:
+    enabled: false
     session:
       enabled: true
       max-age-days: 90
@@ -77,11 +67,13 @@ database:
       enabled: false
     setting:
       enabled: false
+    # Activeer beide opties om bestanden op basis van hun laatste wijziging te wissen, ook die van extensies.
     blob:
-      enabled: true
+      enabled: false
       max-age-days: 30
 
   migration:
+    source: auto
     skip: false
     max-duration-ms: 0        # 0 = geen timeout
 
@@ -102,4 +94,4 @@ database:
 
 # Schemamarkers — zie de header-comment in config.yml.
 config-flavor: V2
-config-version: 1
+config-version: 2
