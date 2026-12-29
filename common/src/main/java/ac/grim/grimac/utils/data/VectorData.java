@@ -1,6 +1,7 @@
 package ac.grim.grimac.utils.data;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import lombok.Getter;
@@ -17,6 +18,7 @@ public class VectorData {
     public @MonotonicNonNull Vector3dm input;
     public IndexedVector3d stuckSpeedMultiplier = StuckSpeed.NONE;
     public @Nullable EntityPush entityPush;
+    public @MonotonicNonNull SimpleCollisionBox possibleMovement;
 
     @Getter
     private boolean isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isJump, isAttackSlow = false;

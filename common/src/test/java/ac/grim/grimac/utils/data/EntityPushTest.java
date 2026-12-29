@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -55,17 +54,6 @@ class EntityPushTest {
 
         assertEquals(0, push.maxZ());
         assertTrue(push.minZ() < 0);
-    }
-
-    @Test
-    void onlyReachesWallsAwayFromTheEntity() {
-        EntityPush push = EntityPush.from(new SimpleCollisionBox(-0.4, 0, 0, -0.4, 0, 0, false), 0, 0);
-
-        assertTrue(push.canPushX(1));
-        assertFalse(push.canPushX(-1));
-        assertFalse(push.canPushX(0));
-        assertFalse(push.canPushZ(1));
-        assertFalse(push.canPushZ(-1));
     }
 
     @Test

@@ -227,7 +227,7 @@ public class PredictionEngine {
         if (testX == outputVel.getX()) { // the player didn't have X collision, don't ruin offset by collision epsilon
             testPrimaryPushMovement.setX(testPrimaryPushMovement.getX() - xAdditional);
             outputVel.setX(outputVel.getX() - xAdditional);
-        } else if (clientVelAfterInput.getEntityPush(player).canPushX(xAdditional)) {
+        } else if (couldHavePassedWall(primaryPushMovement.getX(), clientVelAfterInput.possibleMovement.minX, clientVelAfterInput.possibleMovement.maxX)) {
             primaryPushMovement.setX(0);
         }
 
@@ -239,11 +239,15 @@ public class PredictionEngine {
         if (testZ == outputVel.getZ()) { // the player didn't have Z collision, don't ruin offset by collision epsilon
             testPrimaryPushMovement.setZ(testPrimaryPushMovement.getZ() - zAdditional);
             outputVel.setZ(outputVel.getZ() - zAdditional);
-        } else if (clientVelAfterInput.getEntityPush(player).canPushZ(zAdditional)) {
+        } else if (couldHavePassedWall(primaryPushMovement.getZ(), clientVelAfterInput.possibleMovement.minZ, clientVelAfterInput.possibleMovement.maxZ)) {
             primaryPushMovement.setZ(0);
         }
 
         return new Triple<>(testPrimaryPushMovement, outputVel, primaryPushMovement);
+    }
+
+    private static boolean couldHavePassedWall(double movement, double min, double max) {
+        return movement > 0 ? max > movement : min < movement;
     }
 
     // 0.03 has some quite bad interactions with velocity + explosions (one extremely stupid line of code... thanks mojang)
@@ -796,6 +800,8 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
+
+        vector.possibleMovement = new SimpleCollisionBox(minVector, maxVector);
         return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
     }
 

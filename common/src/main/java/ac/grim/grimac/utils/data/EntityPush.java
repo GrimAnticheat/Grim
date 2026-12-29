@@ -88,14 +88,6 @@ public record EntityPush(double minX, double maxX, double minZ, double maxZ) {
         );
     }
 
-    public boolean canPushX(double direction) {
-        return direction > 0 ? maxX > 0 : direction < 0 && minX < 0;
-    }
-
-    public boolean canPushZ(double direction) {
-        return direction > 0 ? maxZ > 0 : direction < 0 && minZ < 0;
-    }
-
     private static double round(double speed, double minimumMovement) {
         return Math.abs(speed) < minimumMovement ? 0 : speed;
     }
