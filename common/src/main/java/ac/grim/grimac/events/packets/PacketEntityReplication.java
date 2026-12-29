@@ -516,6 +516,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 passenger.mount(vehicle);
             }
 
+            // They ignored the first packet if the vehicle was too far away, so they only get on now
+            if (!wasRiding && vehicle.passengers.contains(player.compensatedEntities.self)) player.vehicleData.wasVehicleSwitch = true;
+
             // It ignores the positions we send from here on
             if (!wasInControl && player.isControlling(vehicle) && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2)) {
                 player.vehicleData.lerp = vehicle.takeControl(false);
