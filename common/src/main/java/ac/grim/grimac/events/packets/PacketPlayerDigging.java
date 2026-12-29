@@ -138,17 +138,6 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                 player.packetStateData.lastUseItem.onTick(player.inventory.getHeldItem().getType());
             }
 
-            // They let go of it right then, the client doesn't tell the server
-            if (event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END && player.packetStateData.ticksUntilUseReset > 0
-                    && player.lastTransactionReceived.get() >= player.packetStateData.useResetTransaction
-                    && --player.packetStateData.ticksUntilUseReset == 0 && player.isResetItemUsageOnItemUpdate()) {
-                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
-                        GrimAPI.INSTANCE.getGrimPlugin(),
-                        player.platformPlayer,
-                        () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
-                );
-            }
-
             if (!player.packetStateData.isSlowedByUsingItem()) return;
 
             if (!player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {

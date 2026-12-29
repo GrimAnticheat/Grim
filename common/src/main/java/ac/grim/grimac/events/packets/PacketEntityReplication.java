@@ -101,6 +101,18 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         // Teleports don't interpolate, duplicate 1.17 packets don't interpolate
         if (!isTickPacket(event.getPacketType())) return;
+
+        // They let go of it right then, the client doesn't tell the server
+        if (player.packetStateData.ticksUntilUseReset > 0
+                && player.lastTransactionReceived.get() >= player.packetStateData.useResetTransaction
+                && --player.packetStateData.ticksUntilUseReset == 0 && player.isResetItemUsageOnItemUpdate()) {
+            GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                    GrimAPI.INSTANCE.getGrimPlugin(),
+                    player.platformPlayer,
+                    () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+            );
+        }
+
         player.compensatedEntities.entitiesRemovedThisTick.clear();
         boolean isTickingReliably = player.isTickingReliablyFor(3);
 

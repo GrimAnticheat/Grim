@@ -41,8 +41,8 @@ public class PacketStateData {
     @Getter
     private @Range(from = -1, to = 8) byte slowedByUsingItemSlot = -1;
     public int remainingItemUsageTicks; // 1.8 only
-    // While they hold right click the client uses it again after 4 ticks at most, so if it hasn't by the 5th they let go
-    public static final int USE_RESET_TICKS = 5;
+    // While they hold right click the client uses it again before it moves in the 4th tick, so if it hasn't by then they let go
+    public static final int USE_RESET_TICKS = 4;
     public int ticksUntilUseReset; // 1.9 to 1.14.3, their client stopped using it and the server didn't
     public int useResetTransaction; // They have the slot update by this one, so the ticks count from here
     public boolean mayHaveStoppedUsing; // They got a slot update since they started using it
