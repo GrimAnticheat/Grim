@@ -71,6 +71,9 @@ public class KnockbackHandler extends Check implements PacketSendListener, PostP
 
             playerVelocity = VectorPrecisionConverter.convert(player.getClientVersion(), playerVelocity);
 
+            // A setback resets their velocity, so it has to go out before this
+            player.getSetbackTeleportUtil().sendHeldSetback();
+
             // Wrap velocity between two transactions
             player.sendTransaction();
             addPlayerKnockback(entityId, player.lastTransactionSent.get(), new Vector3dm(playerVelocity.getX(), playerVelocity.getY(), playerVelocity.getZ()));

@@ -64,6 +64,7 @@ public class ExplosionHandler extends Check implements PacketSendListener, PostP
             Vector3d velocity = explosion.getKnockback();
             if (velocity != null && (velocity.x != 0 || velocity.y != 0 || velocity.z != 0)) {
                 velocity = VectorPrecisionConverter.convertExplosion(player.getClientVersion(), velocity);
+                player.getSetbackTeleportUtil().sendHeldSetback();
                 // No need to spam transactions
                 if (!hasBlocks || explosion.getRecords().isEmpty()) player.sendTransaction();
                 addPlayerExplosion(player.lastTransactionSent.get(), velocity);
@@ -80,6 +81,7 @@ public class ExplosionHandler extends Check implements PacketSendListener, PostP
             Vector3d impulse = motion.getImpulse();
             if (impulse.x == 0 && impulse.y == 0 && impulse.z == 0) return;
 
+            player.getSetbackTeleportUtil().sendHeldSetback();
             player.sendTransaction();
             addPlayerExplosion(player.lastTransactionSent.get(), impulse);
             event.getTasksAfterSend().add(player::sendTransaction);
