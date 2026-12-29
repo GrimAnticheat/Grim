@@ -343,7 +343,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
             // Use provided transaction ID to make sure it can never desync, although there's no reason to do this
             addSentTeleport(new Location(null, position.getX(), y, position.getZ()),
-                    null, data.getTeleportData().getTransaction(), RelativeFlag.YAW.or(RelativeFlag.PITCH), false, teleportId);
+                    Vector3d.zero(), data.getTeleportData().getTransaction(), RelativeFlag.YAW.or(RelativeFlag.PITCH), false, teleportId);
             // This must be done after setting the sent teleport, otherwise we lose velocity data
             requiredSetBack = data;
             // Send after tracking to fix race condition
