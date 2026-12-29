@@ -47,6 +47,10 @@ public class MovementTicker {
     public final GrimPlayer player;
 
     public static void handleEntityCollisions(GrimPlayer player) {
+        handleEntityCollisions(player, player.x, player.y, player.z);
+    }
+
+    public static void handleEntityCollisions(GrimPlayer player, double x, double y, double z) {
         // 1.7 and 1.8 do not have player collision
         final boolean serverSupported = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_9);
         boolean hasEntityPushing = !(player.getClientVersion().isOlderThan(ClientVersion.V_1_9)
@@ -63,7 +67,7 @@ public class MovementTicker {
         if (!player.inVehicle() && player.gamemode != GameMode.SPECTATOR) {
             // Calculate the offset of the player to colliding other stuff
             SimpleCollisionBox playerBox = GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, player.lastY, player.lastZ, 0.6f, 1.8f);
-            playerBox.encompass(GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.x, player.y, player.z, 0.6f, 1.8f).expand(player.getMovementThreshold()));
+            playerBox.encompass(GetBoundingBox.getBoundingBoxFromPosAndSize(player, x, y, z, 0.6f, 1.8f).expand(player.getMovementThreshold()));
             playerBox.expand(0.2);
 
             final TeamHandler teamHandler = player.checkManager.get(TeamHandler.class);
@@ -96,8 +100,8 @@ public class MovementTicker {
         }
 
         player.uncertaintyHandler.riptideEntities.add(possibleRiptideEntities);
-        player.uncertaintyHandler.entityPush = push.add(player.uncertaintyHandler.loadingEntityPush);
-        player.uncertaintyHandler.loadingEntityPush = EntityPush.NONE;
+        player.uncertaintyHandler.entityPush = push.add(player.uncertaintyHandler.carriedEntityPush);
+        player.uncertaintyHandler.carriedEntityPush = EntityPush.NONE;
     }
 
     private boolean isHorizontalCollisionSoft(Vector3dm collide) {

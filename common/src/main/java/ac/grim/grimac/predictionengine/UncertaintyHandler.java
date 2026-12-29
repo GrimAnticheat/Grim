@@ -67,7 +67,7 @@ public class UncertaintyHandler {
     // Handles 0.03 vertical false where actual velocity is greater than predicted because of previous lenience
     public boolean wasZeroPointThreeVertically = false;
     public EntityPush entityPush = EntityPush.NONE;
-    public EntityPush loadingEntityPush = EntityPush.NONE;
+    public EntityPush carriedEntityPush = EntityPush.NONE;
     // How many entities are within 0.5 blocks of the player's bounding box? Should only exclude entities in spectator
     public final EvictingQueue<Integer> riptideEntities = new EvictingQueue<>(3);
     // Fishing rod pulling is another method of adding to a player's velocity

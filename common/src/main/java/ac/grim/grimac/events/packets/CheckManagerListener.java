@@ -738,7 +738,7 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     if (CLIENT_SENDS_LOADED && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4) && player.packetStateData.loadingTicksLeft > 0) {
                         player.packetStateData.loadingTicksLeft--;
                         MovementTicker.handleEntityCollisions(player);
-                        player.uncertaintyHandler.loadingEntityPush = player.uncertaintyHandler.entityPush;
+                        player.uncertaintyHandler.carriedEntityPush = player.uncertaintyHandler.entityPush;
                     }
                 }
 
