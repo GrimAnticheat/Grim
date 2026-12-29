@@ -240,7 +240,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.checkManager.get(BadPacketsF.class).lastSprinting = false; // Pre 1.14 clients set this to false when creating new entity
                     // TODO: What the fuck viaversion, why do you throw out keep all metadata?
                     // The server doesn't even use it... what do we do?
-                    player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.compensatedEntities.removeSprintingAttribute();
                 }
                 player.pose = Pose.STANDING;
                 if (!keepTrackedData || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
@@ -256,7 +256,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && !this.hasFlag(respawn, KEEP_ATTRIBUTES)) {
                     // Reset attributes if not kept
                     player.compensatedEntities.self.resetAttributes();
-                    player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.compensatedEntities.removeSprintingAttribute();
                 }
             });
         }

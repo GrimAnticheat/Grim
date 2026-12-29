@@ -26,6 +26,8 @@ import com.github.retrooper.packetevents.protocol.world.Direction;
 import com.github.retrooper.packetevents.resources.ResourceLocation;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import it.unimi.dsi.fastutil.floats.FloatList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArraySet;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -50,6 +52,15 @@ public class CompensatedEntities {
     public Integer serverPlayerVehicle = null;
     public @Nullable Integer untrackedVehicle = null;
     public boolean hasSprintingAttributeEnabled = false;
+    // Sprinting again right before an update without the bonus loses it, right after one keeps it, and we don't see which one it was
+    private boolean isSprintingAttributeUnknown;
+    // Since their last movement
+    private boolean wasSpeedUpdated;
+    private boolean didUpdateHaveBonus;
+    // They can tick between a transaction and the update behind it, so until the next one they might still have one of these
+    private final FloatList speedsBeforeUpdate = new FloatArrayList();
+    // Reused by getPossiblePlayerSpeeds
+    private final FloatList possibleSpeeds = new FloatArrayList();
     public TrackerData selfTrackedEntity;
     public PacketEntitySelf self;
     private final GrimPlayer player;
@@ -115,6 +126,58 @@ public class CompensatedEntities {
         return self.getRiding() != null ? self.getRiding() : self;
     }
 
+    // The client only sets this if it changes sprinting by itself, not if the server did right before that
+    public void setSprintingAttribute(boolean enabled) {
+        final boolean isChange = isSprintingAttributeUnknown || hasSprintingAttributeEnabled != enabled;
+        final boolean didServerChangeSprinting = player.lastSprinting != player.lastSprintingForSpeed;
+        // An update that's still on its way can overwrite it too
+        final boolean isUpdateDifferent = !speedsBeforeUpdate.isEmpty() && didUpdateHaveBonus != enabled;
+        isSprintingAttributeUnknown = isChange && didServerChangeSprinting || isUpdateDifferent;
+        hasSprintingAttributeEnabled = enabled;
+    }
+
+    public void removeSprintingAttribute() {
+        isSprintingAttributeUnknown = false;
+        hasSprintingAttributeEnabled = false;
+    }
+
+    public void tickSprintingAttribute() {
+        if (player.isSprinting != player.lastSprinting) {
+            setSprintingAttribute(player.isSprinting);
+        } else if (player.isSprinting != player.lastSprintingForSpeed) {
+            // The server did it, so they keep what they had. Only an update without the bonus takes it for sure
+            if (hasSprintingAttributeEnabled != player.isSprinting) {
+                isSprintingAttributeUnknown = true;
+            } else if (wasSpeedUpdated && !player.isSprinting) {
+                isSprintingAttributeUnknown = false;
+            }
+        }
+        wasSpeedUpdated = false;
+    }
+
+    public void confirmSpeedUpdate() {
+        speedsBeforeUpdate.clear();
+    }
+
+    public float getPlayerSpeed(boolean sprinting) {
+        // Multiplying by 1.3 or 1.3f results in precision loss, you must multiply by 0.3
+        final double speed = self.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        return (float) (sprinting ? speed + speed * 0.3F : speed);
+    }
+
+    // Only valid until the next call
+    public FloatList getPossiblePlayerSpeeds() {
+        possibleSpeeds.clear();
+        possibleSpeeds.addAll(speedsBeforeUpdate);
+        addPossibleSpeed(getPlayerSpeed(hasSprintingAttributeEnabled));
+        if (isSprintingAttributeUnknown) addPossibleSpeed(getPlayerSpeed(!hasSprintingAttributeEnabled));
+        return possibleSpeeds;
+    }
+
+    private void addPossibleSpeed(float speed) {
+        if (!possibleSpeeds.contains(speed)) possibleSpeeds.add(speed);
+    }
+
     public void updateAttributes(int entityID, List<WrapperPlayServerUpdateAttributes.Property> objects) {
         if (entityID == player.entityID) {
             // Check for sprinting attribute. Note that this value can desync: https://bugs.mojang.com/browse/MC-69459
@@ -133,7 +196,13 @@ public class CompensatedEntities {
                 }
 
                 // The server can set the player's sprinting attribute
+                final FloatList speeds = getPossiblePlayerSpeeds();
+                speedsBeforeUpdate.clear();
+                speedsBeforeUpdate.addAll(speeds);
                 hasSprintingAttributeEnabled = found;
+                isSprintingAttributeUnknown = found != player.isSprinting;
+                wasSpeedUpdated = true;
+                didUpdateHaveBonus = found;
                 break;
             }
         }

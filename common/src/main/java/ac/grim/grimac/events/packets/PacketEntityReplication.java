@@ -290,8 +290,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             // The attributes for this entity is active, currently
             if (isDirectlyAffectingPlayer(player, entityID)) player.sendTransaction();
 
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
+            final int transaction = player.lastTransactionSent.get();
+            player.latencyUtils.addRealTimeTask(transaction,
                     () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
+            if (entityID == player.entityID) {
+                player.latencyUtils.addRealTimeTask(transaction + 1, player.compensatedEntities::confirmSpeedUpdate);
+            }
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17
