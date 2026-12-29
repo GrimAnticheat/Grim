@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 class EntityPushTest {
     private static final double EPSILON = 1.0E-9;
+    private static final double MINIMUM_MOVEMENT = 0.003;
 
     @Test
     void containsEveryVanillaPush() {
@@ -68,10 +69,44 @@ class EntityPushTest {
     }
 
     @Test
-    void keepsSpeedThatIsOnlyRoundedAfterThePush() {
-        EntityPush push = EntityPush.beforeRounding(new Vector3dm(-0.002, 0, 0.004));
+    void containsEverySpeedVanillaRoundsAfterThePush() {
+        Random random = new Random(2);
 
-        assertEquals(new EntityPush(-0.002, 0, 0, 0), push);
+        for (int i = 0; i < 200_000; i++) {
+            boolean together = random.nextBoolean();
+            Vector3dm velocity = new Vector3dm(smallSpeed(random), 0, smallSpeed(random));
+            Vector3dm rounded = vanillaRound(velocity.getX(), velocity.getZ(), together);
+            EntityPush push = new EntityPush(Math.min(0, smallSpeed(random)), Math.max(0, smallSpeed(random)), Math.min(0, smallSpeed(random)), Math.max(0, smallSpeed(random)));
+            EntityPush range = push.round(velocity, MINIMUM_MOVEMENT, together);
+
+            for (int j = 0; j < 20; j++) {
+                Vector3dm vanilla = vanillaRound(
+                        velocity.getX() + push.minX() + (push.maxX() - push.minX()) * random.nextDouble(),
+                        velocity.getZ() + push.minZ() + (push.maxZ() - push.minZ()) * random.nextDouble(), together);
+                double x = vanilla.getX() - rounded.getX();
+                double z = vanilla.getZ() - rounded.getZ();
+                assertTrue(x >= range.minX() - EPSILON && x <= range.maxX() + EPSILON);
+                assertTrue(z >= range.minZ() - EPSILON && z <= range.maxZ() + EPSILON);
+            }
+
+            assertTrue(range.minX() >= push.minX() - MINIMUM_MOVEMENT - EPSILON && range.maxX() <= push.maxX() + MINIMUM_MOVEMENT + EPSILON);
+            assertTrue(range.minZ() >= push.minZ() - MINIMUM_MOVEMENT - EPSILON && range.maxZ() <= push.maxZ() + MINIMUM_MOVEMENT + EPSILON);
+        }
+    }
+
+    @Test
+    void stopsAPlayerWhenThePushLeavesAlmostNoSpeed() {
+        EntityPush push = new EntityPush(0, 0.0076, 0, 0);
+
+        assertEquals(0.0104, push.round(new Vector3dm(-0.0104, 0, 0), MINIMUM_MOVEMENT, false).maxX(), EPSILON);
+        assertEquals(0.0104, push.round(new Vector3dm(-0.0104, 0, 0), MINIMUM_MOVEMENT, true).maxX(), EPSILON);
+        assertEquals(0.0076, push.round(new Vector3dm(-0.0104, 0, 0.004), MINIMUM_MOVEMENT, true).maxX(), EPSILON);
+    }
+
+    @Test
+    void changesNothingWithoutAPush() {
+        assertEquals(EntityPush.NONE, EntityPush.NONE.round(new Vector3dm(0.002, 0, 0.1), MINIMUM_MOVEMENT, false));
+        assertEquals(EntityPush.NONE, EntityPush.NONE.round(new Vector3dm(0.002, 0, 0.002), MINIMUM_MOVEMENT, true));
     }
 
     @Test
@@ -84,6 +119,15 @@ class EntityPushTest {
         assertTrue(EntityPush.from(playerOn(ClientVersion.V_1_14), entity).minX() < 0);
         assertTrue(EntityPush.from(playerOn(ClientVersion.V_1_16_4), entity).minX() < 0);
         assertEquals(0, EntityPush.from(playerOn(ClientVersion.V_1_17), entity).minX());
+    }
+
+    private static double smallSpeed(Random random) {
+        return (random.nextDouble() * 2 - 1) * (random.nextBoolean() ? 0.006 : 0.05);
+    }
+
+    private static Vector3dm vanillaRound(double x, double z, boolean together) {
+        if (together) return x * x + z * z < 9.0E-6 ? new Vector3dm() : new Vector3dm(x, 0, z);
+        return new Vector3dm(Math.abs(x) < 0.003 ? 0 : x, 0, Math.abs(z) < 0.003 ? 0 : z);
     }
 
     private static GrimPlayer playerOn(ClientVersion version) {

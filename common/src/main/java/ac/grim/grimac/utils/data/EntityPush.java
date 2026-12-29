@@ -8,7 +8,6 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 
 public record EntityPush(double minX, double maxX, double minZ, double maxZ) {
     private static final double MAX_STRENGTH = 0.05F;
-    private static final double ROUNDED_SPEED = 0.003;
 
     public static final EntityPush NONE = new EntityPush(0, 0, 0, 0);
     public static final EntityPush ANY_DIRECTION = new EntityPush(-MAX_STRENGTH, MAX_STRENGTH, -MAX_STRENGTH, MAX_STRENGTH);
@@ -41,10 +40,41 @@ public record EntityPush(double minX, double maxX, double minZ, double maxZ) {
         );
     }
 
-    public static EntityPush beforeRounding(Vector3dm velocity) {
-        double x = Math.abs(velocity.getX()) < ROUNDED_SPEED ? velocity.getX() : 0;
-        double z = Math.abs(velocity.getZ()) < ROUNDED_SPEED ? velocity.getZ() : 0;
-        return new EntityPush(Math.min(0, x), Math.max(0, x), Math.min(0, z), Math.max(0, z));
+    public EntityPush round(Vector3dm velocity, double minimumMovement, boolean together) {
+        if (equals(NONE)) return NONE;
+
+        double x = velocity.getX();
+        double z = velocity.getZ();
+        double fromX = x + minX;
+        double toX = x + maxX;
+        double fromZ = z + minZ;
+        double toZ = z + maxZ;
+
+        if (together) {
+            double minimumSquared = minimumMovement * minimumMovement;
+            double closestX = closestToZero(fromX, toX);
+            double closestZ = closestToZero(fromZ, toZ);
+            if (closestX * closestX + closestZ * closestZ < minimumSquared) {
+                fromX = Math.min(fromX, 0);
+                toX = Math.max(toX, 0);
+                fromZ = Math.min(fromZ, 0);
+                toZ = Math.max(toZ, 0);
+            }
+
+            if (x * x + z * z < minimumSquared) {
+                x = 0;
+                z = 0;
+            }
+        } else {
+            fromX = round(fromX, minimumMovement);
+            toX = round(toX, minimumMovement);
+            fromZ = round(fromZ, minimumMovement);
+            toZ = round(toZ, minimumMovement);
+            x = round(x, minimumMovement);
+            z = round(z, minimumMovement);
+        }
+
+        return new EntityPush(fromX - x, toX - x, fromZ - z, toZ - z);
     }
 
     public EntityPush add(EntityPush other) {
@@ -64,6 +94,10 @@ public record EntityPush(double minX, double maxX, double minZ, double maxZ) {
 
     public boolean canPushZ(double direction) {
         return direction > 0 ? maxZ > 0 : direction < 0 && minZ < 0;
+    }
+
+    private static double round(double speed, double minimumMovement) {
+        return Math.abs(speed) < minimumMovement ? 0 : speed;
     }
 
     private static double strength(double distance, double otherDistance) {

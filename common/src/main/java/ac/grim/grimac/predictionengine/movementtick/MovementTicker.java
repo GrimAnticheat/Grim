@@ -88,10 +88,6 @@ public class MovementTicker {
             }
         }
 
-        if (possibleCollidingEntities > 0) {
-            push = push.add(EntityPush.beforeRounding(player.clientVelocity));
-        }
-
         if (player.isGliding && possibleCollidingEntities > 0) {
             // Horizontal starting movement affects vertical movement with elytra, hack around this.
             // This can likely be reduced but whatever, I don't see this as too much of a problem

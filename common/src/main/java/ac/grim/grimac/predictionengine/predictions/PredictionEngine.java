@@ -227,7 +227,7 @@ public class PredictionEngine {
         if (testX == outputVel.getX()) { // the player didn't have X collision, don't ruin offset by collision epsilon
             testPrimaryPushMovement.setX(testPrimaryPushMovement.getX() - xAdditional);
             outputVel.setX(outputVel.getX() - xAdditional);
-        } else if (player.uncertaintyHandler.entityPush.canPushX(xAdditional)) {
+        } else if (clientVelAfterInput.getEntityPush(player).canPushX(xAdditional)) {
             primaryPushMovement.setX(0);
         }
 
@@ -239,7 +239,7 @@ public class PredictionEngine {
         if (testZ == outputVel.getZ()) { // the player didn't have Z collision, don't ruin offset by collision epsilon
             testPrimaryPushMovement.setZ(testPrimaryPushMovement.getZ() - zAdditional);
             outputVel.setZ(outputVel.getZ() - zAdditional);
-        } else if (player.uncertaintyHandler.entityPush.canPushZ(zAdditional)) {
+        } else if (clientVelAfterInput.getEntityPush(player).canPushZ(zAdditional)) {
             primaryPushMovement.setZ(0);
         }
 
@@ -447,10 +447,13 @@ public class PredictionEngine {
         boolean stuckOnEdge = player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(2);
         Set<VectorData> vectors = stupidVectors && stuckOnEdge ? new HashSet<>(velocities) : velocities;
         for (VectorData vector : vectors) {
+            vector.entityPush = player.uncertaintyHandler.entityPush.round(vector.vector, minimumMovement, stupidVectors);
+
             if (stupidVectors) {
                 if (Collisions.getHorizontalDistanceSqr(vector.vector) < 9.0E-6) {
                     if (stuckOnEdge) {
                         VectorData edgeVector = vector.returnNewModified(vector.vector.clone(), vector.vectorType);
+                        edgeVector.entityPush = player.uncertaintyHandler.entityPush;
                         if (Math.abs(edgeVector.vector.getY()) < minimumMovement) {
                             edgeVector.vector.setY(0D);
                         }
@@ -601,7 +604,7 @@ public class PredictionEngine {
         additionHorizontal += horizontalFluid;
 
         // Be somewhat careful as there is an antikb (for horizontal) that relies on this lenience
-        EntityPush push = player.uncertaintyHandler.entityPush;
+        EntityPush push = vector.getEntityPush(player);
         Vector3dm uncertainty = new Vector3dm(0, additionVertical, 0);
 
         Vector3dm min = new Vector3dm(player.uncertaintyHandler.xNegativeUncertainty - additionHorizontal + push.minX(), -bonusY + player.uncertaintyHandler.yNegativeUncertainty, player.uncertaintyHandler.zNegativeUncertainty - additionHorizontal + push.minZ());
