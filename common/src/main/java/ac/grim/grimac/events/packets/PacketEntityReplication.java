@@ -7,7 +7,6 @@ import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PacketSendListener;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.LogUtil;
-import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.TrackerData;
 import ac.grim.grimac.utils.data.interpolation.EntityMovementTransaction;
@@ -353,12 +352,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
-                    if (slot.getSlot() == (player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36)) {
-                        handleItemInUseUpdate(player);
-                    }
-                });
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+                handleHeldItemUpdate(player, slot.getSlot());
             }
         } else if (event.getPacketType() == PacketType.Play.Server.WINDOW_ITEMS) {
             WrapperPlayServerWindowItems items = new WrapperPlayServerWindowItems(event);
@@ -414,8 +409,8 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 };
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
-                player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> handleItemInUseUpdate(player));
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+                handleHeldItemUpdate(player, -1);
             }
         }
 
@@ -504,15 +499,25 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     }
 
     // From 1.9 to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
-    // It starts again by itself while they hold right click and the server keeps using it all along.
-    // That can be before they answer the second transaction, so this only goes with the first
-    private static void handleItemInUseUpdate(@NotNull GrimPlayer player) {
-        if (player.packetStateData.isSlowedByUsingItem()
-                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) && player.getClientVersion().isOlderThan(ClientVersion.V_1_14_4)) {
-            player.packetStateData.setSlowedByUsingItem(false);
-            player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
-            player.packetStateData.ticksUntilUseReset = PacketStateData.USE_RESET_TICKS;
-        }
+    // It starts again by itself while they hold right click and the server keeps using it all along
+    private static void handleHeldItemUpdate(@NotNull GrimPlayer player, int slot) { // -1 is all of them
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_9) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14_4)
+                // They block with ViaVersion's shield there, the sword can get updated without stopping that
+                || PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9)) return;
+
+        final int transaction = player.lastTransactionSent.get();
+        player.latencyUtils.addRealTimeTask(transaction, () -> {
+            int usedSlot = player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36;
+            if (player.packetStateData.isSlowedByUsingItem() && (slot == usedSlot || slot == -1)) {
+                player.packetStateData.stopUsingUpdatedItem(transaction + 1);
+            }
+        });
+        // If they started using it in between we can't tell if the update stopped them, NoSlow sees that when they move
+        player.latencyUtils.addRealTimeTask(transaction + 1, () -> {
+            if (slot == player.packetStateData.lastSlotSelected + 36 || slot == 45 || slot == -1) {
+                player.packetStateData.mayHaveStoppedUsing = true;
+            }
+        });
     }
 
     private void handleMountVehicle(PacketSendEvent event, int vehicleID, int @NotNull [] passengers) {

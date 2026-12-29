@@ -2,7 +2,6 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.player.GrimPlayer;
-import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.nmsutil.WatchableIndexUtil;
@@ -211,8 +210,6 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 // Player has gotten this packet
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> {
                     startedUse.run();
-                    // They're still using it when a slot update comes in the same tick, this doesn't start it again and they stop after
-                    if (isActive && player.packetStateData.ticksUntilUseReset == PacketStateData.USE_RESET_TICKS) return;
                     // If the player hasn't overridden this packet by using or stopping using an item
                     // Vanilla update order: Receive this -> process new interacts
                     // Grim update order: Process new interacts -> receive this
