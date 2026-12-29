@@ -103,7 +103,7 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
     }
 
     public long getMinNanosPerTick() {
-        if (mustBeFrozen()) {
+        if (couldBeFrozen()) {
             return DEFAULT_NANOS_PER_TICK;
         }
 
@@ -111,7 +111,7 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
     }
 
     public long getMaxNanosPerTick() {
-        if (couldBeFrozen()) {
+        if (mustBeFrozen()) {
             return DEFAULT_NANOS_PER_TICK;
         }
 
