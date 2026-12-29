@@ -49,6 +49,10 @@ public class NegativeTimer extends Timer implements PacketReceiveListener, PostP
         // determines this.  Do nothing here!
     }
 
+    protected int getNanosPerTick() {
+        return player.tickingState.getMaxNanosPerTick();
+    }
+
     @Override
     public void onReload(@NotNull ConfigManager config) {
         clockDrift = (long) (config.getDoubleElse(getConfigName() + ".drift", 1200.0) * 1e6);
