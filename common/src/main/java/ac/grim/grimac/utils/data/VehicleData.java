@@ -17,6 +17,7 @@ public class VehicleData {
     public BoatEntityStatus oldStatus;
     public double waterLevel;
     public float deltaRotation;
+    public int mountTransaction = 0; // Once they answered it they know about the last seat packet
     public float nextVehicleHorizontal = 0f;
     public float nextVehicleForward = 0f;
     public float vehicleHorizontal = 0f;

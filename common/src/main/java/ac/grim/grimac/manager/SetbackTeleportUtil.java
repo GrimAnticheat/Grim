@@ -128,22 +128,26 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     }
 
     /**
-     * @return Whether there was a setback waiting for their second step
+     * @return Whether there is one that still blocks them, no matter if it went out now or has to wait
      */
     public boolean sendHeldSetback() {
         if (heldSetback == null) return false;
 
+        // The server sat them down, wait until they know about it
+        if (!player.inVehicle() && player.lastTransactionReceived.get() < player.vehicleData.mountTransaction) return true;
+
         final SetBackData setback = heldSetback;
         heldSetback = null;
 
-        if (isExempt() || player.gamemode == GameMode.SPECTATOR || player.inVehicle() || player.compensatedEntities.serverPlayerVehicle != null) {
+        if (isExempt() || player.gamemode == GameMode.SPECTATOR || player.inVehicle()) {
             // They respawned, sat down or are allowed to do this by now, so it's like there never was one
             requiredSetBack.setComplete(true);
             requiredSetBack.tick();
             blockOffsets = !hasAcceptedSpawnTeleport;
-        } else {
-            sendSetback(setback);
+            return false;
         }
+
+        sendSetback(setback);
         return true;
     }
 
