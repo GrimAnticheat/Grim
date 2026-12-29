@@ -96,7 +96,7 @@ public class RotationBreak extends Check implements BlockBreakListener, PostFlyi
         }
         // End checking if the player is in the block
 
-        // Their eyes can be off by this too, the client only sends a movement once it's bigger
+        // Up to 1.18.1 the client doesn't send movements under 0.03, so that's how far off its eyes can be
         box.expand(player.getMovementThreshold());
 
         List<Vector3f> possibleLookDirs = new ArrayList<>(Arrays.asList(

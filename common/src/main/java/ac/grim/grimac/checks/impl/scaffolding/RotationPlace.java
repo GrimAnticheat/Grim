@@ -107,7 +107,7 @@ public class RotationPlace extends BlockPlaceCheck implements BlockPlaceListener
         }
         // End checking if the player is in the block
 
-        // Their eyes can be off by this too, the client only sends a movement once it's bigger
+        // Up to 1.18.1 the client doesn't send movements under 0.03, so that's how far off its eyes can be
         box.expand(player.getMovementThreshold());
 
         // 1.9+ players could be a tick behind because we don't get skipped ticks
