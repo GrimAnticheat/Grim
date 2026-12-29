@@ -3,6 +3,7 @@ package ac.grim.grimac.checks.impl.verbose;
 import ac.grim.grimac.api.storage.verbose.VerboseSchema;
 import ac.grim.grimac.api.storage.verbose.VerboseTags;
 import ac.grim.grimac.checks.impl.prediction.OffsetHandler;
+import ac.grim.grimac.utils.inventory.inventory.MenuType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
@@ -41,6 +42,8 @@ public final class VerboseCodecs {
         VerboseTags.registerEnumLower("digging_lower", DiggingAction.values());
         VerboseTags.registerEnum("clicktype", WindowClickType.values());
         VerboseTags.registerEnumLower("clicktype_lower", WindowClickType.values());
+        VerboseTags.registerEnum("menutype", MenuType.values());
+        VerboseTags.registerEnumLower("menutype_lower", MenuType.values());
         VerboseTags.registerEnum("entityaction", Action.values());
         VerboseTags.registerEnum("hand", InteractionHand.values());
         VerboseTags.register("block", List.of(VerboseSchema.TypeTag.ZZ),

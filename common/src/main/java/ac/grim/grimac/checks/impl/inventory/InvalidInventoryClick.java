@@ -1,4 +1,4 @@
-package ac.grim.grimac.checks.impl.badpackets;
+package ac.grim.grimac.checks.impl.inventory;
 
 import ac.grim.grimac.api.storage.verbose.Verbose;
 import ac.grim.grimac.checks.Check;
@@ -15,15 +15,16 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCl
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import org.jetbrains.annotations.NotNull;
 
-@CheckData(name = "BadPacketsP", stableKey = "grim.badpackets.invalid_click", description = "Invalid window click packet", experimental = true)
-public class BadPacketsP extends Check implements PreViaPacketReceiveListener, PreViaPacketSendListener {
+@CheckData(name = "InvalidInventoryClick", stableKey = "grim.badpackets.invalid_click", description = "Invalid window click packet", experimental = true)
+public class InvalidInventoryClick extends Check implements PreViaPacketReceiveListener, PreViaPacketSendListener {
+
     private static final Verbose V =
             Verbose.of("clickType={clicktype_lower}, button={sint}[, container={sint}]");
 
     private int containerType = -1;
     private int containerId = -1;
 
-    public BadPacketsP(GrimPlayer player) {
+    public InvalidInventoryClick(GrimPlayer player) {
         super(player);
     }
 

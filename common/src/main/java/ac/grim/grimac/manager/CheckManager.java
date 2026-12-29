@@ -10,16 +10,14 @@ import ac.grim.grimac.checks.impl.aim.AimModulo360;
 import ac.grim.grimac.checks.impl.aim.processor.AimProcessor;
 import ac.grim.grimac.checks.impl.badpackets.*;
 import ac.grim.grimac.checks.impl.breaking.*;
-import ac.grim.grimac.checks.impl.chat.ChatA;
-import ac.grim.grimac.checks.impl.chat.ChatB;
-import ac.grim.grimac.checks.impl.chat.ChatC;
-import ac.grim.grimac.checks.impl.chat.ChatD;
+import ac.grim.grimac.checks.impl.chat.*;
 import ac.grim.grimac.checks.impl.combat.*;
 import ac.grim.grimac.checks.impl.crash.*;
 import ac.grim.grimac.checks.impl.elytra.*;
 import ac.grim.grimac.checks.impl.exploit.ExploitA;
 import ac.grim.grimac.checks.impl.exploit.ExploitB;
 import ac.grim.grimac.checks.impl.groundspoof.NoFall;
+import ac.grim.grimac.checks.impl.inventory.*;
 import ac.grim.grimac.checks.impl.misc.ClientBrand;
 import ac.grim.grimac.checks.impl.misc.GhostBlockMitigation;
 import ac.grim.grimac.checks.impl.misc.Post;
@@ -52,10 +50,7 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.GhostBlockDetector;
 import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.utils.anticheat.update.*;
-import ac.grim.grimac.utils.latency.CompensatedCameraEntity;
-import ac.grim.grimac.utils.latency.CompensatedCooldown;
-import ac.grim.grimac.utils.latency.CompensatedFireworks;
-import ac.grim.grimac.utils.latency.CompensatedInventory;
+import ac.grim.grimac.utils.latency.*;
 import ac.grim.grimac.utils.team.TeamHandler;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
@@ -134,7 +129,6 @@ public class CheckManager implements BasicReloadable {
                 .put(BadPacketsM.class, new BadPacketsM(player))
                 .put(BadPacketsN.class, new BadPacketsN(player))
                 .put(BadPacketsO.class, new BadPacketsO(player))
-                .put(BadPacketsP.class, new BadPacketsP(player))
                 .put(BadPacketsQ.class, new BadPacketsQ(player))
                 .put(BadPacketsR.class, new BadPacketsR(player))
                 .put(BadPacketsS.class, new BadPacketsS(player))
@@ -161,6 +155,7 @@ public class CheckManager implements BasicReloadable {
                 .put(ChatB.class, new ChatB(player))
                 .put(ChatC.class, new ChatC(player))
                 .put(ChatD.class, new ChatD(player))
+                .put(ChatE.class, new ChatE(player))
 
                 // combat
                 .put(Hitboxes.class, new Hitboxes(player)) // invoked by Reach
@@ -191,6 +186,7 @@ public class CheckManager implements BasicReloadable {
                 .put(MissingElytra.class, new MissingElytra(player))
                 .put(VehicleElytra.class, new VehicleElytra(player))
                 .put(WaterElytra.class, new WaterElytra(player))
+                .put(ElytraInventory.class, new ElytraInventory(player))
 
                 // exploit
                 .put(ExploitA.class, new ExploitA(player))
@@ -208,11 +204,29 @@ public class CheckManager implements BasicReloadable {
                 // multiactions
                 .put(MultiActionsA.class, new MultiActionsA(player))
                 .put(MultiActionsB.class, new MultiActionsB(player))
-                .put(MultiActionsC.class, new MultiActionsC(player))
-                .put(MultiActionsD.class, new MultiActionsD(player))
                 .put(MultiActionsE.class, new MultiActionsE(player))
                 .put(MultiActionsF.class, new MultiActionsF(player))
                 .put(MultiActionsG.class, new MultiActionsG(player))
+
+                // inventory
+                .put(InvalidInventoryButton.class, new InvalidInventoryButton(player))
+                .put(InvalidInventoryClick.class, new InvalidInventoryClick(player))
+                .put(InventoryAlreadyOpen.class, new InventoryAlreadyOpen(player))
+                .put(InventoryBreak.class, new InventoryBreak(player))
+                .put(InventoryDrop.class, new InventoryDrop(player))
+                .put(InventoryInteract.class, new InventoryInteract(player))
+                .put(InventoryMove.class, new InventoryMove(player))
+                .put(InventoryMoveClick.class, new InventoryMoveClick(player))
+                .put(InventoryMoveClose.class, new InventoryMoveClose(player))
+                .put(InventoryPlace.class, new InventoryPlace(player))
+                .put(InventoryRotate.class, new InventoryRotate(player))
+                .put(InventorySneak.class, new InventorySneak(player))
+                .put(InventorySprint.class, new InventorySprint(player))
+                .put(InventorySwap.class, new InventorySwap(player))
+                .put(InventorySwing.class, new InventorySwing(player))
+                .put(InventoryUse.class, new InventoryUse(player))
+                .put(PortalInventory.class, new PortalInventory(player))
+                .put(WrongInventoryWindow.class, new WrongInventoryWindow(player))
 
                 // packetorder
                 .put(Post.class, new Post(player))
@@ -282,6 +296,7 @@ public class CheckManager implements BasicReloadable {
 
                 // processors intended to run last
                 .put(SetbackTeleportUtil.class, new SetbackTeleportUtil(player)) // Avoid teleporting to new position, update safe pos last
+                .put(CompensatedOpenWindow.class, player.openWindow)
                 .put(CompensatedFireworks.class, player.fireworks)
                 .put(SneakingEstimator.class, new SneakingEstimator(player))
                 .put(LastInstanceManager.class, player.lastInstanceManager)
