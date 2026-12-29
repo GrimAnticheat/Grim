@@ -39,6 +39,7 @@ public class CompensatedTickingState extends GrimProcessor implements PreViaPack
 
     public CompensatedTickingState(@NotNull GrimPlayer player) {
         super(player);
+        // use a constant to save memory for players that never get a custom ticking state
         possibleTickingStates.add(DEFAULT_TICKING_STATE);
     }
 
