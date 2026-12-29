@@ -107,6 +107,9 @@ public class RotationPlace extends BlockPlaceCheck implements BlockPlaceListener
         }
         // End checking if the player is in the block
 
+        // Their eyes can be off by this too, the client only sends a movement once it's bigger
+        box.expand(player.getMovementThreshold());
+
         // 1.9+ players could be a tick behind because we don't get skipped ticks
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9)) {
             possibleLookDirs.add(new Vector3f(player.lastTickYaw, player.lastTickPitch, 0));
