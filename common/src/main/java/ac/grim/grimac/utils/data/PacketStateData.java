@@ -45,7 +45,8 @@ public class PacketStateData {
     public static final int USE_RESET_TICKS = 4;
     public int ticksUntilUseReset; // 1.9 to 1.14.3, their client stopped using it and the server didn't
     public int useResetTransaction; // They have the slot update by this one, so the ticks count from here
-    public boolean mayHaveStoppedUsing; // They got a slot update since they started using it
+    public boolean mayHaveStoppedUsing; // They got a slot update since they started using it, or its still on the way
+    public int heldItemUpdateTransaction; // They have the last update of a held slot by this one
     public boolean sendingBundlePacket;
     public boolean showsDeathScreen = true;
 

@@ -523,6 +523,9 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             if (player.packetStateData.isSlowedByUsingItem() && (slot == usedSlot || slot == -1)) {
                 player.packetStateData.stopUsingUpdatedItem(transaction + 1);
             }
+            if (slot == player.packetStateData.lastSlotSelected + 36 || slot == 45 || slot == -1) {
+                player.packetStateData.heldItemUpdateTransaction = transaction + 1;
+            }
         });
         // If they started using it in between we can't tell if the update stopped them, NoSlow sees that when they move
         player.latencyUtils.addRealTimeTask(transaction + 1, () -> {

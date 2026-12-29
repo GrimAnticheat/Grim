@@ -41,7 +41,7 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
     public static void handleUseItem(@NotNull GrimPlayer player, @NotNull InteractionHand hand) {
         ItemStack item = player.inventory.getItemInHand(hand);
         player.packetStateData.ticksUntilUseReset = 0;
-        player.packetStateData.mayHaveStoppedUsing = false;
+        player.packetStateData.mayHaveStoppedUsing = player.lastTransactionReceived.get() < player.packetStateData.heldItemUpdateTransaction;
         player.packetStateData.lastUseItem.onUseItem(hand == InteractionHand.MAIN_HAND, item == null ? ItemTypes.AIR : item.getType());
 
         if (item == null) {
