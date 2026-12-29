@@ -44,6 +44,8 @@ import java.util.Set;
 
 @RequiredArgsConstructor
 public class MovementTicker {
+    private static final double MINIMUM_CURRENT = 0.0045000000000000005;
+
     public final GrimPlayer player;
 
     public static void handleEntityCollisions(GrimPlayer player) {
@@ -92,16 +94,36 @@ public class MovementTicker {
             }
         }
 
+        if (possibleCollidingEntities > 0) {
+            push = push.add(getWeakCurrentPush(player));
+        }
+
         if (player.isGliding && possibleCollidingEntities > 0) {
             // Horizontal starting movement affects vertical movement with elytra, hack around this.
             // This can likely be reduced but whatever, I don't see this as too much of a problem
             player.uncertaintyHandler.yNegativeUncertainty -= 0.05;
             player.uncertaintyHandler.yPositiveUncertainty += 0.05;
+            push = push.expand(push.length() * 0.1);
         }
 
         player.uncertaintyHandler.riptideEntities.add(possibleRiptideEntities);
         player.uncertaintyHandler.entityPush = push.add(player.uncertaintyHandler.carriedEntityPush);
         player.uncertaintyHandler.carriedEntityPush = EntityPush.NONE;
+    }
+
+    private static EntityPush getWeakCurrentPush(GrimPlayer player) {
+        Vector3dm current = player.baseTickWaterPushing;
+        double length = current.length();
+        if (length == 0 || length >= MINIMUM_CURRENT || player.getClientVersion().isOlderThan(ClientVersion.V_1_13)) {
+            return EntityPush.NONE;
+        }
+
+        boolean strengthened = Math.abs(player.baseTickApplied.getX()) > Math.abs(current.getX())
+                || Math.abs(player.baseTickApplied.getZ()) > Math.abs(current.getZ());
+        Vector3dm missing = current.clone().multiply((strengthened ? -1 : 1) * (MINIMUM_CURRENT / length - 1));
+        player.uncertaintyHandler.yNegativeUncertainty += Math.min(0, missing.getY());
+        player.uncertaintyHandler.yPositiveUncertainty += Math.max(0, missing.getY());
+        return EntityPush.between(missing);
     }
 
     private boolean isHorizontalCollisionSoft(Vector3dm collide) {

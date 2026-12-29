@@ -40,6 +40,10 @@ public record EntityPush(double minX, double maxX, double minZ, double maxZ) {
         );
     }
 
+    public static EntityPush between(Vector3dm push) {
+        return new EntityPush(Math.min(0, push.getX()), Math.max(0, push.getX()), Math.min(0, push.getZ()), Math.max(0, push.getZ()));
+    }
+
     public EntityPush round(Vector3dm velocity, double minimumMovement, boolean together) {
         if (equals(NONE)) return NONE;
 
@@ -86,6 +90,14 @@ public record EntityPush(double minX, double maxX, double minZ, double maxZ) {
                 Math.min(minX, other.minX), Math.max(maxX, other.maxX),
                 Math.min(minZ, other.minZ), Math.max(maxZ, other.maxZ)
         );
+    }
+
+    public EntityPush expand(double amount) {
+        return new EntityPush(minX - amount, maxX + amount, minZ - amount, maxZ + amount);
+    }
+
+    public double length() {
+        return Math.hypot(Math.max(-minX, maxX), Math.max(-minZ, maxZ));
     }
 
     private static double round(double speed, double minimumMovement) {
