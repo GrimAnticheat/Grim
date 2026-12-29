@@ -137,7 +137,6 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             if (player.supportsEndTick() == (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END)) {
                 player.packetStateData.lastUseItem.onTick(player.inventory.getHeldItem().getType());
             }
-
             if (!player.packetStateData.isSlowedByUsingItem()) return;
 
             if (!player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
