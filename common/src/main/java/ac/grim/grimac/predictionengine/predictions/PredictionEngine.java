@@ -74,6 +74,10 @@ public class PredictionEngine {
         // Client velocity - before collision and carried into the next tick
         // Predicted velocity - after collision and not carried into the next tick
         player.preMoveY = beforeCollisionMovement.getY();
+        // Stopped by a ceiling the start got lowered to 0, but the client was still going up
+        if (player.pointThreeEstimator.isHeadHitter() && player.actualMovement.getY() == 0) {
+            player.preMoveY = player.predictedVelocity.preUncertainty.vector.getY();
+        }
         new MovementTickerPlayer(player).move(beforeCollisionMovement, player.predictedVelocity.vector);
         endOfTick(player, player.gravity);
     }
@@ -82,7 +86,7 @@ public class PredictionEngine {
         // Computers are actually really fast at sorting, I don't see sorting as a problem
         possibleVelocities.sort((a, b) -> sortVectorData(a, b, player));
 
-        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities);
+        player.checkManager.get(SneakingEstimator.class).storePossibleVelocities(possibleVelocities, speed);
 
         double bestInput = Double.MAX_VALUE;
 

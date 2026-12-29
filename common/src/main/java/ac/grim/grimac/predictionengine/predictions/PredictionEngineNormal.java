@@ -14,12 +14,35 @@ import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import it.unimi.dsi.fastutil.floats.FloatList;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
 
 public class PredictionEngineNormal extends PredictionEngine {
+
+    private final float blockFriction;
+
+    public PredictionEngineNormal() {
+        this(0.6F);
+    }
+
+    public PredictionEngineNormal(float blockFriction) {
+        this.blockFriction = blockFriction;
+    }
+
+    @Override
+    public List<VectorData> applyInputsToVelocityPossibilities(GrimPlayer player, Set<VectorData> possibleVectors, float speed) {
+        final List<VectorData> velocities = super.applyInputsToVelocityPossibilities(player, possibleVectors, speed);
+        final FloatList possibleSpeeds = player.compensatedEntities.getPossiblePlayerSpeeds();
+        for (int i = 0; i < possibleSpeeds.size(); i++) {
+            final float other = BlockProperties.getFrictionInfluencedSpeed(blockFriction, player, possibleSpeeds.getFloat(i));
+            if (other != speed) loopVectors(player, possibleVectors, other, velocities, true);
+        }
+        return velocities;
+    }
 
     public static void staticVectorEndOfTick(GrimPlayer player, Vector3dm vector) {
         staticVectorEndOfTick(player, vector, vector.getY());
@@ -88,8 +111,10 @@ public class PredictionEngineNormal extends PredictionEngine {
 
         boolean walkingOnPowderSnow = false;
 
+        // 1.21.5+ goes by whether it was in there last tick, not by the block at its feet
+        boolean wasInPowderSnow = player.wasInPowderSnow && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5);
         if (!player.inVehicle() && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17) &&
-                player.compensatedWorld.getBlockType(player.x, player.y, player.z) == StateTypes.POWDER_SNOW) {
+                (wasInPowderSnow || player.compensatedWorld.getBlockType(player.x, player.y, player.z) == StateTypes.POWDER_SNOW)) {
             ItemStack boots = player.inventory.getBoots();
             walkingOnPowderSnow = boots != null && boots.getType() == ItemTypes.LEATHER_BOOTS;
         }

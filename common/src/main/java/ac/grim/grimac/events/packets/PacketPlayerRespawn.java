@@ -133,6 +133,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
             player.entityID = joinGame.getEntityId();
             player.dimensionType = joinGame.getDimensionType();
             player.worldName = joinGame.getWorldName();
+            // The client creates a new level on every login packet, which restarts its sequence
+            player.checkManager.get(BadPacketsH.class).onWorldChange();
 
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_15)
                     && event.getServerVersion().isNewerThanOrEquals(ServerVersion.V_1_15)) {
@@ -226,6 +228,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 player.worldName = respawn.getWorldName().orElse(null);
 
                 player.compensatedEntities.serverPlayerVehicle = null; // All entities get removed on respawn
+                player.compensatedEntities.untrackedVehicle = null;
                 player.compensatedEntities.self = new PacketEntitySelf(player, player.compensatedEntities.self);
                 player.compensatedEntities.selfTrackedEntity = new TrackerData(0, 0, 0, 0, 0, EntityTypes.PLAYER, player.lastTransactionSent.get());
 
@@ -237,7 +240,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                     player.checkManager.get(BadPacketsF.class).lastSprinting = false; // Pre 1.14 clients set this to false when creating new entity
                     // TODO: What the fuck viaversion, why do you throw out keep all metadata?
                     // The server doesn't even use it... what do we do?
-                    player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.compensatedEntities.removeSprintingAttribute();
                 }
                 player.pose = Pose.STANDING;
                 if (!keepTrackedData || player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
@@ -253,7 +256,7 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                 if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && !this.hasFlag(respawn, KEEP_ATTRIBUTES)) {
                     // Reset attributes if not kept
                     player.compensatedEntities.self.resetAttributes();
-                    player.compensatedEntities.hasSprintingAttributeEnabled = false;
+                    player.compensatedEntities.removeSprintingAttribute();
                 }
             });
         }

@@ -508,9 +508,14 @@ public final class Collisions {
             player.stuckSpeedMultiplier = StuckSpeed.SWEET_BERRY_BUSH;
         }
 
-        if (!onlyApplyVelocity && blockType == StateTypes.POWDER_SNOW && blockX == Math.floor(player.x) && blockY == Math.floor(player.y) && blockZ == Math.floor(player.z)
-                && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)) {
-            player.stuckSpeedMultiplier = StuckSpeed.POWDER_SNOW;
+        if (!onlyApplyVelocity && blockType == StateTypes.POWDER_SNOW && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)
+                // 1.21.5+ goes by its collision shape here too, that's only 0.9 high after a long fall
+                && (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_5) || player.fallDistance <= 2.5 || player.y + 1.0E-5 < blockY + 0.9)) {
+            player.isInPowderSnow = true;
+            // Touching any of it is enough with the feet in powder snow, a boat doesn't even need that
+            if (!stuckEntityIsLiving || player.compensatedWorld.getBlockType(player.x, player.y, player.z) == StateTypes.POWDER_SNOW) {
+                player.stuckSpeedMultiplier = StuckSpeed.POWDER_SNOW;
+            }
         }
 
         if (blockType == StateTypes.SOUL_SAND && player.getClientVersion().isOlderThan(ClientVersion.V_1_15)) {
@@ -593,6 +598,10 @@ public final class Collisions {
 
     // Implementation of Collisions#handleInsideBlocks for >= 1.21.2
     public static void applyEffectsFromBlocks(GrimPlayer player) {
+        applyEffectsFromBlocks(player, true);
+    }
+
+    public static void applyEffectsFromBlocks(GrimPlayer player, boolean updateFallDistance) {
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_21_2)) {
             return;
         }
@@ -621,14 +630,15 @@ public final class Collisions {
         player.touchedWaterWhileMoving = false;
         Collisions.resolveBlockEffects(player, player.finalMovementsThisTick);
 
-        // 26.4 scales the fall distance by the fluids it is in, and clears it if it moved through water
-        if (clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4)) {
-            player.fallDistance *= player.touchedWaterWhileMoving ? 0.0F : player.fluidInteraction.getFallDistanceMultiplier();
-        }
-
         if (player.stuckSpeedMultiplier.getX() < 0.9) {
             // Reset fall distance if stuck in block
             player.fallDistance = 0;
+        }
+
+        // 26.4 counts the fall distance here, scales it by the fluids it is in, and clears it if it moved through water
+        if (updateFallDistance && clientVersion.isNewerThanOrEquals(ClientVersion.V_26_4)) {
+            updateFallDistance(player, player.y - player.lastY);
+            player.fallDistance *= player.touchedWaterWhileMoving ? 0.0F : player.fluidInteraction.getFallDistanceMultiplier();
         }
 
         // Flying players are not affected by cobwebs/sweet berry bushes
@@ -637,8 +647,18 @@ public final class Collisions {
         }
     }
 
+    public static void updateFallDistance(GrimPlayer player, double y) {
+        if (player.onGround) {
+            player.fallDistance = 0;
+        } else if (y < 0 && player.getClientVersion() != ClientVersion.V_1_21_4) {
+            // 1.21.4 never checks its own player for fall damage, so it doesn't count this either
+            player.fallDistance -= y;
+        }
+    }
+
     public static void updateStuckSpeed(GrimPlayer player) {
         player.resetStuckSpeedMultiplier();
+        player.isInPowderSnow = false;
         if (player.isFlying) return;
 
         Vector3d position = new Vector3d(player.x, player.y, player.z);

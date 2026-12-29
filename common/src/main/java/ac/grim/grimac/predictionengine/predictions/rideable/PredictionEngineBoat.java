@@ -223,9 +223,9 @@ public class PredictionEngineBoat extends PredictionEngine {
         super.endOfTick(player, d);
         Collisions.handleInsideBlocks(player);
 
-        // yes, this is how mojank does it
+        // yes, this is how mojank does it, only the first one counts the fall
         Collisions.applyEffectsFromBlocks(player);
-        Collisions.applyEffectsFromBlocks(player);
+        Collisions.applyEffectsFromBlocks(player, false);
         PotentSulfurGeyser.launchEntityTicker(player, player.clientVelocity, true);
     }
 
@@ -264,7 +264,6 @@ public class PredictionEngineBoat extends PredictionEngine {
                 invFriction = 0.9F;
             } else if (player.vehicleData.status == BoatEntityStatus.ON_LAND) {
                 invFriction = player.vehicleData.landFriction;
-                player.vehicleData.landFriction /= 2.0F;
             }
 
             vector.setX(vector.getX() * invFriction);

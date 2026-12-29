@@ -1009,10 +1009,7 @@ public enum CollisionData implements CollisionFactory {
 
         // If fall distance greater than 2.5, 0.899999 box
         if (player.fallDistance > 2.5) {
-            // TODO: this is technically incorrect (1.21.4)
-            return player.getClientVersion() == ClientVersion.V_1_21_4 ?
-                    new SimpleCollisionBox(0, 0, 0, 1, 1, 1, true)
-                    : new SimpleCollisionBox(0.0, 0.0, 0.0, 1.0, 0.9, 1.0, false);
+            return new SimpleCollisionBox(0.0, 0.0, 0.0, 1.0, 0.9, 1.0, false);
         }
 
         ItemStack boots = player.inventory.getBoots();

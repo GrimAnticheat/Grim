@@ -160,6 +160,11 @@ public class MovementCheckRunner extends GrimProcessor {
         player.uncertaintyHandler.lastVerticalOffset = 0;
     }
 
+    private boolean isEdge(double x, double z) {
+        Vector3dm movement = new Vector3dm(x, 0, z);
+        return !Collisions.maybeBackOffFromEdge(movement, player, true).equals(movement);
+    }
+
     private void check(PositionUpdate update) {
         if (update.isTeleport()) {
             handleTeleport(update);
@@ -191,10 +196,11 @@ public class MovementCheckRunner extends GrimProcessor {
             Vector3dm SE = Collisions.maybeBackOffFromEdge(new Vector3dm(posX, 0, posZ), player, true);
             Vector3dm SW = Collisions.maybeBackOffFromEdge(new Vector3dm(negX, 0, posZ), player, true);
 
-            boolean isEast = NE.getX() != posX || SE.getX() != posX;
-            boolean isWest = NW.getX() != negX || SW.getX() != negX;
-            boolean isNorth = NE.getZ() != negZ || NW.getZ() != negZ;
-            boolean isSouth = SE.getZ() != posZ || SW.getZ() != posZ;
+            // The gap between a fence and a wall is only 0.025 wide, 0.05 steps over it
+            boolean isEast = NE.getX() != posX || SE.getX() != posX || isEdge(posX - 0.025, 0);
+            boolean isWest = NW.getX() != negX || SW.getX() != negX || isEdge(negX + 0.025, 0);
+            boolean isNorth = NE.getZ() != negZ || NW.getZ() != negZ || isEdge(0, negZ + 0.025);
+            boolean isSouth = SE.getZ() != posZ || SW.getZ() != posZ || isEdge(0, posZ - 0.025);
 
             if (isEast) player.uncertaintyHandler.lastStuckEast.reset();
             if (isWest) player.uncertaintyHandler.lastStuckWest.reset();
@@ -283,7 +289,6 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.isInBed) return;
 
         if (!player.inVehicle()) {
-            player.speed = player.compensatedEntities.self.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if (player.hasGravity != player.playerEntityHasGravity) {
                 player.pointThreeEstimator.updatePlayerGravity();
             }
@@ -348,9 +353,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
 
-        if (player.isSprinting != player.lastSprinting) {
-            player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
-        }
+        player.compensatedEntities.tickSprintingAttribute();
 
         player.lastJumping = player.isJumping;
         player.isJumping = player.packetStateData.knownInput.jump();
@@ -393,18 +396,13 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
-        // Multiplying by 1.3 or 1.3f results in precision loss, you must multiply by 0.3
         // The player updates their attribute if it doesn't match the last value
         // This last value can be changed by the server, however.
         //
         // Sprinting status itself does not desync, only the attribute as mojang forgot that the server
         // can change the attribute
         if (!player.inVehicle()) {
-            double movementSpeed = player.speed;
-            if (player.compensatedEntities.hasSprintingAttributeEnabled) {
-                movementSpeed += movementSpeed * 0.3F;
-            }
-            player.speed = (float) movementSpeed;
+            player.speed = player.compensatedEntities.getPlayerSpeed(player.compensatedEntities.hasSprintingAttributeEnabled);
         }
 
         boolean clientClaimsRiptide = player.packetStateData.tryingToRiptide;
@@ -548,6 +546,8 @@ public class MovementCheckRunner extends GrimProcessor {
             player.gravity = 0;
             player.friction = BlockProperties.getModifiedAirDrag(0.91f, player);
             PredictionEngineNormal.staticVectorEndOfTick(player, player.clientVelocity);
+            // Nothing else moves the box here, so when they land it would still be where they took off
+            if (riding == null) PlayerBaseTick.updatePlayerPose(player);
         } else if (riding == null) {
             wasChecked = true;
 
@@ -701,7 +701,8 @@ public class MovementCheckRunner extends GrimProcessor {
             player.isSneaking = oldSneaking;
         }
 
-        player.riptideSpinAttackTicks--;
+        // Has to stop somewhere, it is a byte and would be positive again after 128 ticks
+        if (player.riptideSpinAttackTicks >= 0) player.riptideSpinAttackTicks--;
         if (player.predictedVelocity.isTrident())
             player.riptideSpinAttackTicks = 20;
 
