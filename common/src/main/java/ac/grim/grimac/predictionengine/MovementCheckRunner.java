@@ -276,6 +276,10 @@ public class MovementCheckRunner extends GrimProcessor {
                     PredictionEngineNormal.staticVectorEndOfTick(player, ladder, player.clientVelocity.getY());
                     player.lastWasClimbing = ladder.getY();
                 }
+
+                // The client already ticks here, so if it starts sprinting by itself it's now
+                player.compensatedEntities.tickSprintingAttribute();
+                player.lastSprinting = player.isSprinting;
                 return;
             }
         }
