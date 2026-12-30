@@ -9,6 +9,7 @@ public class TickInventory implements Tickable {
     public void tick() {
         for (GrimPlayer player : GrimAPI.INSTANCE.getPlayerDataManager().getEntries()) {
             player.inventory.inventory.getInventoryStorage().tickWithBukkit();
+            player.inventory.tickServerUse();
         }
     }
 }

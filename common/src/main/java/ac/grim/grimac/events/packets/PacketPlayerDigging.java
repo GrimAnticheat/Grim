@@ -1,6 +1,7 @@
 package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
+import ac.grim.grimac.platform.api.player.PlatformInventory;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.item.ItemBehaviour;
 import ac.grim.grimac.utils.item.ItemBehaviourRegistry;
@@ -204,6 +205,26 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             }
 
             handleUseItem(player, hand);
+            // Not in the post tasks, those run before the server gets the packet, so this would be queued before the use
+            player.runSafely(() -> {
+                if (player.platformPlayer == null || !player.isResetItemUsageOnItemDesync()) return;
+
+                final ItemType held = player.inventory.getItemInHand(hand).getType();
+                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                        GrimAPI.INSTANCE.getGrimPlugin(),
+                        player.platformPlayer,
+                        () -> {
+                            if (GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) != hand) return;
+
+                            final PlatformInventory inventory = player.platformPlayer.getInventory();
+                            final ItemStack item = hand == InteractionHand.MAIN_HAND ? inventory.getItemInHand() : inventory.getItemInOffHand();
+                            if (item.getType() != held) {
+                                GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                                player.inventory.markHandAsDesynced(hand);
+                            }
+                        }
+                );
+            });
         }
     }
 }

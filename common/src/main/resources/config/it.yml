@@ -192,6 +192,7 @@ reset-item-usage-on-item-update: true
 reset-item-usage-on-attack: true
 reset-item-usage-on-slot-change: true
 reset-item-usage-on-item-use: true
+reset-item-usage-on-item-desync: true
 
 # Grim a volte annulla i pacchetti illegali, come nel caso del timer. Dopo X pacchetti
 # annullati in un secondo, quando dovremmo semplicemente espellere il giocatore?

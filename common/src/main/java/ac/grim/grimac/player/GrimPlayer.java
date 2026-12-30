@@ -285,6 +285,7 @@ public class GrimPlayer implements GrimUser {
     @Getter private boolean resetItemUsageOnItemUpdate;
     @Getter private boolean resetItemUsageOnSlotChange;
     @Getter private boolean resetItemUsageOnItemUse;
+    @Getter private boolean resetItemUsageOnItemDesync;
     // end config
     public boolean noModifyPacketPermission;
     public boolean noSetbackPermission;
@@ -1067,6 +1068,7 @@ public class GrimPlayer implements GrimUser {
         resetItemUsageOnItemUpdate = config.getBooleanElse("reset-item-usage-on-item-update", true);
         resetItemUsageOnSlotChange = config.getBooleanElse("reset-item-usage-on-slot-change", true);
         resetItemUsageOnItemUse = config.getBooleanElse("reset-item-usage-on-item-use", true);
+        resetItemUsageOnItemDesync = config.getBooleanElse("reset-item-usage-on-item-desync", true);
         // reload all checks
         checkManager.reload();
         // reload punishment manager

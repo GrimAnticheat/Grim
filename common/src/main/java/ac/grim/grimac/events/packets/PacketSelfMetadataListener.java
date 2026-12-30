@@ -2,6 +2,7 @@ package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.math.GrimMath;
 import ac.grim.grimac.utils.nmsutil.WatchableIndexUtil;
@@ -79,6 +80,10 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
             boolean isGliding = (field & 0x80) != 0 && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9);
             boolean isSwimming = (field & 0x10) != 0;
             boolean isSprinting = (field & 0x8) != 0;
+
+            if (player.getClientVersion().isOlderThan(ClientVersion.V_1_9)) {
+                handleServerUse(player, (field & 0x10) != 0);
+            }
 
             if (!hasSendTransaction) player.sendTransaction();
             hasSendTransaction = true;
@@ -193,6 +198,8 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 boolean isActive = (data & 0x1) != 0;
                 boolean isOffhand = (data & 0x2) != 0;
 
+                handleServerUse(player, isActive);
+
                 // A client that isn't using an item starts using what it holds when it gets this
                 InteractionHand usedHand = isOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
                 Runnable startedUse = () -> {
@@ -225,6 +232,17 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 // Yes, we do have to use a transaction for eating as otherwise it can desync much easier
                 event.getTasksAfterSend().add(player::sendTransaction);
             }
+        }
+    }
+
+    private static void handleServerUse(GrimPlayer player, boolean using) {
+        final PacketStateData data = player.packetStateData;
+        if (!using) {
+            data.serverUseTransaction = -1;
+        } else if (data.serverUseTransaction == -1 || player.lastTransactionReceived.get() >= data.serverUseTransaction) {
+            // Their ping plus 5 ticks of leniency, at most 25 because food takes 32
+            data.serverUseDeadline = GrimAPI.INSTANCE.getTickManager().currentTick + GrimMath.clamp(player.getTransactionPing() / 50 + 5, 10, 25);
+            data.serverUseTransaction = player.lastTransactionSent.get() + 1;
         }
     }
 }
