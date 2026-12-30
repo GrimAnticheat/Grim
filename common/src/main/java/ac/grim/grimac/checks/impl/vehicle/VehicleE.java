@@ -8,7 +8,6 @@ import ac.grim.grimac.checks.type.PreViaPacketReceiveListener;
 import ac.grim.grimac.player.GrimPlayer;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import org.jetbrains.annotations.NotNull;
@@ -31,7 +30,8 @@ public class VehicleE extends Check implements PreViaPacketReceiveListener {
         if (event.getPacketType() == PacketType.Play.Client.STEER_BOAT) {
             final EntityType vehicle = player.getVehicleType();
 
-            if (!EntityTypes.isTypeInstanceOf(vehicle, EntityTypes.BOAT)) {
+            // The pig or strider they ride can sit in one too, 1.21.8 and 1.21.11 clients paddle there
+            if (!player.compensatedEntities.self.getRootVehicle().isBoat) {
                 if (flag(V.write(verbose()).bool(vehicle != null).uint(vehicle == null ? 0 : VerboseCodecs.entity(vehicle, player.getClientVersion()))) && shouldModifyPackets()) {
                     event.setCancelled(true);
                     player.onPacketCancel();
