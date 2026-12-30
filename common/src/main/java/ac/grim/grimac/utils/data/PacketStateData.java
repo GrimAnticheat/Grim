@@ -25,6 +25,8 @@ public class PacketStateData {
     // Never 1 for a client that sends no tick end
     public byte tickEndsSinceBaseTick = 2;
     public int slowedByUsingItemTransaction = Integer.MIN_VALUE;
+    public volatile int serverUseTransaction = -1;
+    public volatile int serverUseDeadline;
     // The ping the server's last gliding change was applied on. It went out in front of that packet
     public int glidingChangeTransaction = Integer.MIN_VALUE;
     public boolean receivedSteerVehicle = false;

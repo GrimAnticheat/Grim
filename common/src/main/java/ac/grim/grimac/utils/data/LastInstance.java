@@ -17,6 +17,10 @@ public class LastInstance {
         lastInstance = 0;
     }
 
+    public void clear() {
+        lastInstance = 100;
+    }
+
     public void tick() {
         // Don't overflow (a VERY long timer attack or a player playing for days could cause this to overflow)
         // The CPU can predict this branch, so it's only a few cycles.

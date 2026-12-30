@@ -291,8 +291,12 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
             // The attributes for this entity is active, currently
             if (isDirectlyAffectingPlayer(player, entityID)) player.sendTransaction();
 
-            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(),
+            final int transaction = player.lastTransactionSent.get();
+            player.latencyUtils.addRealTimeTask(transaction,
                     () -> player.compensatedEntities.updateAttributes(entityID, attributes.getProperties()));
+            if (entityID == player.entityID) {
+                player.latencyUtils.addRealTimeTask(transaction + 1, player.compensatedEntities::confirmSpeedUpdate);
+            }
         } else if (event.getPacketType() == PacketType.Play.Server.ENTITY_STATUS) {
             WrapperPlayServerEntityStatus status = new WrapperPlayServerEntityStatus(event);
             // This hasn't changed from 1.7.2 to 1.17
@@ -519,8 +523,15 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         if (wasInVehicle || inThisVehicle) {
             player.sendTransaction();
         }
+        final boolean mounted = inThisVehicle;
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
             PacketEntity vehicle = player.compensatedEntities.getEntity(vehicleID);
+
+            if (mounted) {
+                player.compensatedEntities.untrackedVehicle = vehicle == null ? vehicleID : null;
+            } else if (player.compensatedEntities.untrackedVehicle != null && player.compensatedEntities.untrackedVehicle == vehicleID) {
+                player.compensatedEntities.untrackedVehicle = null;
+            }
 
             // Vanilla likes sending null vehicles, so we must ignore those like the client ignores them
             if (vehicle == null) return;

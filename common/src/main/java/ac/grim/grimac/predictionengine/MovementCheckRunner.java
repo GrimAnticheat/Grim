@@ -23,6 +23,7 @@ import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.SetBackData;
+import ac.grim.grimac.utils.data.TeleportData;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityCamel;
@@ -144,6 +145,19 @@ public class MovementCheckRunner extends GrimProcessor {
                     player.clientVelocity.setX(setback.getVelocity().getX());
                     player.clientVelocity.setY(setback.getVelocity().getY());
                     player.clientVelocity.setZ(setback.getVelocity().getZ());
+                }
+
+                final TeleportData teleport = update.getTeleportData();
+                final boolean resetX = setback != null || !teleport.keepsVelocityX(player);
+                final boolean resetY = setback != null || !teleport.keepsVelocityY(player);
+                final boolean resetZ = setback != null || !teleport.keepsVelocityZ(player);
+                player.checkManager.get(SneakingEstimator.class).onVelocityReset(resetX, resetZ);
+                if (resetY) {
+                    player.uncertaintyHandler.onGroundUncertain = false;
+                    player.uncertaintyHandler.lastPacketWasGroundPacket = false;
+                }
+                if (resetX && resetY && resetZ) {
+                    player.uncertaintyHandler.lastHardCollidingLerpingEntity.clear();
                 }
             }
         }
@@ -295,7 +309,6 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.isInBed) return;
 
         if (!player.inVehicle()) {
-            player.speed = player.compensatedEntities.self.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if (player.hasGravity != player.playerEntityHasGravity) {
                 player.pointThreeEstimator.updatePlayerGravity();
             }
@@ -360,9 +373,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
 
-        if (player.isSprinting != player.lastSprinting) {
-            player.compensatedEntities.hasSprintingAttributeEnabled = player.isSprinting;
-        }
+        player.compensatedEntities.tickSprintingAttribute();
 
         player.lastJumping = player.isJumping;
         player.isJumping = player.packetStateData.knownInput.jump();
@@ -405,18 +416,13 @@ public class MovementCheckRunner extends GrimProcessor {
             }
         }
 
-        // Multiplying by 1.3 or 1.3f results in precision loss, you must multiply by 0.3
         // The player updates their attribute if it doesn't match the last value
         // This last value can be changed by the server, however.
         //
         // Sprinting status itself does not desync, only the attribute as mojang forgot that the server
         // can change the attribute
         if (!player.inVehicle()) {
-            double movementSpeed = player.speed;
-            if (player.compensatedEntities.hasSprintingAttributeEnabled) {
-                movementSpeed += movementSpeed * 0.3F;
-            }
-            player.speed = (float) movementSpeed;
+            player.speed = player.compensatedEntities.getPlayerSpeed(player.compensatedEntities.hasSprintingAttributeEnabled);
         }
 
         boolean clientClaimsRiptide = player.packetStateData.tryingToRiptide;
@@ -715,7 +721,8 @@ public class MovementCheckRunner extends GrimProcessor {
             player.isSneaking = oldSneaking;
         }
 
-        player.riptideSpinAttackTicks--;
+        // Has to stop somewhere, it is a byte and would be positive again after 128 ticks
+        if (player.riptideSpinAttackTicks >= 0) player.riptideSpinAttackTicks--;
         if (player.predictedVelocity.isTrident())
             player.riptideSpinAttackTicks = 20;
 

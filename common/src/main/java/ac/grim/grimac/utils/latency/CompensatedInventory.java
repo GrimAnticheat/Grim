@@ -1,5 +1,6 @@
 package ac.grim.grimac.utils.latency;
 
+import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PacketSendListener;
@@ -292,6 +293,30 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
         } else if (isTickPacket(event.getPacketType())) {
             this.startOfTickStack = getHeldItem();
         }
+    }
+
+    public void tickServerUse() {
+        final int transaction = player.packetStateData.serverUseTransaction;
+        if (transaction == -1 || !player.isResetItemUsageOnItemDesync()
+                || player.platformPlayer == null
+                || player.packetStateData.isSlowedByUsingItem()
+                || player.lastTransactionReceived.get() >= transaction
+                || GrimAPI.INSTANCE.getTickManager().currentTick < player.packetStateData.serverUseDeadline) {
+            return;
+        }
+
+        player.packetStateData.serverUseTransaction = -1;
+        GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                GrimAPI.INSTANCE.getGrimPlugin(),
+                player.platformPlayer,
+                () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+        );
+    }
+
+    public void markHandAsDesynced(InteractionHand hand) {
+        inventory.getInventoryStorage().handleClientClaimedSlotSet(hand == InteractionHand.MAIN_HAND
+                ? Inventory.HOTBAR_OFFSET + player.packetStateData.lastSlotSelected
+                : Inventory.SLOT_OFFHAND);
     }
 
     public void markSlotAsResyncing(BlockPlace place) {
