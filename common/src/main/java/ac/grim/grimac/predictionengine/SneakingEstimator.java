@@ -7,6 +7,7 @@ import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
+import ac.grim.grimac.utils.nmsutil.Collisions;
 import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
 
@@ -49,13 +50,16 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
     }
 
     public void onVelocityReset(boolean resetX, boolean resetZ) {
+        // On the ground the edge can hold them back again before we see it, the client sends no positions while it does
+        final boolean onGround = Collisions.slowCouldPointThreeHitGround(player, player.x, player.y, player.z);
+        final double max = onGround ? Math.max(0.15, getMaxHeldSpeed()) : 0;
         if (resetX) {
-            sneakingPotentialHiddenVelocity.minX = 0;
-            sneakingPotentialHiddenVelocity.maxX = 0;
+            sneakingPotentialHiddenVelocity.minX = Math.max(-max, sneakingPotentialHiddenVelocity.minX);
+            sneakingPotentialHiddenVelocity.maxX = Math.min(max, sneakingPotentialHiddenVelocity.maxX);
         }
         if (resetZ) {
-            sneakingPotentialHiddenVelocity.minZ = 0;
-            sneakingPotentialHiddenVelocity.maxZ = 0;
+            sneakingPotentialHiddenVelocity.minZ = Math.max(-max, sneakingPotentialHiddenVelocity.minZ);
+            sneakingPotentialHiddenVelocity.maxZ = Math.min(max, sneakingPotentialHiddenVelocity.maxZ);
         }
     }
 
