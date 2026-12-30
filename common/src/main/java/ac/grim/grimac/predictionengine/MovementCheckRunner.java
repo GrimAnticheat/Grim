@@ -116,17 +116,22 @@ public class MovementCheckRunner extends GrimProcessor {
      */
     private void tickVehicleLerp(PacketEntity riding, VehicleLerp lerp) {
         final Vector3dm movement = lerp.lastPosition == null ? new Vector3dm() : lerp.position.clone().subtract(lerp.lastPosition);
+        final Vector3dm sent = new Vector3dm(player.x, player.y, player.z);
         // 1.21.5+ moves the target along if there's room, 26.3+ only if it moved far enough
-        if (lerp.lastPosition != null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)) {
-            final Vector3dm target = lerp.target.clone().add(movement);
-            if ((movement.lengthSquared() > 1.0E-5F || player.getClientVersion().isOlderThan(ClientVersion.V_26_3))
-                    && Collisions.isEmpty(player, GetBoundingBox.getCollisionBoxForPlayer(player, target.getX(), target.getY(), target.getZ()).expand(-1e-6))) {
-                lerp.target = target;
-            }
+        final Vector3dm target = lerp.target.clone().add(movement);
+        final boolean movesTarget = lerp.lastPosition != null && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_5)
+                && (movement.lengthSquared() > 1.0E-5F || player.getClientVersion().isOlderThan(ClientVersion.V_26_3))
+                && Collisions.isEmpty(player, GetBoundingBox.getCollisionBoxForPlayer(player, target.getX(), target.getY(), target.getZ()).expand(-1e-6));
+        // If it's still there it didn't move by itself. Like a camel that sits, or if the knockback wasn't there yet
+        if (lerp.lastPosition != null && (movesTarget || lerp.hiddenTicksLeft <= 0) && !lerp.wasHit && lerp.target.distance(sent) < 1e-6) {
+            lerp.position.subtract(movement);
+            movement.multiply(0);
+            player.clientVelocity.setX(0).setZ(0);
+        } else if (movesTarget) {
+            lerp.target = target;
         }
 
         // It only sends the target if there's at least one more step, we could be one off
-        final Vector3dm sent = new Vector3dm(player.x, player.y, player.z);
         // After a hidden tick we only know the target as well as we predicted that one
         final double precision = lerp.steps > 1 ? Math.max(1e-4, Math.min(1e-2, movement.length() * 0.5)) : Math.max(1e-6, movement.length() * 2e-4 + (lerp.lastPosition == null ? 0 : lerp.uncertainty));
         player.vehicleData.isMovementHidden = lerp.target.distance(sent) < precision && lerp.hiddenTicksLeft-- > 0;
@@ -837,6 +842,11 @@ public class MovementCheckRunner extends GrimProcessor {
         player.minAttackSlow = 0;
         player.maxAttackSlow = 0;
 
+        if (lerp != null) {
+            // They have to take a hit if they had it for sure, small pushes don't move a camel that sits
+            lerp.wasHit = player.likelyKB != null && !player.predictedVelocity.isFirstBreadKb()
+                    && Math.hypot(player.likelyKB.vector.getX(), player.likelyKB.vector.getZ()) > 0.1;
+        }
         player.likelyKB = null;
         player.firstBreadKB = null;
         player.firstBreadExplosion = null;

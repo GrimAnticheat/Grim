@@ -846,6 +846,7 @@ public class GrimPlayer implements GrimUser {
         latencyUtils.addRealTimeTask(lastTransactionSent.get(), () -> {
             this.vehicleData.wasVehicleSwitch = true;
             this.vehicleData.lerp = null;
+            this.packetStateData.receivedSteerVehicle = false; // Still set after a minecart
         });
     }
 

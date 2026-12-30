@@ -164,6 +164,10 @@ public class ReachInterpolationData {
         return interpolationStepsLowBound < getInterpolationSteps();
     }
 
+    public boolean couldBeFinished() {
+        return interpolationStepsHighBound >= getInterpolationSteps();
+    }
+
     /**
      * Whether an incoming position/rotation update restates the target this
      * interpolation is already heading towards.

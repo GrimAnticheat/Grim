@@ -26,6 +26,9 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
      * position-only. Grim convention: xRot is yaw, yRot is pitch.
      */
     private float interpolationTargetXRot, interpolationTargetYRot;
+    // It starts over with the same target if it was there already. That doesn't move the entity, but it's interpolated again
+    private boolean isRestated;
+    private int restatedSteps;
 
     public LegacyEntityInterpolation(GrimPlayer player, PacketEntity entity, SimpleCollisionBox position) {
         this.player = player;
@@ -68,6 +71,7 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_9)
                 && newPacketLocation.restatesTarget(entity.trackedServerPosition.getPos(),
                 packetXRot, packetYRot, interpolationTargetXRot, interpolationTargetYRot)) {
+            isRestated = true;
             return;
         }
 
@@ -130,12 +134,15 @@ public final class LegacyEntityInterpolation implements EntityInterpolation {
     @Override
     public void confirm(int transaction) {
         this.oldPacketLocation = null;
+        if (isRestated && newPacketLocation.couldBeFinished()) restatedSteps = 3;
+        isRestated = false;
     }
 
     // If the old and new packet location are split, we need to combine bounding boxes
     @Override
     public boolean tick(boolean tickingReliably) {
-        final boolean wasInterpolating = newPacketLocation.hasActiveInterpolation();
+        final boolean wasInterpolating = newPacketLocation.hasActiveInterpolation() || restatedSteps > 0;
+        if (restatedSteps > 0) restatedSteps--;
         newPacketLocation.tickMovement(oldPacketLocation == null, tickingReliably);
 
         // Handle uncertainty of second transaction spanning over multiple ticks
