@@ -85,7 +85,7 @@ public class RotationPlace extends BlockPlaceCheck implements BlockPlaceListener
 
         List<Vector3f> possibleLookDirs = new ArrayList<>(Arrays.asList(
                 new Vector3f(player.yaw, player.pitch, 0),
-                new Vector3f(player.lastYaw, player.pitch, 0)
+                new Vector3f(player.lastTickYaw, player.pitch, 0)
         ));
 
         final double[] possibleEyeHeights = player.getPossibleEyeHeights();
@@ -107,9 +107,12 @@ public class RotationPlace extends BlockPlaceCheck implements BlockPlaceListener
         }
         // End checking if the player is in the block
 
+        // Up to 1.18.1 the client doesn't send movements under 0.03, so that's how far off its eyes can be
+        box.expand(player.getMovementThreshold());
+
         // 1.9+ players could be a tick behind because we don't get skipped ticks
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9)) {
-            possibleLookDirs.add(new Vector3f(player.lastYaw, player.lastPitch, 0));
+            possibleLookDirs.add(new Vector3f(player.lastTickYaw, player.lastTickPitch, 0));
         }
 
         // 1.7 players do not have any of these issues! They are always on the latest look vector

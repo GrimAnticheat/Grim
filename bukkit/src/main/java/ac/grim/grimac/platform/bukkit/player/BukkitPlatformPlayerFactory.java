@@ -22,7 +22,8 @@ public class BukkitPlatformPlayerFactory extends AbstractPlatformPlayerFactory<P
 
     @Override
     protected Player getNativePlayer(@NotNull String name) {
-        return Bukkit.getPlayer(name);
+        // Bukkit.getPlayer(String) also matches online players by name prefix
+        return Bukkit.getPlayerExact(name);
     }
 
     @Override

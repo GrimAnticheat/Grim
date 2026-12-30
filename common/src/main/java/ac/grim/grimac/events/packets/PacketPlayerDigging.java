@@ -1,6 +1,7 @@
 package ac.grim.grimac.events.packets;
 
 import ac.grim.grimac.GrimAPI;
+import ac.grim.grimac.platform.api.player.PlatformInventory;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.item.ItemBehaviour;
 import ac.grim.grimac.utils.item.ItemBehaviourRegistry;
@@ -14,6 +15,7 @@ import com.github.retrooper.packetevents.protocol.item.enchantment.type.Enchantm
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
@@ -23,6 +25,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerDigging;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
 public class PacketPlayerDigging extends PacketListenerAbstract {
@@ -58,7 +61,26 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             player.packetStateData.slowedByUsingItemTransaction = player.lastTransactionReceived.get();
             player.packetStateData.setSlowedByUsingItem(true);
             player.packetStateData.setItemInUseHand(hand);
+
+            if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)) {
+                player.packetStateData.remainingItemUsageTicks = getLegacyItemUseTicks(item);
+            }
         }
+    }
+
+    @Contract(pure = true)
+    private static int getLegacyItemUseTicks(ItemStack itemStack) {
+        ItemType material = itemStack.getType();
+
+        if (material == ItemTypes.BOW || material.hasAttribute(ItemTypes.ItemAttribute.SWORD)) return 72000;
+
+        if (material.hasAttribute(ItemTypes.ItemAttribute.EDIBLE)
+                || material == ItemTypes.POTION
+                || material == ItemTypes.MILK_BUCKET) {
+            return 32;
+        }
+
+        return 0;
     }
 
     @Override
@@ -124,6 +146,12 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                     player.packetStateData.setSlowedByUsingItem(false);
                     player.checkManager.getNoSlow().didSlotChangeLastTick = true;
                 }
+
+                if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_8)
+                        && player.packetStateData.remainingItemUsageTicks > 0
+                        && --player.packetStateData.remainingItemUsageTicks == 0) {
+                    player.packetStateData.setSlowedByUsingItem(false);
+                }
             }
         } else if (event.getPacketType() == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             final int slot = new WrapperPlayClientHeldItemChange(event).getSlot();
@@ -139,15 +167,24 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
             CheckManagerListener.handleQueuedPlaces(player, false, 0, 0, System.currentTimeMillis());
 
             if (player.packetStateData.lastSlotSelected != slot) {
-                if (player.isResetItemUsageOnSlotChange() && GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) == InteractionHand.MAIN_HAND) {
-                    GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                if (player.isResetItemUsageOnSlotChange()) {
+                    GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                            GrimAPI.INSTANCE.getGrimPlugin(),
+                            player.platformPlayer,
+                            () -> {
+                                if (GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) == InteractionHand.MAIN_HAND) {
+                                    GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                                }
+                            }
+                    );
                 }
 
                 boolean usingInMainHand = player.packetStateData.isSlowedByUsingItem() && !player.packetStateData.isUsingItemInOffHand();
                 if (usingInMainHand && player.canSkipTicks() && !player.isTickingReliablyFor(3)) {
                     player.packetStateData.setSlowedByUsingItem(false);
-                    player.checkManager.getNoSlow().didSlotChangeLastTick = true;
                 }
+
+                player.checkManager.getNoSlow().didSlotChangeLastTick = true;
             }
             player.packetStateData.lastSlotSelected = (byte) slot;
         } else if (event.getPacketType() == PacketType.Play.Client.USE_ITEM || (event.getPacketType() == PacketType.Play.Client.PLAYER_BLOCK_PLACEMENT && new WrapperPlayClientPlayerBlockPlacement(event).getFace() == BlockFace.OTHER)) {
@@ -160,10 +197,34 @@ public class PacketPlayerDigging extends PacketListenerAbstract {
                     : InteractionHand.MAIN_HAND;
 
             if (player.isResetItemUsageOnItemUse()) {
-                GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                        GrimAPI.INSTANCE.getGrimPlugin(),
+                        player.platformPlayer,
+                        () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+                );
             }
 
             handleUseItem(player, hand);
+            // Not in the post tasks, those run before the server gets the packet, so this would be queued before the use
+            player.runSafely(() -> {
+                if (player.platformPlayer == null || !player.isResetItemUsageOnItemDesync()) return;
+
+                final ItemType held = player.inventory.getItemInHand(hand).getType();
+                GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                        GrimAPI.INSTANCE.getGrimPlugin(),
+                        player.platformPlayer,
+                        () -> {
+                            if (GrimAPI.INSTANCE.getItemResetHandler().getItemUsageHand(player.platformPlayer) != hand) return;
+
+                            final PlatformInventory inventory = player.platformPlayer.getInventory();
+                            final ItemStack item = hand == InteractionHand.MAIN_HAND ? inventory.getItemInHand() : inventory.getItemInOffHand();
+                            if (item.getType() != held) {
+                                GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer);
+                                player.inventory.markHandAsDesynced(hand);
+                            }
+                        }
+                );
+            });
         }
     }
 }

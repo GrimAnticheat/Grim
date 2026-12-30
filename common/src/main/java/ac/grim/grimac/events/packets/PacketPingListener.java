@@ -87,6 +87,7 @@ public class PacketPingListener extends PacketListenerAbstract {
 
         player.packetStateData.lastServerTransWasValid = true;
         player.transactionsSent.add(new ShortToLongPair(shortId, System.nanoTime()));
+        player.lastTransSent = System.currentTimeMillis();
         if (player.getLastTransactionSent() == 0) {
             player.getPlayerClockAtLeast(); // update clock
         }
