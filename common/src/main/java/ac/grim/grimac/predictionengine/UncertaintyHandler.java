@@ -4,15 +4,21 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.EntityPush;
 import ac.grim.grimac.utils.data.LastInstance;
+import ac.grim.grimac.utils.data.ShulkerData;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityRideable;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.lists.EvictingQueue;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BoundingBoxSize;
+import ac.grim.grimac.utils.nmsutil.Collisions;
+import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 
 import java.util.ArrayList;
@@ -66,6 +72,9 @@ public class UncertaintyHandler {
     public boolean lastMovementWasUnknown003VectorReset = false;
     // Handles 0.03 vertical false where actual velocity is greater than predicted because of previous lenience
     public boolean wasZeroPointThreeVertically = false;
+    public boolean isPoseUncertain;
+    public boolean isSlowMovementUncertain;
+    public boolean wasStoppedByEntity;
     public EntityPush entityPush = EntityPush.NONE;
     public EntityPush carriedEntityPush = EntityPush.NONE;
     // How many entities are within 0.5 blocks of the player's bounding box? Should only exclude entities in spectator
@@ -267,13 +276,6 @@ public class UncertaintyHandler {
     }
 
     public double reduceOffset(double offset) {
-        // Boats are too glitchy to check.
-        // Yes, they have caused an insane amount of uncertainty!
-        // Even 1 block offset reduction isn't enough... damn it mojang
-        if (player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3)) {
-            offset -= 1.2;
-        }
-
         if (player.uncertaintyHandler.isOrWasNearGlitchyBlock) {
             offset -= 0.25;
         }
@@ -291,6 +293,70 @@ public class UncertaintyHandler {
         }
 
         return Math.max(0, offset);
+    }
+
+    public double getOffset(Vector3dm predicted) {
+        final double x = player.actualMovement.getX() - predicted.getX();
+        final double y = player.actualMovement.getY() - predicted.getY();
+        final double z = player.actualMovement.getZ() - predicted.getZ();
+        return Math.sqrt(x * x + (y > 0 && canStepOntoEntity() ? 0 : y * y) + z * z);
+    }
+
+    private boolean canStepOntoEntity() {
+        return lastHardCollidingLerpingEntity.hasOccurredSince(3) && player.actualMovement.getY() <= player.getMaxUpStep() && isStoppedByEntity(true);
+    }
+
+    public boolean isTouchingCeiling() {
+        if (player.actualMovement.getY() <= 0) return false;
+
+        final SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z).expand(-SimpleCollisionBox.COLLISION_EPSILON);
+        return Collisions.isEmpty(player, box) && !Collisions.isEmpty(player, box.expandMax(0, SimpleCollisionBox.COLLISION_EPSILON * 3, 0));
+    }
+
+    public boolean isStoppedByEntity(boolean below) {
+        if (!lastHardCollidingLerpingEntity.hasOccurredSince(3)) return false;
+
+        final SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
+        final double height = box.maxY - box.minY;
+        box.encompass(GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.y, player.lastZ));
+
+        final PacketEntity root = player.compensatedEntities.self.getRootVehicle();
+        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            if (!entity.isBoat && entity.getType() != EntityTypes.SHULKER && !entity.isHappyGhast || entity.getRootVehicle() == root) continue;
+
+            final double[] size = GetBoundingBox.getEntityDimensions(player, entity);
+            final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
+            if (entity instanceof PacketEntityShulker shulker) {
+                possible.maxY -= size[1] - size[0];
+                if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), size[0], below)) return true;
+            } else if (isStoppedBy(box, height, possible, size[1], BlockFace.OTHER, 0, below)) {
+                return true;
+            }
+        }
+
+        for (ShulkerData data : player.compensatedWorld.openShulkerBoxes) {
+            if (data.blockPos == null) continue;
+            final BlockFace facing = player.compensatedWorld.getBlock(data.blockPos).getFacing();
+            final BlockFace lid = facing == null ? BlockFace.UP : facing;
+            if (isStoppedBy(box, height, new SimpleCollisionBox(data.blockPos), 1, lid, 0.5, below)) return true;
+        }
+
+        return false;
+    }
+
+    private boolean isStoppedBy(SimpleCollisionBox box, double height, SimpleCollisionBox side, double sideHeight, BlockFace lid, double lidLength, boolean below) {
+        if (below) side.minY += sideHeight;
+        else side.maxY -= sideHeight;
+        if (lid != (below ? BlockFace.DOWN : BlockFace.UP)) side.expandToward(lid, lidLength);
+
+        side.expand(player.getClientVersion().isOlderThan(ClientVersion.V_1_9) ? 0.3 : Math.max(player.getMovementThreshold(), SimpleCollisionBox.COLLISION_EPSILON));
+        if (box.maxX <= side.minX || box.minX >= side.maxX || box.maxZ <= side.minZ || box.minZ >= side.maxZ) return false;
+        if (below) return box.minY >= side.minY && box.minY <= side.maxY;
+
+        for (double playerHeight : new double[]{height, 1.8, 1.5, 0.6}) {
+            if (box.minY + playerHeight >= side.minY && box.minY + playerHeight <= side.maxY) return true;
+        }
+        return false;
     }
 
     public void checkForHardCollision() {

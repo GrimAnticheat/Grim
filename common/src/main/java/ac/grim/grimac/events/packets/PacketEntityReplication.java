@@ -474,6 +474,13 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 }
             }
 
+            player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
+                for (int entityId : destroyEntityIds) {
+                    PacketEntity entity = player.compensatedEntities.getEntity(entityId);
+                    if (entity != null) entity.isCertainlyOnClient = false;
+                }
+            });
+
             final int destroyTransaction = player.lastTransactionSent.get() + 1;
             player.latencyUtils.addRealTimeTask(destroyTransaction, () -> {
                 for (int entityId : destroyEntityIds) {
@@ -662,6 +669,11 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
                 player.compensatedEntities.updateEntityMetadata(entityID, entityMetadata);
             }
+        });
+
+        player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, () -> {
+            PacketEntity entity = player.compensatedEntities.getEntity(entityID);
+            if (entity != null) entity.isCertainlyOnClient = true;
         });
     }
 

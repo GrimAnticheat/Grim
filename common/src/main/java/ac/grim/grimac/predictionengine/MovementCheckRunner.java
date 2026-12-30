@@ -640,7 +640,7 @@ public class MovementCheckRunner extends GrimProcessor {
         } // If it isn't any of these cases, the player is on a mob they can't control and therefore is exempt
 
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
-        double offset = player.predictedVelocity.vector.distance(player.actualMovement);
+        double offset = player.uncertaintyHandler.getOffset(player.predictedVelocity.vector);
         offset = player.uncertaintyHandler.reduceOffset(offset);
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
@@ -726,6 +726,8 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.predictedVelocity.isTrident())
             player.riptideSpinAttackTicks = 20;
 
+        player.uncertaintyHandler.wasStoppedByEntity = player.uncertaintyHandler.isStoppedByEntity(true) || player.uncertaintyHandler.isStoppedByEntity(false)
+                || player.predictedVelocity.isZeroPointZeroThree() && player.uncertaintyHandler.isTouchingCeiling();
         player.uncertaintyHandler.lastMovementWasZeroPointZeroThree = !player.inVehicle() && player.skippedTickInActualMovement;
         player.uncertaintyHandler.lastMovementWasUnknown003VectorReset = !player.inVehicle() && player.couldSkipTick
                 && player.predictedVelocity.isKnockback()
@@ -739,6 +741,8 @@ public class MovementCheckRunner extends GrimProcessor {
         // TODO: This needs to be secured better.  isWasAlwaysCertain() seems like a bit of a hack.
         player.uncertaintyHandler.wasZeroPointThreeVertically = !player.inVehicle() &&
                 ((player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && player.pointThreeEstimator.controlsVerticalMovement())
+                        || ((player.uncertaintyHandler.lastMovementWasZeroPointZeroThree || player.uncertaintyHandler.lastMovementWasUnknown003VectorReset)
+                        && player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3))
                         || !player.pointThreeEstimator.canPredictNextVerticalMovement() || !player.pointThreeEstimator.isWasAlwaysCertain());
 
         player.uncertaintyHandler.couldHaveHiddenStuckReset = !player.inVehicle() && player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && stuckSpeed.getIndex() != player.predictedVelocity.stuckSpeedMultiplier.getIndex();
