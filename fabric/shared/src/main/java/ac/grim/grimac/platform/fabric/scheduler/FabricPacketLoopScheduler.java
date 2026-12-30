@@ -9,12 +9,7 @@ public class FabricPacketLoopScheduler extends BasicPacketLoopScheduler {
 
     @Override
     protected void injectIntoPacketLoop(@NotNull PlatformPlayer player, @NotNull PacketLoopTaskHandle handle) {
-        AbstractFabricPlatformPlayer fabricPlayer = (AbstractFabricPlatformPlayer) player;
-
+        AbstractFabricPlatformPlayer<?> fabricPlayer = (AbstractFabricPlatformPlayer<?>) player;
         fabricPlayer.injectTaskIntoPacketLoop(handle);
-//
-//        FabricServerPlayerHandle playerHandle = (FabricServerPlayerHandle) player.getNative();
-//
-//        playerHandle.injectTaskIntoPacketLoop(player, handle);
     }
 }
