@@ -48,6 +48,17 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         this.speed = speed;
     }
 
+    public void onVelocityReset(boolean resetX, boolean resetZ) {
+        if (resetX) {
+            sneakingPotentialHiddenVelocity.minX = 0;
+            sneakingPotentialHiddenVelocity.maxX = 0;
+        }
+        if (resetZ) {
+            sneakingPotentialHiddenVelocity.minZ = 0;
+            sneakingPotentialHiddenVelocity.maxZ = 0;
+        }
+    }
+
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         if (!predictionComplete.isChecked()) return;
