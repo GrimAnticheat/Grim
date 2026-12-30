@@ -314,6 +314,13 @@ public class UncertaintyHandler {
     }
 
     public boolean isStoppedByEntity(boolean below) {
+        return isStoppedByEntity(below, 0);
+    }
+
+    /**
+     * @param up how far they wanted to go up. If a jump would end at the side of a boat, 1.21+ clients stay on the ground but keep the speed of it
+     */
+    public boolean isStoppedByEntity(boolean below, double up) {
         if (!lastHardCollidingLerpingEntity.hasOccurredSince(3)) return false;
 
         final SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
@@ -328,8 +335,10 @@ public class UncertaintyHandler {
             final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
             if (entity instanceof PacketEntityShulker shulker) {
                 possible.maxY -= size[1] - size[0];
-                if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), size[0], below)) return true;
-            } else if (isStoppedBy(box, height, possible, size[1], BlockFace.OTHER, 0, below)) {
+                // In a boat the first one sits .2 ahead and the second .6 behind, we have both in the middle and too low
+                if (entity.getRiding() != null) possible.expandMin(-0.6, 0, -0.6).expandMax(0.6, 0.6, 0.6);
+                if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), size[0], below, up)) return true;
+            } else if (isStoppedBy(box, height, possible, size[1], BlockFace.OTHER, 0, below, up)) {
                 return true;
             }
         }
@@ -338,13 +347,13 @@ public class UncertaintyHandler {
             if (data.blockPos == null) continue;
             final BlockFace facing = player.compensatedWorld.getBlock(data.blockPos).getFacing();
             final BlockFace lid = facing == null ? BlockFace.UP : facing;
-            if (isStoppedBy(box, height, new SimpleCollisionBox(data.blockPos), 1, lid, 0.5, below)) return true;
+            if (isStoppedBy(box, height, new SimpleCollisionBox(data.blockPos), 1, lid, 0.5, below, up)) return true;
         }
 
         return false;
     }
 
-    private boolean isStoppedBy(SimpleCollisionBox box, double height, SimpleCollisionBox side, double sideHeight, BlockFace lid, double lidLength, boolean below) {
+    private boolean isStoppedBy(SimpleCollisionBox box, double height, SimpleCollisionBox side, double sideHeight, BlockFace lid, double lidLength, boolean below, double up) {
         if (below) side.minY += sideHeight;
         else side.maxY -= sideHeight;
         if (lid != (below ? BlockFace.DOWN : BlockFace.UP)) side.expandToward(lid, lidLength);
@@ -354,7 +363,7 @@ public class UncertaintyHandler {
         if (below) return box.minY >= side.minY && box.minY <= side.maxY;
 
         for (double playerHeight : new double[]{height, 1.8, 1.5, 0.6}) {
-            if (box.minY + playerHeight >= side.minY && box.minY + playerHeight <= side.maxY) return true;
+            if (box.minY + playerHeight + up >= side.minY && box.minY + playerHeight <= side.maxY) return true;
         }
         return false;
     }

@@ -599,6 +599,13 @@ public class PredictionEngine {
             bonusY += 0.1;
         }
 
+        // The server keeps throwing old clients out of shulkers they don't know about. Their first step after a teleport
+        // isn't sent if it ends where the last one they sent did, and then the next one has both
+        if (!player.supportsEndTick() && player.uncertaintyHandler.lastTeleportTicks.hasOccurredSince(0)
+                && player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(2)) {
+            additionHorizontal += 0.1;
+        }
+
         // Handle horizontal fluid pushing within 0.03
         double horizontalFluid = player.pointThreeEstimator.getHorizontalFluidPushingUncertainty(vector);
         additionHorizontal += horizontalFluid;
@@ -754,7 +761,7 @@ public class PredictionEngine {
         if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(0) || (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_13) && vector.vector.getY() > 0 && vector.isZeroPointZeroThree() && !Collisions.isEmpty(player, GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, vector.vector.getY() + player.lastY + 0.6, player.lastZ, 0.6f, 1.26f)))) {
             box.expandToAbsoluteCoordinates(0, 0, 0);
         } else if (player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3)) {
-            boolean canStop = player.uncertaintyHandler.isStoppedByEntity(vector.vector.getY() <= 0);
+            boolean canStop = player.uncertaintyHandler.isStoppedByEntity(vector.vector.getY() <= 0, Math.max(0, vector.vector.getY()));
             box.expandToAbsoluteCoordinates(0, canStop ? 0 : (box.minY + box.maxY) / 2, 0);
         }
 
