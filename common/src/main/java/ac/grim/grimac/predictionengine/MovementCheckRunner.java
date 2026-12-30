@@ -22,6 +22,7 @@ import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.SetBackData;
+import ac.grim.grimac.utils.data.TeleportData;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityCamel;
@@ -138,6 +139,19 @@ public class MovementCheckRunner extends GrimProcessor {
                     player.clientVelocity.setX(setback.getVelocity().getX());
                     player.clientVelocity.setY(setback.getVelocity().getY());
                     player.clientVelocity.setZ(setback.getVelocity().getZ());
+                }
+
+                final TeleportData teleport = update.getTeleportData();
+                final boolean resetX = setback != null || !teleport.keepsVelocityX(player);
+                final boolean resetY = setback != null || !teleport.keepsVelocityY(player);
+                final boolean resetZ = setback != null || !teleport.keepsVelocityZ(player);
+                player.checkManager.get(SneakingEstimator.class).onVelocityReset(resetX, resetZ);
+                if (resetY) {
+                    player.uncertaintyHandler.onGroundUncertain = false;
+                    player.uncertaintyHandler.lastPacketWasGroundPacket = false;
+                }
+                if (resetX && resetY && resetZ) {
+                    player.uncertaintyHandler.lastHardCollidingLerpingEntity.clear();
                 }
             }
         }
