@@ -139,8 +139,6 @@ public class UncertaintyHandler {
     public void onVelocityReset() {
         lastHardCollidingLerpingEntity.clear();
         isNearGlitchyBlock = false;
-        // Not 0, they can step up right after a setback and we only simulate that a move later
-        nextTickSlimeBlockUncertainty = Math.min(nextTickSlimeBlockUncertainty, player.getMaxUpStep());
         for (EvictingQueue<Double> piston : List.of(pistonX, pistonY, pistonZ)) {
             piston.clear();
             piston.add(0d);
