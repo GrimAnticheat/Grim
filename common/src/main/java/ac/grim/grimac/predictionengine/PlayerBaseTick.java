@@ -53,7 +53,7 @@ public final class PlayerBaseTick {
             if (entity instanceof PacketEntityShulker shulker) {
                 final double[] size = GetBoundingBox.getEntityDimensions(player, entity);
                 possible.maxY -= size[1] - size[0];
-                possible.expandToward(shulker.facing.getOppositeFace(), size[0]);
+                possible.expandToward(shulker.facing.getOppositeFace(), player.uncertaintyHandler.getLidLength(shulker, size[0]));
             }
             if (!possible.isIntersected(touching)) continue;
             if (entity.isBoat && entity.isCertainlyOnClient && isCertainlyInside(player, entity, colliding)) return Fit.NO;

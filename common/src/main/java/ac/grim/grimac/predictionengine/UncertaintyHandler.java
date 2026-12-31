@@ -328,6 +328,7 @@ public class UncertaintyHandler {
      */
     public boolean isStoppedByEntity(boolean below, double up) {
         if (!lastHardCollidingLerpingEntity.hasOccurredSince(3)) return false;
+        if (!player.lastOnGround || player.getClientVersion().isOlderThan(ClientVersion.V_1_21)) up = 0;
 
         final SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
         final double height = box.maxY - box.minY;
@@ -340,9 +341,9 @@ public class UncertaintyHandler {
             final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
             if (entity instanceof PacketEntityShulker shulker) {
                 possible.maxY -= size[1] - size[0];
-                // In a boat the first one sits .2 ahead and the second .6 behind, we have both in the middle and too low
-                if (entity.getRiding() != null) possible.expandMin(-0.6, 0, -0.6).expandMax(0.6, 0.6, 0.6);
-                if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), size[0], below, up)) return true;
+                // In a boat the first one sits .2 ahead and the second .6 behind, we have both in the middle
+                if (entity.getRiding() != null && entity.getRiding().passengers.size() > 1) possible.expand(0.6, 0, 0.6);
+                if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), getLidLength(shulker, size[0]), below, up)) return true;
             } else if (isStoppedBy(box, height, possible, size[1], BlockFace.OTHER, 0, below, up)) {
                 return true;
             }
@@ -356,6 +357,10 @@ public class UncertaintyHandler {
         }
 
         return false;
+    }
+
+    public double getLidLength(PacketEntityShulker shulker, double size) {
+        return player.compensatedWorld.openShulkerBoxes.contains(new ShulkerData(shulker, 0, false)) ? size : 0;
     }
 
     private boolean isStoppedBy(SimpleCollisionBox box, double height, SimpleCollisionBox side, double sideHeight, BlockFace lid, double lidLength, boolean below, double up) {

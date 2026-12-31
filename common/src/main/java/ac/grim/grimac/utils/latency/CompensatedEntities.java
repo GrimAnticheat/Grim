@@ -232,6 +232,14 @@ public class CompensatedEntities {
         }
     }
 
+    private SimpleCollisionBox getShulkerSeat(PacketEntity boat) {
+        final EntityType type = boat.getType();
+        final SimpleCollisionBox seat = boat.getPossibleLocationBoxes().offset(0, 0.1875, 0);
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_20_2)) return seat;
+        if (type == EntityTypes.BAMBOO_RAFT || type == EntityTypes.BAMBOO_CHEST_RAFT) return seat.offset(0, 0.3125, 0);
+        return type == EntityTypes.BOAT || type == EntityTypes.CHEST_BOAT ? seat.expandMax(0, 0.3125, 0) : seat;
+    }
+
     private void tickPassenger(PacketEntity riding, PacketEntity passenger) {
         if (riding == null || passenger == null) {
             return;
@@ -239,7 +247,8 @@ public class CompensatedEntities {
 
         // TODO: is this correct?
         double offset = BoundingBoxSize.getMyRidingOffset(passenger) + BoundingBoxSize.getPassengerRidingOffset(player, riding);
-        passenger.setPositionRaw(player, riding.getPossibleLocationBoxes().offset(0, offset, 0));
+        final boolean isShulkerInBoat = riding.isBoat && passenger instanceof PacketEntityShulker && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17);
+        passenger.setPositionRaw(player, isShulkerInBoat ? getShulkerSeat(riding) : riding.getPossibleLocationBoxes().offset(0, offset, 0));
 
         for (PacketEntity passengerPassenger : passenger.passengers) {
             tickPassenger(passenger, passengerPassenger);
