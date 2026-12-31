@@ -569,6 +569,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
 
         // Only commit movement after the pre-prediction checks accept the packet.
         if (event.isCancelled() && (teleportConfirm != null || isFlying || event.getPacketType() == PacketType.Play.Client.VEHICLE_MOVE)) {
+            // They still moved this tick, or the tick end counts as a second one
+            if (isFlying && !player.packetStateData.lastPacketWasTeleport && !player.packetStateData.lastPacketWasOnePointSeventeenDuplicate) {
+                player.packetStateData.didSendMovementBeforeTickEnd = true;
+            }
             player.packetStateData.cancelDuplicatePacket = false;
             player.packetStateData.lastPacketWasOnePointSeventeenDuplicate = false;
             player.packetStateData.lastPacketWasTeleport = false;
