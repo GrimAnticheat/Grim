@@ -306,6 +306,12 @@ public class UncertaintyHandler {
         return lastHardCollidingLerpingEntity.hasOccurredSince(3) && player.actualMovement.getY() <= player.getMaxUpStep() && isStoppedByEntity(true);
     }
 
+    public boolean wasStoppedVerticallyByEntity() {
+        final VectorData start = player.predictedVelocity.preUncertainty;
+        final double stopped = start == null ? 0 : player.actualMovement.getY() - start.vector.getY();
+        return Math.abs(stopped) > SimpleCollisionBox.COLLISION_EPSILON && isStoppedByEntity(stopped > 0);
+    }
+
     public boolean isTouchingCeiling() {
         if (player.actualMovement.getY() <= 0) return false;
 
@@ -327,9 +333,8 @@ public class UncertaintyHandler {
         final double height = box.maxY - box.minY;
         box.encompass(GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.y, player.lastZ));
 
-        final PacketEntity root = player.compensatedEntities.self.getRootVehicle();
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if (!entity.isBoat && entity.getType() != EntityTypes.SHULKER && !entity.isHappyGhast || entity.getRootVehicle() == root) continue;
+            if (!isSolid(entity)) continue;
 
             final double[] size = GetBoundingBox.getEntityDimensions(player, entity);
             final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
@@ -362,7 +367,7 @@ public class UncertaintyHandler {
         if (box.maxX <= side.minX || box.minX >= side.maxX || box.maxZ <= side.minZ || box.minZ >= side.maxZ) return false;
         if (below) return box.minY >= side.minY && box.minY <= side.maxY;
 
-        for (double playerHeight : new double[]{height, 1.8, 1.5, 0.6}) {
+        for (double playerHeight : player.inVehicle() ? new double[]{height} : new double[]{height, 1.8, 1.5, 0.6}) {
             if (box.minY + playerHeight + up >= side.minY && box.minY + playerHeight <= side.maxY) return true;
         }
         return false;
@@ -377,47 +382,22 @@ public class UncertaintyHandler {
         // This bounding box can be infinitely large without crashing the server.
         // This works by the proof that if you collide with an object, you will stop near the object
         SimpleCollisionBox expandedBB = player.boundingBox.copy().expand(1);
+        if (isSteppingNearShulker) return true;
+
+        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            if (isSolid(entity) && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) return true;
+        }
+        return false;
+    }
+
+    public boolean isSolid(PacketEntity entity) {
         // Entities in our own vehicle stack move with us and can't be collided with (vanilla's isPassengerOfSameVehicle)
-        PacketEntity root = player.compensatedEntities.self.getRootVehicle();
-        return isSteppingNearShulker || regularHardCollision(expandedBB, root) || striderCollision(expandedBB, root) || boatCollision(expandedBB, root);
-    }
+        if (entity.getRootVehicle() == player.compensatedEntities.self.getRootVehicle()) return false;
+        if (entity.isBoat || entity.getType() == EntityTypes.SHULKER || entity.isHappyGhast) return true;
 
-    private boolean regularHardCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
-        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if ((entity.isBoat || entity.getType() == EntityTypes.SHULKER || entity.isHappyGhast) && entity.getRootVehicle() != root
-                    && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private boolean striderCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
-        // Stiders can walk on top of other striders
-        if (!(player.compensatedEntities.self.getRiding() instanceof PacketEntityStrider)) return false;
-
-        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if (entity.getType() == EntityTypes.STRIDER && entity.getRootVehicle() != root
-                    && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private boolean boatCollision(SimpleCollisionBox expandedBB, PacketEntity root) {
-        // Boats can collide with quite literally anything
+        // Boats can collide with quite literally anything, and so could striders until 1.16.2
         final PacketEntity riding = player.compensatedEntities.self.getRiding();
-        if (riding == null || !riding.isBoat) return false;
-
-        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if (entity.isPushable() && entity.getRootVehicle() != root
-                    && entity.getPossibleCollisionBoxes().isIntersected(expandedBB)) {
-                return true;
-            }
-        }
-        return false;
+        return riding != null && entity.isPushable()
+                && (riding.isBoat || riding instanceof PacketEntityStrider && player.getClientVersion().isOlderThan(ClientVersion.V_1_16_2));
     }
 }

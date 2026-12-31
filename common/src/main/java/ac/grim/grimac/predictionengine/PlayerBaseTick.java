@@ -20,7 +20,6 @@ import ac.grim.grimac.utils.nmsutil.GetBoundingBox;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.attributes.EnvironmentAttributes;
@@ -47,10 +46,9 @@ public final class PlayerBaseTick {
         final SimpleCollisionBox touching = box.copy().expand(SimpleCollisionBox.COLLISION_EPSILON * 2);
         final SimpleCollisionBox colliding = player.getClientVersion().isOlderThan(ClientVersion.V_1_16) ? touching : box;
 
-        final PacketEntity root = player.compensatedEntities.self.getRootVehicle();
         Fit fit = Fit.YES;
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-            if (!entity.isBoat && entity.getType() != EntityTypes.SHULKER && !entity.isHappyGhast || entity.getRootVehicle() == root) continue;
+            if (!player.uncertaintyHandler.isSolid(entity)) continue;
             final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
             if (entity instanceof PacketEntityShulker shulker) {
                 final double[] size = GetBoundingBox.getEntityDimensions(player, entity);

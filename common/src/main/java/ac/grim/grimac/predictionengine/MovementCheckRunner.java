@@ -368,7 +368,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.isClimbing = Collisions.onClimbable(player, player.lastX, player.lastY, player.lastZ);
 
-        player.clientControlledVerticalCollision = Math.abs(player.y % (1 / 64D)) < 0.00001;
+        player.clientControlledVerticalCollision = Math.abs(player.y % (1 / 64D)) < 0.00001 || player.inVehicle() && player.uncertaintyHandler.isStoppedByEntity(true);
 
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
@@ -726,8 +726,8 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.predictedVelocity.isTrident())
             player.riptideSpinAttackTicks = 20;
 
-        player.uncertaintyHandler.wasStoppedByEntity = player.uncertaintyHandler.isStoppedByEntity(true) || player.uncertaintyHandler.isStoppedByEntity(false)
-                || player.predictedVelocity.isZeroPointZeroThree() && player.uncertaintyHandler.isTouchingCeiling();
+        player.uncertaintyHandler.wasStoppedByEntity = !player.inVehicle() && (player.uncertaintyHandler.isStoppedByEntity(true) || player.uncertaintyHandler.isStoppedByEntity(false)
+                || player.predictedVelocity.isZeroPointZeroThree() && player.uncertaintyHandler.isTouchingCeiling());
         player.uncertaintyHandler.lastMovementWasZeroPointZeroThree = !player.inVehicle() && player.skippedTickInActualMovement;
         player.uncertaintyHandler.lastMovementWasUnknown003VectorReset = !player.inVehicle() && player.couldSkipTick
                 && player.predictedVelocity.isKnockback()

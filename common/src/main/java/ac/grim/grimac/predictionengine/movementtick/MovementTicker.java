@@ -193,13 +193,15 @@ public class MovementTicker {
             player.horizontalCollision = xAxis || zAxis;
         }
 
-        player.verticalCollision = inputVel.getY() != collide.getY();
+        final double wantedY = player.inVehicle() && player.uncertaintyHandler.wasStoppedVerticallyByEntity()
+                ? player.predictedVelocity.preUncertainty.vector.getY() : inputVel.getY();
+        player.verticalCollision = wantedY != collide.getY();
 
         // Avoid order of collisions being wrong because 0.03 movements
         // Stepping movement USUALLY means the vehicle in on the ground as vehicles can't jump
         // Can be wrong with swim hopping into step, but this is rare and difficult to pull off
         // and would require a huge rewrite to support this rare edge case
-        boolean calculatedOnGround = (player.verticalCollision && inputVel.getY() < 0.0D);
+        boolean calculatedOnGround = (player.verticalCollision && wantedY < 0.0D);
 
         // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
         if (inputVel.getY() == -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() > -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() <= 0 && !player.inVehicle())
@@ -258,7 +260,7 @@ public class MovementTicker {
         StateType onBlock = BlockProperties.getOnPos(player, player.mainSupportingBlockData, new Vector3d(player.x, player.y, player.z));
 
         // Hack with 1.14+ poses issue
-        if (inputVel.getY() != collide.getY()) {
+        if (player.verticalCollision) {
             float blockRestitution = BlockProperties.getBlockBounceRestitution(onBlock, player);
             boolean suppressesBounce = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_26_2) && BlockTags.SUPPRESSES_BOUNCE.contains(onBlock);
             if (blockRestitution > 0.0F || !suppressesBounce && BlockProperties.getEntityBounciness(player) > 0.0F) {
