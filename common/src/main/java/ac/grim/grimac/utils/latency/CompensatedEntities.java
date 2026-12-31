@@ -298,6 +298,11 @@ public class CompensatedEntities {
             packetEntity = new PacketEntity(player, uuid, entityType, position.getX(), position.getY(), position.getZ());
         }
 
+        if (entityType == EntityTypes.PLAYER) {
+            final UserProfile profile = profiles.get(uuid);
+            if (profile != null) packetEntity.profileName = profile.getName();
+        }
+
         entityMap.put(entityID, packetEntity);
         return packetEntity;
     }
