@@ -19,6 +19,7 @@ public final class ShulkerInterpolation implements EntityInterpolation {
     private final boolean ignoresMoves;
     private boolean wasRiding;
     private @Nullable SimpleCollisionBox oldPosition; // they might not have the packet yet
+    private @Nullable SimpleCollisionBox lastTickPosition;
     private SimpleCollisionBox position;
 
     public ShulkerInterpolation(PacketEntity entity, SimpleCollisionBox spawn, boolean ignoresMoves) {
@@ -39,17 +40,19 @@ public final class ShulkerInterpolation implements EntityInterpolation {
     public void begin(@Nullable PositionPath path, boolean relative, boolean hasPos, double packetX, double packetY, double packetZ, @Nullable Float yaw, @Nullable Float pitch, boolean positionSync, int transaction) {
         if (!hasPos || ignoresMoves && !wasRiding) return;
         wasRiding = false;
-        oldPosition = position;
+        oldPosition = combine(oldPosition, position);
         position = getGridPosition();
     }
 
     @Override
     public void confirm(int transaction) {
+        lastTickPosition = combine(lastTickPosition, oldPosition);
         oldPosition = null;
     }
 
     @Override
     public boolean tick(boolean tickingReliably) {
+        lastTickPosition = null;
         return true;
     }
 
@@ -63,12 +66,18 @@ public final class ShulkerInterpolation implements EntityInterpolation {
     public void reset(SimpleCollisionBox position) {
         this.wasRiding = true;
         this.oldPosition = null;
+        this.lastTickPosition = null;
         this.position = position;
     }
 
     @Override
     public SimpleCollisionBox position() {
-        return oldPosition == null ? position.copy() : ReachInterpolationData.combineCollisionBox(oldPosition, position);
+        return combine(position, combine(oldPosition, lastTickPosition)).copy();
+    }
+
+    private static @Nullable SimpleCollisionBox combine(@Nullable SimpleCollisionBox first, @Nullable SimpleCollisionBox second) {
+        if (first == null || second == null) return first == null ? second : first;
+        return ReachInterpolationData.combineCollisionBox(first, second);
     }
 
 }
