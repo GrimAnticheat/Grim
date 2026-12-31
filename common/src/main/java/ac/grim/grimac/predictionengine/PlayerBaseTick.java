@@ -30,6 +30,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUp
 import lombok.experimental.UtilityClass;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
+import java.util.List;
 
 @UtilityClass
 public final class PlayerBaseTick {
@@ -64,7 +66,11 @@ public final class PlayerBaseTick {
     }
 
     private static boolean isInBlock(GrimPlayer player, Pose pose) {
-        return !Collisions.isEmpty(player, getBoundingBoxForPose(player, pose, player.x, player.y, player.z).expand(-1.0E-7D));
+        final List<SimpleCollisionBox> collisions = new ArrayList<>();
+        final SimpleCollisionBox box = getBoundingBoxForPose(player, pose, player.x, player.y, player.z);
+        final SimpleCollisionBox lastBox = getBoundingBoxForPose(player, pose, player.lastX, player.lastY, player.lastZ);
+        Collisions.getCollisionBoxes(player, box, collisions, false);
+        return collisions.stream().anyMatch(collision -> collision.isIntersected(box) && !collision.isIntersected(lastBox));
     }
 
     private static boolean isCertainlyInside(GrimPlayer player, PacketEntity entity, SimpleCollisionBox box) {
