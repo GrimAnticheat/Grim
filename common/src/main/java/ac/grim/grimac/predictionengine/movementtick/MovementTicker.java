@@ -193,9 +193,9 @@ public class MovementTicker {
             player.horizontalCollision = xAxis || zAxis;
         }
 
-        final double wantedY = player.inVehicle() && player.uncertaintyHandler.wasStoppedVerticallyByEntity()
-                ? player.predictedVelocity.preUncertainty.vector.getY() : inputVel.getY();
-        player.verticalCollision = wantedY != collide.getY();
+        final boolean stoppedByEntity = player.inVehicle() && player.uncertaintyHandler.wasStoppedVerticallyByEntity();
+        final double wantedY = stoppedByEntity ? player.predictedVelocity.preUncertainty.vector.getY() : inputVel.getY();
+        player.verticalCollision = stoppedByEntity || wantedY != collide.getY();
 
         // Avoid order of collisions being wrong because 0.03 movements
         // Stepping movement USUALLY means the vehicle in on the ground as vehicles can't jump
