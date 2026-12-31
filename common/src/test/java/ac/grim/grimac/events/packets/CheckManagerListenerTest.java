@@ -192,6 +192,15 @@ class CheckManagerListenerTest {
         verify(player, never()).onPacketCancel();
     }
 
+    // Since 1.21.2 a tick is their movement or, without one, the tick end. Timer counts those
+    @Test
+    void tickEndAfterARejectedMovementIsNotAnotherTick() {
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_21_4);
+        assertTrue(check.isTickPacket(PacketType.Play.Client.CLIENT_TICK_END));
+        assertTrue(move(true, 1, 91).isCancelled());
+        assertFalse(check.isTickPacket(PacketType.Play.Client.CLIENT_TICK_END));
+    }
+
     // The two packets of one tick can get here any time apart
     @Test
     void lateMovementPacketStillGivesTheDigItsLook() {
