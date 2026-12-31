@@ -386,7 +386,9 @@ public class UncertaintyHandler {
     private boolean hasHardCollision() {
         // This bounding box can be infinitely large without crashing the server.
         // This works by the proof that if you collide with an object, you will stop near the object
-        SimpleCollisionBox expandedBB = player.boundingBox.copy().expand(1);
+        SimpleCollisionBox expandedBB = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
+        expandedBB.encompass(player.boundingBox);
+        expandedBB.expand(1);
         if (isSteppingNearShulker) return true;
 
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
