@@ -249,6 +249,8 @@ public final class BoundingBoxSize {
         final EntityType type = packetEntity.getType();
         if (type == EntityTypes.CUSHION) {
             return 0;
+        } else if (EntityTypes.isTypeInstanceOf(type, EntityTypes.DISPLAY)) { // plugins put shulkers on them to make furniture solid
+            return 0;
         } else if (EntityTypes.isTypeInstanceOf(type, EntityTypes.MINECART_ABSTRACT)) {
             return 0;
         } else if (EntityTypes.isTypeInstanceOf(type, EntityTypes.BOAT)) {
