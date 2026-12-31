@@ -9,6 +9,7 @@ import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.EntityPush;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
@@ -76,6 +77,9 @@ public class MovementTicker {
             final EntityTeam playerTeam = teamHandler != null ? teamHandler.getPlayerTeam() : null;
             for (PacketEntity entity : Iterables.concat(player.compensatedEntities.entityMap.values(), player.compensatedEntities.removedEntities)) {
                 SimpleCollisionBox entityBox = entity.getPossibleCollisionBoxes();
+                if (entity instanceof PacketEntityShulker shulker) {
+                    entityBox.expandToward(shulker.facing.getOppositeFace(), player.uncertaintyHandler.getLidLength(shulker, GetBoundingBox.getEntityDimensions(player, shulker)[0]));
+                }
                 if (!playerBox.isCollided(entityBox)) continue;
 
                 possibleRiptideEntities++;
