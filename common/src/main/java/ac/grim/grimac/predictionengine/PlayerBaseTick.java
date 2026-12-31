@@ -63,6 +63,10 @@ public final class PlayerBaseTick {
         return fit;
     }
 
+    private static boolean isInBlock(GrimPlayer player, Pose pose) {
+        return !Collisions.isEmpty(player, getBoundingBoxForPose(player, pose, player.x, player.y, player.z).expand(-1.0E-7D));
+    }
+
     private static boolean isCertainlyInside(GrimPlayer player, PacketEntity entity, SimpleCollisionBox box) {
         final double[] size = GetBoundingBox.getEntityDimensions(player, entity);
         final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
@@ -86,6 +90,12 @@ public final class PlayerBaseTick {
         player.baseTickAddition.zero();
         player.baseTickWaterPushing.zero();
         player.baseTickApplied.zero();
+
+        // We couldn't tell if they have room to stand. Nobody moves into a block though, so if this pose is in one now they were lower
+        if (player.uncertaintyHandler.isPoseUncertain && !player.inVehicle() && isInBlock(player, player.pose)) {
+            player.pose = isInBlock(player, Pose.CROUCHING) ? Pose.SWIMMING : Pose.CROUCHING;
+            player.boundingBox = getBoundingBoxForPose(player, player.pose, player.lastX, player.lastY, player.lastZ);
+        }
 
         player.wasInPowderSnow = player.isInPowderSnow;
         player.isInPowderSnow = false;
