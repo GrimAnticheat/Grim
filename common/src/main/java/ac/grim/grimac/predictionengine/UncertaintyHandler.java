@@ -342,7 +342,7 @@ public class UncertaintyHandler {
             if (entity instanceof PacketEntityShulker shulker) {
                 possible.maxY -= size[1] - size[0];
                 // In a boat the first one sits .2 ahead and the second .6 behind, we have both in the middle
-                if (entity.getRiding() != null && entity.getRiding().passengers.size() > 1) possible.expand(0.6, 0, 0.6);
+                if (entity.getRiding() != null && entity.getRiding().isBoat && entity.getRiding().passengers.size() > 1) possible.expand(0.6, 0, 0.6);
                 if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), getLidLength(shulker, size[0]), below, up)) return true;
             } else if (isStoppedBy(box, height, possible, size[1], BlockFace.OTHER, 0, below, up)) {
                 return true;
