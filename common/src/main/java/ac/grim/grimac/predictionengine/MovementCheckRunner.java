@@ -6,6 +6,7 @@ import ac.grim.grimac.checks.impl.prediction.Phase;
 import ac.grim.grimac.checks.impl.vehicle.VehicleC;
 import ac.grim.grimac.manager.SetbackTeleportUtil;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.movementtick.MovementTicker;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerCamel;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerHappyGhast;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerHorse;
@@ -110,6 +111,9 @@ public class MovementCheckRunner extends GrimProcessor {
     }
 
     private void handleTeleport(PositionUpdate update) {
+        final boolean blockedImpossibleMove = player.getSetbackTeleportUtil().blockedImpossibleMove;
+        player.getSetbackTeleportUtil().blockedImpossibleMove = false;
+
         player.lastX = player.x;
         player.lastY = player.y;
         player.lastZ = player.z;
@@ -147,11 +151,24 @@ public class MovementCheckRunner extends GrimProcessor {
                 final boolean resetZ = !teleport.keepsVelocityZ(player);
                 player.checkManager.get(SneakingEstimator.class).onVelocityReset(resetX, resetZ);
                 if (resetY) {
+                    player.lastWasClimbing = 0;
+                    player.canSwimHop = false;
                     player.uncertaintyHandler.onGroundUncertain = false;
                     player.uncertaintyHandler.lastPacketWasGroundPacket = false;
                 }
                 if (resetX && resetY && resetZ) {
                     player.uncertaintyHandler.onVelocityReset();
+                    MovementTicker.handleEntityCollisions(player);
+                    player.lastOnGround &= player.packetStateData.packetPlayerOnGround;
+                    player.pointThreeEstimator.endOfTickTick();
+                    if (blockedImpossibleMove) {
+                        player.uncertaintyHandler.lastMovementWasZeroPointZeroThree = false;
+                        player.uncertaintyHandler.lastMovementWasUnknown003VectorReset = false;
+                        player.uncertaintyHandler.couldHaveHiddenStuckReset = false;
+                        player.uncertaintyHandler.wasZeroPointThreeVertically = false;
+                        player.stuckSpeedMultiplier = StuckSpeed.NONE;
+                        Collisions.updateStuckSpeed(player);
+                    }
                     player.likelyKB = null;
                     player.firstBreadKB = null;
                     player.likelyExplosions = null;
@@ -671,7 +688,10 @@ public class MovementCheckRunner extends GrimProcessor {
         }
 
         // Let's hope this doesn't desync :)
-        if (player.getSetbackTeleportUtil().blockOffsets) offset = 0;
+        if (player.getSetbackTeleportUtil().blockOffsets) {
+            player.getSetbackTeleportUtil().blockedImpossibleMove |= offset > player.getMovementThreshold();
+            offset = 0;
+        }
 
         // A tick hidden right before knockback lands is folded into the knockback's move. getOffsetHorizontal gives a
         // knockback vector the movement threshold of room for that (newVectorPointThree), so it still wins the

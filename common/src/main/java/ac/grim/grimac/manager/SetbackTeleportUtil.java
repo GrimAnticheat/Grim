@@ -62,6 +62,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     public boolean hasAcceptedSpawnTeleport = false;
     // Was there a ghost block that forces us to block offsets until the player accepts their teleport?
     public boolean blockOffsets = false;
+    public boolean blockedImpossibleMove = false;
     public SetbackPosWithVector lastKnownGoodPosition;
     // Are we currently sending setback stuff?
     public boolean isSendingSetback = false;

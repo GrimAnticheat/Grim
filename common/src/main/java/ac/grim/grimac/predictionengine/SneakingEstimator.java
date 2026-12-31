@@ -6,6 +6,7 @@ import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import ac.grim.grimac.utils.nmsutil.Collisions;
 import com.github.retrooper.packetevents.util.Vector3d;
@@ -50,9 +51,7 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
     }
 
     public void onVelocityReset(boolean resetX, boolean resetZ) {
-        // On the ground the edge can hold them back again before we see it, the client sends no positions while it does
-        final boolean onGround = Collisions.slowCouldPointThreeHitGround(player, player.x, player.y, player.z);
-        final double max = onGround ? Math.max(0.15, getMaxHeldSpeed()) : 0;
+        final double max = getMaxHiddenSpeed();
         if (resetX) {
             sneakingPotentialHiddenVelocity.minX = Math.max(-max, sneakingPotentialHiddenVelocity.minX);
             sneakingPotentialHiddenVelocity.maxX = Math.min(max, sneakingPotentialHiddenVelocity.maxX);
@@ -83,18 +82,21 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
             return;
         }
 
+        final SimpleCollisionBox last = sneakingPotentialHiddenVelocity;
+        final Vector3dm moved = player.actualMovement;
+        sneakingPotentialHiddenVelocity = new SimpleCollisionBox();
+
         for (VectorData data : possible) {
             // Don't let the player always get jumping bonus, for example
             if (data.isJump() == player.predictedVelocity.isJump() && data.isKnockback() == player.predictedVelocity.isKnockback() && data.isExplosion() == player.predictedVelocity.isExplosion()) {
-                // Fuck, we are compounding this which is very dangerous. After light testing seems fine... can we do better?
                 if (player.uncertaintyHandler.lastStuckWest.hasOccurredSince(0) || player.uncertaintyHandler.lastStuckNorth.hasOccurredSince(0)) {
-                    sneakingPotentialHiddenVelocity.minX = Math.min(sneakingPotentialHiddenVelocity.minX, data.vector.getX());
-                    sneakingPotentialHiddenVelocity.minZ = Math.min(sneakingPotentialHiddenVelocity.minZ, data.vector.getZ());
+                    sneakingPotentialHiddenVelocity.minX = Math.min(sneakingPotentialHiddenVelocity.minX, last.minX + data.vector.getX() - moved.getX());
+                    sneakingPotentialHiddenVelocity.minZ = Math.min(sneakingPotentialHiddenVelocity.minZ, last.minZ + data.vector.getZ() - moved.getZ());
                 }
 
                 if (player.uncertaintyHandler.lastStuckEast.hasOccurredSince(0) || player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
-                    sneakingPotentialHiddenVelocity.maxX = Math.max(sneakingPotentialHiddenVelocity.maxX, data.vector.getX());
-                    sneakingPotentialHiddenVelocity.maxZ = Math.max(sneakingPotentialHiddenVelocity.maxZ, data.vector.getZ());
+                    sneakingPotentialHiddenVelocity.maxX = Math.max(sneakingPotentialHiddenVelocity.maxX, last.maxX + data.vector.getX() - moved.getX());
+                    sneakingPotentialHiddenVelocity.maxZ = Math.max(sneakingPotentialHiddenVelocity.maxZ, last.maxZ + data.vector.getZ() - moved.getZ());
                 }
             }
         }
@@ -106,7 +108,7 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         sneakingPotentialHiddenVelocity.maxX *= trueFriction;
         sneakingPotentialHiddenVelocity.maxZ *= trueFriction;
 
-        double heldSpeed = Math.max(0.15, getMaxHeldSpeed());
+        double heldSpeed = getMaxHiddenSpeed();
         sneakingPotentialHiddenVelocity.minX = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minX);
         sneakingPotentialHiddenVelocity.minZ = Math.min(-heldSpeed, sneakingPotentialHiddenVelocity.minZ);
         sneakingPotentialHiddenVelocity.maxX = Math.max(heldSpeed, sneakingPotentialHiddenVelocity.maxX);
@@ -125,6 +127,13 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         if (!player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
             sneakingPotentialHiddenVelocity.maxZ = 0;
         }
+    }
+
+    // On the ground the edge can hold them back before we see it, the client sends no positions while it does
+    private double getMaxHiddenSpeed() {
+        final boolean onGround = Collisions.slowCouldPointThreeHitGround(player, player.lastX, player.lastY, player.lastZ)
+                || Collisions.slowCouldPointThreeHitGround(player, player.x, player.y, player.z);
+        return onGround ? Math.max(0.15, getMaxHeldSpeed()) : 0;
     }
 
     // Pressing into an edge builds up speed until friction takes as much as the keys add.
