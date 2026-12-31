@@ -455,18 +455,18 @@ public class CompensatedWorld implements PacketWorld {
             }
         }
 
+        SimpleCollisionBox body = player.inVehicle()
+                ? GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.lastY, player.lastZ)
+                : GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, player.lastY, player.lastZ, 0.6f, 1.8f);
+        body.encompass(body.copy().offset(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ));
+        body.expand(0.01);
+
+        player.uncertaintyHandler.shulkerPushes.updateBoxesAround(false);
+
         for (ShulkerData data : openShulkerBoxes) {
             SimpleCollisionBox shulkerCollision = data.getCollision();
 
-            BlockFace direction;
-            if (data.entity == null) {
-                WrappedBlockState state = getBlock(data.blockPos.getX(), data.blockPos.getY(), data.blockPos.getZ());
-                direction = state.getFacing();
-            } else {
-                direction = ((PacketEntityShulker) data.entity).facing.getOppositeFace();
-            }
-
-            if (direction == null) direction = BlockFace.UP; // default state
+            BlockFace direction = getLidDirection(data);
 
             // Change negative corner in expansion as the direction is negative
             // We don't bother differentiating shulker entities and shulker boxes
@@ -477,16 +477,10 @@ public class CompensatedWorld implements PacketWorld {
                 shulkerCollision.expandMax(direction.getModX(), direction.getModY(), direction.getModZ());
             }
 
-            if (playerBox.isCollided(shulkerCollision)) {
-                modX = Math.max(modX, Math.abs(direction.getModX() * 0.51D));
-                modY = Math.max(modY, Math.abs(direction.getModY() * 0.51D));
-                modZ = Math.max(modZ, Math.abs(direction.getModZ() * 0.51D));
-
-                playerBox.expandMax(modX, modY, modZ);
-                playerBox.expandMin(modX, modY, modZ);
-
-                player.uncertaintyHandler.isSteppingNearShulker = true;
-            }
+            if (player.uncertaintyHandler.shulkerPushes.isPushedBeforeSending()) shulkerCollision.expandToward(direction, 0.1101);
+            final boolean isTouching = body.isCollided(shulkerCollision);
+            if (isTouching) player.uncertaintyHandler.shulkerPushes.addPush(data, direction);
+            if (isTouching || playerBox.isCollided(shulkerCollision)) player.uncertaintyHandler.isSteppingNearShulker = true;
         }
 
         player.uncertaintyHandler.pistonX.add(modX);
@@ -494,6 +488,23 @@ public class CompensatedWorld implements PacketWorld {
         player.uncertaintyHandler.pistonZ.add(modZ);
 
         removeInvalidPistonLikeStuff(0);
+    }
+
+    public BlockFace getLidDirection(ShulkerData data) {
+        return data.entity == null ? getShulkerBoxFacing(data.blockPos) : ((PacketEntityShulker) data.entity).facing.getOppositeFace();
+    }
+
+    public BlockFace getShulkerBoxFacing(Vector3i position) {
+        final BlockFace facing = getBlock(position).getFacing();
+        return facing == null ? BlockFace.UP : facing;
+    }
+
+    public boolean isShulkerBoxOpen(int x, int y, int z) {
+        return openShulkerBoxes.contains(new ShulkerData(new Vector3i(x, y, z), 0, false));
+    }
+
+    public SimpleCollisionBox getOpenShulkerBox(Vector3i position) {
+        return new SimpleCollisionBox(position).expandToward(getShulkerBoxFacing(position), 0.5);
     }
 
     public void removeInvalidPistonLikeStuff(int transactionId) {
@@ -510,7 +521,7 @@ public class CompensatedWorld implements PacketWorld {
             if (box.blockPos != null) { // Block is no longer valid
                 return !Materials.isShulker(getBlock(box.blockPos).getType());
             } else { // Entity is no longer valid
-                return !player.compensatedEntities.entityMap.containsValue(box.entity);
+                return !player.compensatedEntities.entityMap.containsValue(box.entity) && !player.compensatedEntities.removedEntities.contains(box.entity);
             }
         });
     }

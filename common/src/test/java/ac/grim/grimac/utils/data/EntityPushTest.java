@@ -1,6 +1,7 @@
 package ac.grim.grimac.utils.data;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.ShulkerPushHandler;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.math.Vector3dm;
@@ -103,10 +104,10 @@ class EntityPushTest {
         when(entity.getPossibleLocationBoxes()).thenAnswer(invocation -> new SimpleCollisionBox(-0.4, 0, 0, -0.4, 0, 0, false));
         when(entity.getNextPossibleLocationBoxes()).thenAnswer(invocation -> new SimpleCollisionBox(0.4, 0, 0, 0.4, 0, 0, false));
 
-        assertEquals(0, EntityPush.from(playerOn(ClientVersion.V_1_13_2), entity).minX());
-        assertTrue(EntityPush.from(playerOn(ClientVersion.V_1_14), entity).minX() < 0);
-        assertTrue(EntityPush.from(playerOn(ClientVersion.V_1_16_4), entity).minX() < 0);
-        assertEquals(0, EntityPush.from(playerOn(ClientVersion.V_1_17), entity).minX());
+        assertEquals(0, from(ClientVersion.V_1_13_2, entity).minX());
+        assertTrue(from(ClientVersion.V_1_14, entity).minX() < 0);
+        assertTrue(from(ClientVersion.V_1_16_4, entity).minX() < 0);
+        assertEquals(0, from(ClientVersion.V_1_17, entity).minX());
     }
 
     private static double smallSpeed(Random random) {
@@ -118,10 +119,10 @@ class EntityPushTest {
         return new Vector3dm(Math.abs(x) < 0.003 ? 0 : x, 0, Math.abs(z) < 0.003 ? 0 : z);
     }
 
-    private static GrimPlayer playerOn(ClientVersion version) {
+    private static EntityPush from(ClientVersion version, PacketEntity entity) {
         GrimPlayer player = mock(GrimPlayer.class);
         when(player.getClientVersion()).thenReturn(version);
-        return player;
+        return EntityPush.from(player, entity, new ShulkerPushHandler(player));
     }
 
     private static double[] vanillaPush(double entityX, double entityZ) {

@@ -94,7 +94,7 @@ public class MovementTicker {
                 }
 
                 possibleCollidingEntities++;
-                push = push.add(EntityPush.from(player, entity));
+                push = push.add(EntityPush.from(player, entity, player.uncertaintyHandler.shulkerPushes));
             }
         }
 

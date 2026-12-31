@@ -33,7 +33,8 @@ public class SneakSprint extends Check implements PostPredictionListener {
             }
 
             // https://github.com/GrimAnticheat/Grim/issues/1948
-            if (version == ClientVersion.V_1_21_4 && (Collections.max(player.uncertaintyHandler.pistonX) != 0
+            if (version == ClientVersion.V_1_21_4 && (player.uncertaintyHandler.shulkerPushes.couldBePushed()
+                    || Collections.max(player.uncertaintyHandler.pistonX) != 0
                     || Collections.max(player.uncertaintyHandler.pistonY) != 0
                     || Collections.max(player.uncertaintyHandler.pistonZ) != 0)) {
                 return;

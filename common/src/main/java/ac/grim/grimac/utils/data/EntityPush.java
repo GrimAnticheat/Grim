@@ -1,6 +1,7 @@
 package ac.grim.grimac.utils.data;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.ShulkerPushHandler;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.math.Vector3dm;
@@ -12,16 +13,16 @@ public record EntityPush(double minX, double maxX, double minZ, double maxZ) {
     public static final EntityPush NONE = new EntityPush(0, 0, 0, 0);
     public static final EntityPush ANY_DIRECTION = new EntityPush(-MAX_STRENGTH, MAX_STRENGTH, -MAX_STRENGTH, MAX_STRENGTH);
 
-    public static EntityPush from(GrimPlayer player, PacketEntity pusher) {
+    public static EntityPush from(GrimPlayer player, PacketEntity pusher, ShulkerPushHandler shulkerPushes) {
         if (pusher.riding != null) return ANY_DIRECTION;
 
         double threshold = player.getMovementThreshold();
-        EntityPush push = from(pusher.getPossibleLocationBoxes().expand(threshold), player.lastX, player.lastZ);
+        EntityPush push = from(shulkerPushes.expandByMoveBetweenPushes(pusher.getPossibleLocationBoxes().expand(threshold)), player.lastX, player.lastZ);
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)) {
             return push;
         }
 
-        return push.encompass(from(pusher.getNextPossibleLocationBoxes().expand(threshold), player.lastX, player.lastZ));
+        return push.encompass(from(shulkerPushes.expandByMoveBetweenPushes(pusher.getNextPossibleLocationBoxes().expand(threshold)), player.lastX, player.lastZ));
     }
 
     public static EntityPush from(SimpleCollisionBox pusher, double x, double z) {

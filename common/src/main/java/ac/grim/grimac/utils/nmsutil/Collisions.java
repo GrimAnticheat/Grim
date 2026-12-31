@@ -81,6 +81,14 @@ public final class Collisions {
     }
 
     public static Vector3dm collide(GrimPlayer player, double desiredX, double desiredY, double desiredZ, double clientVelY, VectorData data) {
+        final Vector3dm outside = collide(player, desiredX, desiredY, desiredZ, clientVelY, data, false);
+        if (!player.uncertaintyHandler.shulkerPushes.couldBeInsideBox()) return outside;
+
+        final Vector3dm inside = collide(player, desiredX, desiredY, desiredZ, clientVelY, data, true);
+        return inside.distanceSquared(player.actualMovement) < outside.distanceSquared(player.actualMovement) ? inside : outside;
+    }
+
+    private static Vector3dm collide(GrimPlayer player, double desiredX, double desiredY, double desiredZ, double clientVelY, VectorData data, boolean isInsideBox) {
         if (desiredX == 0 && desiredY == 0 && desiredZ == 0) return new Vector3dm();
 
         final SimpleCollisionBox grabBoxesBB = player.boundingBox.copy();
@@ -108,6 +116,7 @@ public final class Collisions {
 
         List<SimpleCollisionBox> desiredMovementCollisionBoxes = new ArrayList<>();
         getCollisionBoxes(player, grabBoxesBB, desiredMovementCollisionBoxes, false);
+        if (isInsideBox) player.uncertaintyHandler.shulkerPushes.removeBoxesAround(desiredMovementCollisionBoxes);
 
         double bestInput = Double.MAX_VALUE;
         Vector3dm bestOrderResult = null;
@@ -140,6 +149,7 @@ public final class Collisions {
 
                     final List<SimpleCollisionBox> stepCollisions = new ArrayList<>();
                     getCollisionBoxes(player, offsetByHorizAndStepBox, stepCollisions, false);
+                    if (isInsideBox) player.uncertaintyHandler.shulkerPushes.removeBoxesAround(stepCollisions);
                     final float[] stepHeights = collectStepHeights(startingOffsetBox, stepCollisions, (float) stepUpHeight, (float) collisionResult.getY());
 
                     for (float stepHeight : stepHeights) {
@@ -342,6 +352,12 @@ public final class Collisions {
         }
 
         return false;
+    }
+
+    public static Vector3dm collideWithoutStepping(GrimPlayer player, SimpleCollisionBox box, double x, double y, double z) {
+        final List<SimpleCollisionBox> collisions = new ArrayList<>();
+        getCollisionBoxes(player, box.copy().expandToCoordinate(x, y, z), collisions, false);
+        return collideBoundingBoxLegacy(new Vector3dm(x, y, z), box, collisions, nonStupidityCombinations.get(0));
     }
 
     public static Vector3dm collideBoundingBoxLegacy(Vector3dm toCollide, SimpleCollisionBox
@@ -755,6 +771,8 @@ public final class Collisions {
         // Tnt only pushes on 1.14+ clients
         if (mat == StateTypes.TNT)
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14);
+        if (Materials.isShulker(mat) && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16) && player.compensatedWorld.isShulkerBoxOpen(x, y, z))
+            return false;
         // Farmland only pushes on 1.16+ clients
         if (mat == StateTypes.FARMLAND)
             return player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_16);

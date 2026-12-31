@@ -19,9 +19,12 @@ public class VectorData {
     public IndexedVector3d stuckSpeedMultiplier = StuckSpeed.NONE;
     public @Nullable EntityPush entityPush;
     public @MonotonicNonNull SimpleCollisionBox possibleMovement;
+    public @MonotonicNonNull SimpleCollisionBox speedWithoutPush;
+    public @MonotonicNonNull SimpleCollisionBox possibleSpeed;
+    public @Nullable Vector3dm collidedBeforePush;
 
     @Getter
-    private boolean isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isJump, isAttackSlow = false;
+    private boolean isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isFlipOnGround, isJump, isAttackSlow = false;
 
     // For handling replacing the type of vector it is while keeping data
     public VectorData(Vector3dm vector, VectorData lastVector, VectorType vectorType) {
@@ -39,6 +42,7 @@ public class VectorData {
             isSwimHop = lastVector.isSwimHop;
             isFlipSneaking = lastVector.isFlipSneaking;
             isFlipItem = lastVector.isFlipItem;
+            isFlipOnGround = lastVector.isFlipOnGround;
             isJump = lastVector.isJump;
             preUncertainty = lastVector.preUncertainty;
             isAttackSlow = lastVector.isAttackSlow;
@@ -81,12 +85,12 @@ public class VectorData {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         VectorData that = (VectorData) o;
-        return isKnockback == that.isKnockback && firstBreadKb == that.firstBreadKb && isExplosion == that.isExplosion && firstBreadExplosion == that.firstBreadExplosion && isTrident == that.isTrident && isZeroPointZeroThree == that.isZeroPointZeroThree && isSwimHop == that.isSwimHop && isFlipSneaking == that.isFlipSneaking && isFlipItem == that.isFlipItem && isJump == that.isJump && isAttackSlow == that.isAttackSlow && vectorType == that.vectorType && Objects.equals(lastVector, that.lastVector) && Objects.equals(preUncertainty, that.preUncertainty) && Objects.equals(vector, that.vector) && Objects.equals(stuckSpeedMultiplier, that.stuckSpeedMultiplier) && Objects.equals(entityPush, that.entityPush);
+        return isKnockback == that.isKnockback && firstBreadKb == that.firstBreadKb && isExplosion == that.isExplosion && firstBreadExplosion == that.firstBreadExplosion && isTrident == that.isTrident && isZeroPointZeroThree == that.isZeroPointZeroThree && isSwimHop == that.isSwimHop && isFlipSneaking == that.isFlipSneaking && isFlipItem == that.isFlipItem && isFlipOnGround == that.isFlipOnGround && isJump == that.isJump && isAttackSlow == that.isAttackSlow && vectorType == that.vectorType && Objects.equals(lastVector, that.lastVector) && Objects.equals(preUncertainty, that.preUncertainty) && Objects.equals(vector, that.vector) && Objects.equals(stuckSpeedMultiplier, that.stuckSpeedMultiplier) && Objects.equals(entityPush, that.entityPush);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(vectorType, lastVector, preUncertainty, vector, stuckSpeedMultiplier, entityPush, isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isJump, isAttackSlow);
+        return Objects.hash(vectorType, lastVector, preUncertainty, vector, stuckSpeedMultiplier, entityPush, isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isFlipOnGround, isJump, isAttackSlow);
     }
 
     public void addVectorType(VectorType type) {
@@ -100,6 +104,7 @@ public class VectorData {
             case Swimhop -> isSwimHop = true;
             case Flip_Sneaking -> isFlipSneaking = true;
             case Flip_Use_Item -> isFlipItem = true;
+            case Flip_On_Ground -> isFlipOnGround = true;
             case Jump -> isJump = true;
             case AttackSlow -> isAttackSlow = true;
         }
@@ -144,6 +149,7 @@ public class VectorData {
         AttackSlow,
         Flip_Sneaking,
         Flip_Use_Item,
+        Flip_On_Ground,
         EntityPushing
     }
 }

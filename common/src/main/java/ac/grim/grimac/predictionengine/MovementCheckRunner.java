@@ -115,6 +115,7 @@ public class MovementCheckRunner extends GrimProcessor {
             MovementTicker.handleEntityCollisions(player, player.lastX, player.lastY, player.lastZ);
             player.uncertaintyHandler.carriedEntityPush = player.uncertaintyHandler.entityPush;
         }
+        player.uncertaintyHandler.shulkerPushes.onTeleport();
 
         player.lastX = player.x;
         player.lastY = player.y;
@@ -158,6 +159,7 @@ public class MovementCheckRunner extends GrimProcessor {
                 }
                 if (resetX && resetY && resetZ) {
                     player.uncertaintyHandler.lastHardCollidingLerpingEntity.clear();
+                    player.uncertaintyHandler.shulkerPushes.onVelocityReset();
                 }
             }
         }

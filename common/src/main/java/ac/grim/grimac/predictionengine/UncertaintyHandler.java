@@ -63,6 +63,7 @@ public class UncertaintyHandler {
     public boolean isSteppingNearBubbleColumn = false;
     public boolean isSteppingNearScaffolding = false;
     public boolean isSteppingNearShulker = false;
+    public final ShulkerPushHandler shulkerPushes;
     public boolean isNearGlitchyBlock = false;
     public boolean isOrWasNearGlitchyBlock = false;
     // Give horizontal lenience if the previous movement was 0.03 because their velocity is unknown
@@ -105,6 +106,7 @@ public class UncertaintyHandler {
 
     public UncertaintyHandler(GrimPlayer player) {
         this.player = player;
+        this.shulkerPushes = new ShulkerPushHandler(player);
         this.lastFlyingTicks = new LastInstance(player);
         this.lastFlyingStatusChange = new LastInstance(player);
         this.lastUnderwaterFlyingHack = new LastInstance(player);
@@ -131,6 +133,7 @@ public class UncertaintyHandler {
         isStepMovement = false;
 
         isSteppingNearShulker = false;
+        shulkerPushes.tick();
         wasSteppingOnSlime = isSteppingOnSlime;
         wasSteppingOnBouncyBlock = isSteppingOnBouncyBlock;
         isSteppingOnSlime = false;
@@ -297,13 +300,27 @@ public class UncertaintyHandler {
 
     public double getOffset(Vector3dm predicted) {
         final double x = player.actualMovement.getX() - predicted.getX();
-        final double y = player.actualMovement.getY() - predicted.getY();
+        final double y = wasKeptFromStepping(predicted.getY()) ? 0 : shulkerPushes.reduceHeightOffset(player.actualMovement.getY() - predicted.getY(), predicted.getY());
         final double z = player.actualMovement.getZ() - predicted.getZ();
         return Math.sqrt(x * x + (y > 0 && canStepOntoEntity() ? 0 : y * y) + z * z);
     }
 
+    private boolean wasKeptFromStepping(double predictedY) {
+        final Vector3dm movement = player.actualMovement;
+        if (predictedY - movement.getY() < SimpleCollisionBox.COLLISION_EPSILON || !lastHardCollidingLerpingEntity.hasOccurredSince(0)) return false;
+
+        final SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.lastY, player.lastZ);
+        final double stepY = player.lastY + predictedY;
+        final List<SimpleCollisionBox> steps = new ArrayList<>();
+        Collisions.getCollisionBoxes(player, box.copy().offset(movement.getX(), predictedY, movement.getZ()).expand(0.01, 0, 0.01), steps, false);
+        if (steps.stream().noneMatch(step -> Math.abs(step.maxY - stepY) < SimpleCollisionBox.COLLISION_EPSILON)) return false;
+
+        final Vector3dm moved = Collisions.collideWithoutStepping(player, box, movement.getX(), player.startTickClientVel.getY(), movement.getZ());
+        return moved.distanceSquared(movement) < SimpleCollisionBox.COLLISION_EPSILON * SimpleCollisionBox.COLLISION_EPSILON;
+    }
+
     private boolean canStepOntoEntity() {
-        return lastHardCollidingLerpingEntity.hasOccurredSince(3) && player.actualMovement.getY() <= player.getMaxUpStep() && isStoppedByEntity(true);
+        return lastHardCollidingLerpingEntity.hasOccurredSince(3) && player.actualMovement.getY() <= player.getMaxUpStep() + shulkerPushes.getMaxLift() && isStoppedByEntity(true);
     }
 
     public boolean wasStoppedVerticallyByEntity() {
@@ -327,13 +344,20 @@ public class UncertaintyHandler {
      * @param up how far they wanted to go up. If a jump would end at the side of a boat, 1.21+ clients stay on the ground but keep the speed of it
      */
     public boolean isStoppedByEntity(boolean below, double up) {
-        if (!lastHardCollidingLerpingEntity.hasOccurredSince(3)) return false;
         if (!player.lastOnGround || player.getClientVersion().isOlderThan(ClientVersion.V_1_21)) up = 0;
-
+        final SimpleCollisionBox pushAfterMoving = shulkerPushes.getPushAfterMoving();
         final SimpleCollisionBox box = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
-        final double height = box.maxY - box.minY;
-        box.encompass(GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.y, player.lastZ));
+        box.expandMin(-pushAfterMoving.maxX, 0, -pushAfterMoving.maxZ).expandMax(-pushAfterMoving.minX, 0, -pushAfterMoving.minZ);
+        final SimpleCollisionBox pushBeforeMoving = shulkerPushes.getPushBeforeMoving();
+        box.encompass(GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.y, player.lastZ)
+                .expandMin(pushBeforeMoving.minX, 0, pushBeforeMoving.minZ).expandMax(pushBeforeMoving.maxX, 0, pushBeforeMoving.maxZ));
+        return isStoppedByEntity(box, below, up + (below ? pushAfterMoving.maxY : -pushAfterMoving.minY));
+    }
 
+    public boolean isStoppedByEntity(SimpleCollisionBox box, boolean below, double reach) {
+        if (!lastHardCollidingLerpingEntity.hasOccurredSince(3)) return false;
+
+        final double height = box.maxY - box.minY;
         for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
             if (!isSolid(entity)) continue;
 
@@ -343,17 +367,15 @@ public class UncertaintyHandler {
                 possible.maxY -= size[1] - size[0];
                 // In a boat the first one sits .2 ahead and the second .6 behind, we have both in the middle
                 if (entity.getRiding() != null && entity.getRiding().isBoat && entity.getRiding().passengers.size() > 1) possible.expand(0.6, 0, 0.6);
-                if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), getLidLength(shulker, size[0]), below, up)) return true;
-            } else if (isStoppedBy(box, height, possible, size[1], BlockFace.OTHER, 0, below, up)) {
+                if (isStoppedBy(box, height, possible, size[0], shulker.facing.getOppositeFace(), getLidLength(shulker, size[0]), below, reach)) return true;
+            } else if (isStoppedBy(box, height, possible, size[1], BlockFace.OTHER, 0, below, reach)) {
                 return true;
             }
         }
 
         for (ShulkerData data : player.compensatedWorld.openShulkerBoxes) {
             if (data.blockPos == null) continue;
-            final BlockFace facing = player.compensatedWorld.getBlock(data.blockPos).getFacing();
-            final BlockFace lid = facing == null ? BlockFace.UP : facing;
-            if (isStoppedBy(box, height, new SimpleCollisionBox(data.blockPos), 1, lid, 0.5, below, up)) return true;
+            if (isStoppedBy(box, height, new SimpleCollisionBox(data.blockPos), 1, player.compensatedWorld.getShulkerBoxFacing(data.blockPos), 0.5, below, reach)) return true;
         }
 
         return false;
@@ -363,17 +385,17 @@ public class UncertaintyHandler {
         return player.compensatedWorld.openShulkerBoxes.contains(new ShulkerData(shulker, 0, false)) ? size : 0;
     }
 
-    private boolean isStoppedBy(SimpleCollisionBox box, double height, SimpleCollisionBox side, double sideHeight, BlockFace lid, double lidLength, boolean below, double up) {
+    private boolean isStoppedBy(SimpleCollisionBox box, double height, SimpleCollisionBox side, double sideHeight, BlockFace lid, double lidLength, boolean below, double reach) {
         if (below) side.minY += sideHeight;
         else side.maxY -= sideHeight;
         if (lid != (below ? BlockFace.DOWN : BlockFace.UP)) side.expandToward(lid, lidLength);
 
         side.expand(player.getClientVersion().isOlderThan(ClientVersion.V_1_9) ? 0.3 : Math.max(player.getMovementThreshold(), SimpleCollisionBox.COLLISION_EPSILON));
         if (box.maxX <= side.minX || box.minX >= side.maxX || box.maxZ <= side.minZ || box.minZ >= side.maxZ) return false;
-        if (below) return box.minY >= side.minY && box.minY <= side.maxY;
+        if (below) return box.minY >= side.minY && box.minY - reach <= side.maxY;
 
         for (double playerHeight : player.inVehicle() ? new double[]{height} : new double[]{height, 1.8, 1.5, 0.6}) {
-            if (box.minY + playerHeight + up >= side.minY && box.minY + playerHeight <= side.maxY) return true;
+            if (box.minY + playerHeight + reach >= side.minY && box.minY + playerHeight <= side.maxY) return true;
         }
         return false;
     }

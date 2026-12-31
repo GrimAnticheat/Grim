@@ -3,6 +3,7 @@ package ac.grim.grimac.predictionengine;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
+import ac.grim.grimac.utils.data.ShulkerData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.tags.SyncedTag;
@@ -60,6 +61,10 @@ public final class PlayerBaseTick {
             if (!possible.isIntersected(touching)) continue;
             if (entity.isBoat && entity.isCertainlyOnClient && isCertainlyInside(player, entity, colliding)) return Fit.NO;
             fit = Fit.UNKNOWN;
+        }
+
+        for (ShulkerData data : player.compensatedWorld.openShulkerBoxes) {
+            if (data.blockPos != null && player.compensatedWorld.getOpenShulkerBox(data.blockPos).isIntersected(touching)) fit = Fit.UNKNOWN;
         }
 
         return fit;

@@ -1,6 +1,7 @@
 package ac.grim.grimac.predictionengine.predictions;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.ShulkerPushHandler;
 import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerPlayer;
 import ac.grim.grimac.predictionengine.predictions.input.Input;
@@ -63,6 +64,7 @@ public class PredictionEngine {
         // Remember, we don't have to detect 100% of cheats, if the cheats we don't detect are a disadvantage
         // We didn't apply inputs yet because it would mess up the 0.03 detection!
         List<VectorData> possibleVelocities = applyInputsToVelocityPossibilities(player, init, speed);
+        player.uncertaintyHandler.shulkerPushes.flipOnGround(this, init, possibleVelocities);
 
         // If the player took knockback or explosions, we must do predictions to check their offset
         if (player.couldSkipTick) {
@@ -106,13 +108,16 @@ public class PredictionEngine {
         player.skippedTickInActualMovement = false;
 
         float stepUpHeight = player.getMaxUpStep();
+        final boolean lastOnGround = player.lastOnGround;
+        final ShulkerPushHandler shulkerPushes = player.uncertaintyHandler.shulkerPushes;
         for (VectorData clientVelAfterInput : possibleVelocities) {
+            player.lastOnGround = lastOnGround != clientVelAfterInput.isFlipOnGround();
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
             // Check if this vector could ever possible beat the last vector in terms of accuracy
             // This is quite a good optimization :)
-            if (bestTheoreticalCollisionResult.distanceSquared(player.actualMovement) > bestInput && !clientVelAfterInput.isKnockback() && !clientVelAfterInput.isExplosion()) {
+            if (bestTheoreticalCollisionResult.distanceSquared(player.actualMovement) > Math.max(bestInput, 1e-5 * 1e-5) && !clientVelAfterInput.isKnockback() && !clientVelAfterInput.isExplosion()) {
                 continue;
             }
 
@@ -171,7 +176,10 @@ public class PredictionEngine {
                 continue;
             }
 
-            if (resultAccuracy < bestInput) {
+            if (offset < 1e-5) shulkerPushes.addPossibleSpeed(clientVelAfterInput, realPrimaryPushMovement);
+
+            final boolean isBestCertain = bestInput < 1e-5 * 1e-5 && shulkerPushes.couldFlipOnGround();
+            if (resultAccuracy < bestInput && !isBestCertain) {
                 bestCollisionVel = clientVelAfterInput.returnNewModified(outputVel, VectorData.VectorType.BestVelPicked);
                 bestCollisionVel.preUncertainty = clientVelAfterInput;
                 beforeCollisionMovement = primaryPushMovement;
@@ -185,7 +193,7 @@ public class PredictionEngine {
             }
 
             // Close enough, there's no reason to continue our predictions (if either kb or explosion will flag, continue searching)
-            if (bestInput < 1e-5 * 1e-5 && !player.checkManager.getKnockbackHandler().wouldFlag() && !player.checkManager.getExplosionHandler().wouldFlag()) {
+            if (bestInput < 1e-5 * 1e-5 && !player.checkManager.getKnockbackHandler().wouldFlag() && !player.checkManager.getExplosionHandler().wouldFlag() && !shulkerPushes.couldFlipOnGround()) {
                 break;
             }
         }
@@ -194,7 +202,9 @@ public class PredictionEngine {
         Objects.requireNonNull(beforeCollisionMovement, "beforeCollisionMovement");
         Objects.requireNonNull(realBeforeCollisionMovement, "realBeforeCollisionMovement");
 
-        player.clientVelocity = realBeforeCollisionMovement.clone();
+        player.lastOnGround = lastOnGround != bestCollisionVel.isFlipOnGround();
+        player.clientVelocity = shulkerPushes.getCarriedVelocity(bestCollisionVel.preUncertainty, realBeforeCollisionMovement);
+        player.lastOnGround = lastOnGround;
         player.predictedVelocity = bestCollisionVel; // Set predicted vel to get the vector types later in the move method
         player.stuckSpeedMultiplier = bestCollisionVel.stuckSpeedMultiplier;
         player.boundingBox = originalBB;
@@ -801,6 +811,8 @@ public class PredictionEngine {
         if (player.uncertaintyHandler.lastVehicleSwitch.hasOccurredSince(10)) {
             box.expand(0.001); // Ignore 1e-3 offsets as we don't know starting vel
         }
+
+        player.uncertaintyHandler.shulkerPushes.expand(vector, box);
 
         minVector = box.min();
         maxVector = box.max();
