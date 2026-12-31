@@ -170,6 +170,16 @@ public class MovementTicker {
         return i >= 1E-5F && Math.acos((g * collide.getX() + h * collide.getZ()) / Math.sqrt(i * horizontalLengthSquared)) < 0.13962634F;
     }
 
+    private boolean wasStoppedVertically(Vector3dm inputVel, double wantedY) {
+        if (player.uncertaintyHandler.wasStoppedVerticallyByEntity()) return true;
+        if (wantedY == inputVel.getY()) return false;
+
+        final boolean isStepMovement = player.uncertaintyHandler.isStepMovement;
+        final boolean stopped = Collisions.collide(player, inputVel.getX(), wantedY, inputVel.getZ()).getY() != wantedY;
+        player.uncertaintyHandler.isStepMovement = isStepMovement;
+        return stopped;
+    }
+
     public void move(Vector3dm inputVel, Vector3dm collide) {
         if (player.stuckSpeedMultiplier.getX() < 0.99) {
             player.clientVelocity = new Vector3dm();
@@ -193,15 +203,16 @@ public class MovementTicker {
             player.horizontalCollision = xAxis || zAxis;
         }
 
-        final boolean stoppedByEntity = player.inVehicle() && player.uncertaintyHandler.wasStoppedVerticallyByEntity();
-        final double wantedY = stoppedByEntity ? player.predictedVelocity.preUncertainty.vector.getY() : inputVel.getY();
-        player.verticalCollision = stoppedByEntity || wantedY != collide.getY();
+        final VectorData start = player.inVehicle() ? player.predictedVelocity.preUncertainty : null;
+        final boolean stopped = inputVel.getY() != collide.getY();
+        final boolean stoppedBeforeUncertainty = start != null && wasStoppedVertically(inputVel, start.vector.getY());
+        player.verticalCollision = stopped || stoppedBeforeUncertainty;
 
         // Avoid order of collisions being wrong because 0.03 movements
         // Stepping movement USUALLY means the vehicle in on the ground as vehicles can't jump
         // Can be wrong with swim hopping into step, but this is rare and difficult to pull off
         // and would require a huge rewrite to support this rare edge case
-        boolean calculatedOnGround = (player.verticalCollision && wantedY < 0.0D);
+        boolean calculatedOnGround = stopped && inputVel.getY() < 0.0D || stoppedBeforeUncertainty && start.vector.getY() < 0.0D;
 
         // If the player is on the ground with a y velocity of 0, let the player decide (too close to call)
         if (inputVel.getY() == -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() > -SimpleCollisionBox.COLLISION_EPSILON && collide.getY() <= 0 && !player.inVehicle())
