@@ -387,6 +387,7 @@ public class MovementTicker {
         //
         // This combines with the XZ axis bug to create some strange behavior
         zAxisCollision = zAxisCollision || player.actualMovement.getZ() == 0;
+        xAxisCollision = xAxisCollision || player.actualMovement.getX() == 0 && player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(0);
 
         // Technically we should only give uncertainty on the axis of which this occurs
         // Unfortunately, for some reason, riding entities break this.

@@ -613,7 +613,7 @@ public class PredictionEngine {
         // isn't sent if it ends where the last one they sent did, and then the next one has both
         if (!player.supportsEndTick() && player.uncertaintyHandler.lastTeleportTicks.hasOccurredSince(0)
                 && player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(2)) {
-            additionHorizontal += 0.1;
+            additionHorizontal += player.speed * (1 + player.friction);
         }
 
         // Handle horizontal fluid pushing within 0.03
