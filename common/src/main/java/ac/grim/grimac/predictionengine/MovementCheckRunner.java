@@ -172,6 +172,7 @@ public class MovementCheckRunner extends GrimProcessor {
         player.checkManager.getKnockbackHandler().forceExempt();
 
         player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.x, player.y, player.z);
+        player.uncertaintyHandler.shulkerPushes.updateBoxesAround(true);
 
         // Manually call prediction complete to handle teleport
         PredictionComplete predictionComplete = new PredictionComplete(0, update, true);
@@ -284,6 +285,7 @@ public class MovementCheckRunner extends GrimProcessor {
                 player.lastZ = cutTo.getZ();
 
                 player.boundingBox = GetBoundingBox.getCollisionBoxForPlayer(player, player.lastX, player.lastY, player.lastZ);
+                player.uncertaintyHandler.shulkerPushes.updateBoxesAround(true);
             } else {
                 // Server always teleports the player when they eject anyways,
                 // so just let the player control where they eject within reason, they get set back anyways

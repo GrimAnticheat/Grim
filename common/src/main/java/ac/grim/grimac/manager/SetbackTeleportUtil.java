@@ -220,6 +220,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             simulateFriction(clientVel);
         }
 
+        position = player.uncertaintyHandler.shulkerPushes.moveOutOfLids(position);
+
         player.boundingBox = oldBB; // reset back to the new bounding box
 
         if (!hasAcceptedSpawnTeleport || player.isFlying)

@@ -75,6 +75,7 @@ public final class PlayerBaseTick {
         final SimpleCollisionBox box = getBoundingBoxForPose(player, pose, player.x, player.y, player.z);
         final SimpleCollisionBox lastBox = getBoundingBoxForPose(player, pose, player.lastX, player.lastY, player.lastZ);
         Collisions.getCollisionBoxes(player, box, collisions, false);
+        player.uncertaintyHandler.shulkerPushes.removeBoxesAround(collisions);
         return collisions.stream().anyMatch(collision -> collision.isIntersected(box) && !collision.isIntersected(lastBox));
     }
 
@@ -175,6 +176,13 @@ public final class PlayerBaseTick {
             moveTowardsClosestSpace(player, player.lastX - (player.boundingBox.maxX - player.boundingBox.minX) * 0.35, player.lastZ - (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.35);
             moveTowardsClosestSpace(player, player.lastX + (player.boundingBox.maxX - player.boundingBox.minX) * 0.35, player.lastZ - (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.35);
             moveTowardsClosestSpace(player, player.lastX + (player.boundingBox.maxX - player.boundingBox.minX) * 0.35, player.lastZ + (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.35);
+            if (player.uncertaintyHandler.shulkerPushes.isInsideClosingBox()) {
+                player.uncertaintyHandler.xPositiveUncertainty += 0.15;
+                player.uncertaintyHandler.xNegativeUncertainty -= 0.15;
+                player.uncertaintyHandler.zPositiveUncertainty += 0.15;
+                player.uncertaintyHandler.zNegativeUncertainty -= 0.15;
+                player.pointThreeEstimator.setPushing(true);
+            }
         }
 
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14)) {
