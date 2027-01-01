@@ -24,6 +24,7 @@ import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.InteractionHand;
@@ -57,6 +58,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSp
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnPlayer;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAttributes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowItems;
+import com.viaversion.viaversion.api.Via;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -101,6 +103,18 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
     public void onPacketReceive(@NotNull PacketReceiveEvent event) {
         // Teleports don't interpolate, duplicate 1.17 packets don't interpolate
         if (!isTickPacket(event.getPacketType())) return;
+
+        // They let go of it right then, the client doesn't tell the server
+        if (player.packetStateData.ticksUntilUseReset > 0
+                && player.lastTransactionReceived.get() >= player.packetStateData.useResetTransaction
+                && --player.packetStateData.ticksUntilUseReset == 0 && player.isResetItemUsageOnItemUpdate()) {
+            GrimAPI.INSTANCE.getScheduler().getPacketLoopScheduler().run(
+                    GrimAPI.INSTANCE.getGrimPlugin(),
+                    player.platformPlayer,
+                    () -> GrimAPI.INSTANCE.getItemResetHandler().resetItemUsage(player.platformPlayer)
+            );
+        }
+
         player.compensatedEntities.entitiesRemovedThisTick.clear();
         boolean isTickingReliably = player.isTickingReliablyFor(3);
 
@@ -357,6 +371,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+                handleHeldItemUpdate(player, slot.getSlot());
             }
         } else if (event.getPacketType() == PacketType.Play.Server.WINDOW_ITEMS) {
             WrapperPlayServerWindowItems items = new WrapperPlayServerWindowItems(event);
@@ -413,6 +428,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
 
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), task);
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get() + 1, task);
+                handleHeldItemUpdate(player, -1);
             }
         }
 
@@ -498,6 +514,38 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
                 }, maxFireworkBoostPing);
             }
         }
+    }
+
+    // From 1.9 to 1.14.3 the client stops using an item if its slot gets updated, even if its still the same item.
+    // It starts again by itself while they hold right click and the server keeps using it all along
+    private static void handleHeldItemUpdate(@NotNull GrimPlayer player, int slot) { // -1 is all of them
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_9) || player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14_4)) return;
+
+        final int transaction = player.lastTransactionSent.get();
+        player.latencyUtils.addRealTimeTask(transaction, () -> {
+            if (isBlockingWithViaShield(player)) return;
+            int usedSlot = player.packetStateData.isUsingItemInOffHand() ? 45 : player.packetStateData.lastSlotSelected + 36;
+            if (player.packetStateData.isSlowedByUsingItem() && (slot == usedSlot || slot == -1)) {
+                player.packetStateData.stopUsingUpdatedItem(transaction + 1);
+            }
+            if (slot == player.packetStateData.lastSlotSelected + 36 || slot == 45 || slot == -1) {
+                player.packetStateData.heldItemUpdateTransaction = transaction + 1;
+            }
+        });
+        // If they started using it in between we can't tell if the update stopped them, NoSlow sees that when they move
+        player.latencyUtils.addRealTimeTask(transaction + 1, () -> {
+            if (isBlockingWithViaShield(player)) return;
+            if (slot == player.packetStateData.lastSlotSelected + 36 || slot == 45 || slot == -1) {
+                player.packetStateData.mayHaveStoppedUsing = true;
+            }
+        });
+    }
+
+    // On 1.8 servers ViaVersion gives them a shield in the offhand to block with, the sword can get updated without stopping that
+    private static boolean isBlockingWithViaShield(@NotNull GrimPlayer player) {
+        return PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9)
+                && ViaVersionUtil.isAvailable && Via.getConfig().isShieldBlocking()
+                && player.inventory.getHeldItem().getType().hasAttribute(ItemTypes.ItemAttribute.SWORD);
     }
 
     private void handleMountVehicle(PacketSendEvent event, int vehicleID, int @NotNull [] passengers) {

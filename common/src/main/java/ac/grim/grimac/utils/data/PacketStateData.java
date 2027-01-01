@@ -43,11 +43,24 @@ public class PacketStateData {
     @Getter
     private @Range(from = -1, to = 8) byte slowedByUsingItemSlot = -1;
     public int remainingItemUsageTicks; // 1.8 only
+    // While they hold right click the client uses it again before it moves in the 4th tick, so if it hasn't by then they let go
+    public static final int USE_RESET_TICKS = 4;
+    public int ticksUntilUseReset; // 1.9 to 1.14.3, their client stopped using it and the server didn't
+    public int useResetTransaction; // They have the slot update by this one, so the ticks count from here
+    public boolean mayHaveStoppedUsing; // They got a slot update since they started using it, or its still on the way
+    public int heldItemUpdateTransaction; // They have the last update of a held slot by this one
     public boolean sendingBundlePacket;
     public boolean showsDeathScreen = true;
 
     // If true, the player's rotation was forced to the horse's rotation only on 1.13-
     public boolean horseInteractCausedForcedRotation = false;
+
+    public void stopUsingUpdatedItem(int transaction) {
+        setSlowedByUsingItem(false);
+        mayHaveStoppedUsing = false;
+        ticksUntilUseReset = USE_RESET_TICKS;
+        useResetTransaction = transaction;
+    }
 
     public void setSlowedByUsingItem(boolean slowedByUsingItem) {
         slowedByUsingItemSlot = slowedByUsingItem ? lastSlotSelected : -1;

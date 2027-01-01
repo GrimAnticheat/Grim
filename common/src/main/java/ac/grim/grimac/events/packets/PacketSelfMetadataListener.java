@@ -209,6 +209,8 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
                 // Player might have gotten this packet
                 player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                     if (!isActive) player.packetStateData.setSlowedByUsingItem(false);
+                    // This can start it again for them too, without a packet back
+                    else player.packetStateData.ticksUntilUseReset = 0;
                     startedUse.run();
                 });
 
@@ -225,6 +227,11 @@ public class PacketSelfMetadataListener extends PacketListenerAbstract {
 
                         if (isActive) {
                             player.packetStateData.setItemInUseHand(isOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+                            // NoSlow saw them stop in the meantime. If they stopped before they got this it started it again, if not it did nothing
+                            if (player.packetStateData.ticksUntilUseReset > 0) {
+                                player.packetStateData.ticksUntilUseReset = 0;
+                                player.packetStateData.mayHaveStoppedUsing = true;
+                            }
                         }
                     }
                 });
