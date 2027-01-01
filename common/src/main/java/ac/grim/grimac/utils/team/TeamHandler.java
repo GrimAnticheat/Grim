@@ -8,8 +8,6 @@ import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import lombok.Getter;
-import lombok.Setter;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,8 +20,6 @@ public class TeamHandler extends GrimProcessor implements PreViaPacketSendListen
     private final Map<String, EntityTeam> entityTeams = new Object2ObjectOpenHashMap<>();
     private final Map<String, EntityTeam> entityToTeam = new Object2ObjectOpenHashMap<>();
 
-    private @Getter @Setter @Nullable EntityTeam playerTeam = null;
-
     public TeamHandler(GrimPlayer player) {
         super(player);
     }
@@ -32,11 +28,22 @@ public class TeamHandler extends GrimProcessor implements PreViaPacketSendListen
         entityToTeam.put(entityTeamRepresentation, team);
     }
 
-    public void removeEntityFromTeam(String entityTeamRepresentation) {
-        entityToTeam.remove(entityTeamRepresentation);
+    // They might be in another team already
+    public void removeEntityFromTeam(String entityTeamRepresentation, EntityTeam team) {
+        entityToTeam.remove(entityTeamRepresentation, team);
     }
 
-    public EntityTeam getEntityTeam(PacketEntity entity) {
+    public void removeAllEntitiesFromTeam(EntityTeam team) {
+        entityToTeam.values().removeIf(team::equals);
+    }
+
+    public @Nullable EntityTeam getPlayerTeam() {
+        return entityToTeam.get(player.user.getName());
+    }
+
+    public @Nullable EntityTeam getEntityTeam(PacketEntity entity) {
+        if (entity.profileName != null) return entityToTeam.get(entity.profileName);
+
         // TODO in what cases is UUID null in 1.9+?
         final UUID uuid = entity.getUuid();
         return uuid == null ? null : entityToTeam.get(uuid.toString());
@@ -49,11 +56,8 @@ public class TeamHandler extends GrimProcessor implements PreViaPacketSendListen
             final String teamName = teams.getTeamName();
             player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
                 EntityTeam entityTeam = switch (teams.getTeamMode()) {
-                    case CREATE -> {
-                        var newTeam = new EntityTeam(player, teamName);
-                        entityTeams.put(teamName, newTeam);
-                        yield newTeam;
-                    }
+                    // The client keeps the team and its members if it already exists
+                    case CREATE -> entityTeams.computeIfAbsent(teamName, name -> new EntityTeam(player, name));
                     case REMOVE -> entityTeams.remove(teamName);
                     default -> entityTeams.get(teamName);
                 };
