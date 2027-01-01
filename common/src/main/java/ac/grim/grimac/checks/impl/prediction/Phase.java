@@ -25,6 +25,11 @@ public class Phase extends Check implements PostPredictionListener {
         oldBB = player.boundingBox;
     }
 
+    // The client interpolates vehicles through blocks
+    public void setStart(SimpleCollisionBox box) {
+        oldBB = box;
+    }
+
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
         if (!player.getSetbackTeleportUtil().blockOffsets && !predictionComplete.getData().isTeleport() && predictionComplete.isChecked()) { // Not falling through world

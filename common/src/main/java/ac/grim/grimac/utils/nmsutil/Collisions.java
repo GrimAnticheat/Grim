@@ -116,6 +116,9 @@ public final class Collisions {
         int zeroCount = (desiredX == 0 ? 1 : 0) + (desiredY == 0 ? 1 : 0) + (desiredZ == 0 ? 1 : 0);
 
         for (List<Axis> order : (data != null && data.isZeroPointZeroThree() ? allAxisCombinations : nonStupidityCombinations)) {
+            // There's nothing to compare a hidden movement with, the client takes the longer way first
+            if (player.vehicleData.isMovementHidden && (order.get(1) == Axis.Z) != Math.abs(desiredX) < Math.abs(desiredZ)) continue;
+
             Vector3dm collisionResult = collideBoundingBoxLegacy(new Vector3dm(desiredX, desiredY, desiredZ), player.boundingBox, desiredMovementCollisionBoxes, order);
 
             // While running up stairs and holding space, the player activates the "lastOnGround" part without otherwise being able to step

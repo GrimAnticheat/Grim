@@ -3,6 +3,7 @@ package ac.grim.grimac.utils.nmsutil;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.MainSupportingBlockData;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.math.VectorUtils;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
@@ -14,17 +15,21 @@ import org.jetbrains.annotations.Nullable;
 @UtilityClass
 public class MainSupportingBlockPosFinder {
     public @NotNull MainSupportingBlockData findMainSupportingBlockPos(GrimPlayer player, MainSupportingBlockData lastSupportingBlock, Vector3d lastMovement, SimpleCollisionBox maxPose, boolean isOnGround) {
+        return findMainSupportingBlockPos(player, new Vector3dm(player.x, player.y, player.z), lastSupportingBlock, lastMovement, maxPose, isOnGround);
+    }
+
+    public @NotNull MainSupportingBlockData findMainSupportingBlockPos(GrimPlayer player, Vector3dm position, MainSupportingBlockData lastSupportingBlock, Vector3d lastMovement, SimpleCollisionBox maxPose, boolean isOnGround) {
         if (!isOnGround) {
             return MainSupportingBlockData.AIR_OFF_GROUND;
         }
 
         SimpleCollisionBox slightlyBelowPlayer = new SimpleCollisionBox(maxPose.minX, maxPose.minY - 1.0E-6D, maxPose.minZ, maxPose.maxX, maxPose.minY, maxPose.maxZ);
 
-        Vector3i supportingBlock = findSupportingBlock(player, slightlyBelowPlayer);
+        Vector3i supportingBlock = findSupportingBlock(player, position, slightlyBelowPlayer);
         if (supportingBlock == null && !lastSupportingBlock.lastOnGroundAndNoBlock()) {
             if (lastMovement != null) {
                 SimpleCollisionBox aabb2 = slightlyBelowPlayer.offset(-lastMovement.x, 0.0D, -lastMovement.z);
-                return new MainSupportingBlockData(findSupportingBlock(player, aabb2), true);
+                return new MainSupportingBlockData(findSupportingBlock(player, position, aabb2), true);
             }
         } else {
             return new MainSupportingBlockData(supportingBlock, true);
@@ -33,10 +38,10 @@ public class MainSupportingBlockPosFinder {
         return MainSupportingBlockData.AIR_ON_GROUND;
     }
 
-    private @Nullable Vector3i findSupportingBlock(@NotNull GrimPlayer player, @NotNull SimpleCollisionBox searchBox) {
-        double playerX = player.x;
-        double playerY = player.y;
-        double playerZ = player.z;
+    private @Nullable Vector3i findSupportingBlock(@NotNull GrimPlayer player, @NotNull Vector3dm position, @NotNull SimpleCollisionBox searchBox) {
+        double playerX = position.getX();
+        double playerY = position.getY();
+        double playerZ = position.getZ();
 
         class Data {
             private int x, y, z;

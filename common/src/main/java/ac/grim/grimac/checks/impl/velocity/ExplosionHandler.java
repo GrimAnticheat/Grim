@@ -61,7 +61,8 @@ public class ExplosionHandler extends Check implements PacketSendListener, PostP
                 this.handleBlockExplosions(explosion);
             }
 
-            Vector3d velocity = explosion.getKnockback();
+            // This only pushes the player, not what they ride
+            Vector3d velocity = player.compensatedEntities.serverPlayerVehicle == null ? explosion.getKnockback() : null;
             if (velocity != null && (velocity.x != 0 || velocity.y != 0 || velocity.z != 0)) {
                 velocity = VectorPrecisionConverter.convertExplosion(player.getClientVersion(), velocity);
                 // No need to spam transactions

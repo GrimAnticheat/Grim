@@ -48,6 +48,11 @@ public final class AmbiguousStartImmediatelyInterpolation implements EntityInter
     }
 
     @Override
+    public boolean hasStepsLeft() {
+        return immediate.hasStepsLeft() || queued.hasStepsLeft();
+    }
+
+    @Override
     public boolean tickUncertain() {
         boolean immediateMoved = immediate.tickUncertain();
         boolean queuedMoved = queued.tickUncertain();

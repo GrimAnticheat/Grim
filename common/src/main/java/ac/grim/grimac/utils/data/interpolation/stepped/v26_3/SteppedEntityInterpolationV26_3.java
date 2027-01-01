@@ -155,6 +155,11 @@ public final class SteppedEntityInterpolationV26_3 implements EntityInterpolatio
     }
 
     @Override
+    public boolean hasStepsLeft() {
+        return state.hasSteps();
+    }
+
+    @Override
     public boolean tickUncertain() {
         // Skipped ticks already keep the lower bound in place, which allows for no ticks at all
         return tick(false);

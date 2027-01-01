@@ -398,7 +398,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             }
 
             Vector3d position = teleportPos.second();
-            if (position.getX() == x && position.getY() == y && position.getZ() == z) {
+            // 1.21.2+ clients stay where they are if it's this close
+            double maxDistance = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) ? 1.0E-5F : 0;
+            if (position.distance(new Vector3d(x, y, z)) <= maxDistance) {
                 player.vehicleData.vehicleTeleports.poll();
 
                 return true;

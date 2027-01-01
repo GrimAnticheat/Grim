@@ -779,6 +779,11 @@ public final class SteppedEntityInterpolationV26_4 implements EntityInterpolatio
     }
 
     @Override
+    public boolean hasStepsLeft() {
+        return pendingCount != 0 || curr.clockCount != 1 || curr.mayActiveTicks[0] > 0.0F;
+    }
+
+    @Override
     public boolean tickUncertain() {
         if (isCompletelyIdle()) {
             carryPeakWeight = 0.0;
