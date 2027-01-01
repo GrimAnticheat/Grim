@@ -658,6 +658,12 @@ public class PredictionEngine {
                     maxVector.setY(player.uncertaintyHandler.thisTickSlimeBlockUncertainty);
                 }
                 if (minVector.getY() > 0) minVector.setY(0);
+                // With slow falling the client keeps bouncing while it stands on the block, and on the way up it gets full gravity.
+                // So it can step off falling faster than slow falling alone would allow
+                if (player.compensatedEntities.getSlowFallingAmplifier().isPresent()) {
+                    double gravity = player.compensatedEntities.self.getAttributeValue(Attributes.GRAVITY);
+                    minVector.setY(Math.min(minVector.getY(), -gravity * BlockProperties.getModifiedAirDrag(0.98F, player)));
+                }
             }
         }
 
