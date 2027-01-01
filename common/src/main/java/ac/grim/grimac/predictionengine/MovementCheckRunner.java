@@ -110,6 +110,7 @@ public class MovementCheckRunner extends GrimProcessor {
     }
 
     private void handleTeleport(PositionUpdate update) {
+        player.uncertaintyHandler.afterTravel = new EntityPush();
         player.lastX = player.x;
         player.lastY = player.y;
         player.lastZ = player.z;

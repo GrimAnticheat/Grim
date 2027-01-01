@@ -65,8 +65,10 @@ public class UncertaintyHandler {
     public boolean lastMovementWasUnknown003VectorReset = false;
     // Handles 0.03 vertical false where actual velocity is greater than predicted because of previous lenience
     public boolean wasZeroPointThreeVertically = false;
-    // How many entities are within 0.5 blocks of the player's bounding box that are pushable?
-    public final EvictingQueue<Integer> collidingEntities = new EvictingQueue<>(3);
+    // Remote entities can tick on either side of the local player's travel.
+    public EntityPush beforeTravel = new EntityPush();
+    public EntityPush afterTravel = new EntityPush();
+    public EntityPush previousAfterTravel = new EntityPush();
     // How many entities are within 0.5 blocks of the player's bounding box? Should only exclude entities in spectator
     public final EvictingQueue<Integer> riptideEntities = new EvictingQueue<>(3);
     // Fishing rod pulling is another method of adding to a player's velocity
@@ -112,10 +114,12 @@ public class UncertaintyHandler {
         tick();
 
         this.riptideEntities.add(0);
-        this.collidingEntities.add(0);
     }
 
     public void tick() {
+        previousAfterTravel = afterTravel;
+        beforeTravel = new EntityPush();
+        afterTravel = new EntityPush();
         pistonX.add(0d);
         pistonY.add(0d);
         pistonZ.add(0d);

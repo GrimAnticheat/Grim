@@ -558,8 +558,6 @@ public class PredictionEngine {
     }
 
     public Vector3dm handleStartingVelocityUncertainty(GrimPlayer player, VectorData vector, Vector3dm targetVec) {
-        double avgColliding = Collections.max(player.uncertaintyHandler.collidingEntities);
-
         double additionHorizontal = player.uncertaintyHandler.getOffsetHorizontal(vector);
         double additionVertical = player.uncertaintyHandler.getVerticalOffset(vector);
 
@@ -597,13 +595,7 @@ public class PredictionEngine {
         double horizontalFluid = player.pointThreeEstimator.getHorizontalFluidPushingUncertainty(vector);
         additionHorizontal += horizontalFluid;
 
-        // Be somewhat careful as there is an antikb (for horizontal) that relies on this lenience
-        // 0.03 was falsing when colliding with https://i.imgur.com/7obfxG6.png
-        // 0.065 was causing issues with fast moving dolphins
-        // 0.075 seems safe?
-        //
-        // Be somewhat careful as there is an antikb (for horizontal) that relies on this lenience
-        Vector3dm uncertainty = new Vector3dm(avgColliding * 0.08, additionVertical, avgColliding * 0.08);
+        Vector3dm uncertainty = new Vector3dm(0, additionVertical, 0);
 
         Vector3dm min = new Vector3dm(player.uncertaintyHandler.xNegativeUncertainty - additionHorizontal, -bonusY + player.uncertaintyHandler.yNegativeUncertainty, player.uncertaintyHandler.zNegativeUncertainty - additionHorizontal);
         Vector3dm max = new Vector3dm(player.uncertaintyHandler.xPositiveUncertainty + additionHorizontal, bonusY + player.uncertaintyHandler.yPositiveUncertainty, player.uncertaintyHandler.zPositiveUncertainty + additionHorizontal);
@@ -794,7 +786,11 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
-        return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+        if (player.inVehicle()) return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
+        Vector3dm current = player.uncertaintyHandler.beforeTravel.closest(targetVec, minVector, maxVector);
+        if (player.uncertaintyHandler.previousAfterTravel.isEmpty()) return current;
+        Vector3dm previous = player.uncertaintyHandler.previousAfterTravel.closest(targetVec, minVector, maxVector);
+        return previous.distanceSquared(targetVec) < current.distanceSquared(targetVec) ? previous : current;
     }
 
     public void endOfTick(GrimPlayer player, double d) {
