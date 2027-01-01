@@ -9,8 +9,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.*;
 import java.util.Objects;
@@ -36,7 +35,7 @@ public class BukkitPacketLoopScheduler extends BasicPacketLoopScheduler {
         schedule.accept((Player) player.getNative(), handle);
     }
 
-    protected static @NonNull Object createPacket(Runnable task) {
+    protected static @NotNull Object createPacket(Runnable task) {
         class Holder {
             private static final @NotNull Class<?> Packet = Objects.requireNonNull(ReflectionUtils.getClass("net.minecraft.network.protocol.Packet"), "Packet");
         }
@@ -54,7 +53,7 @@ public class BukkitPacketLoopScheduler extends BasicPacketLoopScheduler {
         });
     }
 
-    private static @Nullable Object invokeDefaults(@NonNull Object proxy, @NonNull Method method, Object @NonNull [] args) throws Throwable {
+    private static @Nullable Object invokeDefaults(@NotNull Object proxy, @NotNull Method method, Object @NotNull [] args) throws Throwable {
         if (method.isDefault()) { // default methods declared in interface
             return InvocationHandler.invokeDefault(proxy, method, args);
         } else if (method.getDeclaringClass() == Object.class) {
