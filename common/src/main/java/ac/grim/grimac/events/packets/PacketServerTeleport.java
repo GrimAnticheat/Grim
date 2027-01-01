@@ -108,10 +108,13 @@ public class PacketServerTeleport extends PacketListenerAbstract {
 
             // 1.21.2+ client ignore teleports if player is inside vehicle, ABSOLUTE CINEMA MOJANG
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_2) && player.compensatedEntities.serverPlayerVehicle != null) {
-                Vector3d pos = player.getSetbackTeleportUtil().lastKnownGoodPosition.getPos();
-                posX = pos.getX();
-                posY = pos.getY();
-                posZ = pos.getZ();
+                // lastKnownGoodPosition is null before the player has spawned
+                if (player.getSetbackTeleportUtil().lastKnownGoodPosition != null) {
+                    Vector3d pos = player.getSetbackTeleportUtil().lastKnownGoodPosition.getPos();
+                    posX = pos.getX();
+                    posY = pos.getY();
+                    posZ = pos.getZ();
+                }
             }
 
             player.sendTransaction();
