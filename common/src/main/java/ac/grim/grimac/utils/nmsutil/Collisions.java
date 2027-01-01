@@ -12,6 +12,7 @@ import ac.grim.grimac.utils.chunks.Column;
 import ac.grim.grimac.utils.collisions.CollisionData;
 import ac.grim.grimac.utils.collisions.datatypes.CollisionBox;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.SetBackData;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
@@ -127,7 +128,9 @@ public final class Collisions {
             // If not, just return the collisions without stepping up that we calculated earlier
 
             // At high ping, if you get setback, then you can reach the ground in time. When you are teleported back up by the setback, the game allows you to step up legitimately. By disallowing stepping we prevent a step exploit.
-            final boolean disallowStepping = player.getSetbackTeleportUtil().getRequiredSetBack() != null && player.getSetbackTeleportUtil().getRequiredSetBack().getTicksComplete() == 1;
+            // The server's own teleports are in there too, someone standing on a block can step right after one of those
+            final SetBackData setback = player.getSetbackTeleportUtil().getRequiredSetBack();
+            final boolean disallowStepping = setback != null && setback.getTicksComplete() == 1 && !(setback.isPlugin() && canStepAfterTeleport(player, clientVelY));
             if (!disallowStepping && stepUpHeight > 0.0F && movingIntoGround && (collisionResult.getX() != desiredX || collisionResult.getZ() != desiredZ)) {
                 player.uncertaintyHandler.isStepMovement = true;
                 // 1.21 significantly refactored this
@@ -372,6 +375,13 @@ public final class Collisions {
         }
 
         return new Vector3dm(x, y, z);
+    }
+
+    // A teleport takes the vertical speed away, so a client it caught in the air doesn't step until the next tick
+    private static boolean canStepAfterTeleport(GrimPlayer player, double clientVelY) {
+        SimpleCollisionBox below = player.boundingBox.copy().expandMin(0, -1.0E-5F, 0);
+        below.maxY = player.boundingBox.minY;
+        return (player.lastOnGround || clientVelY < 0) && !isEmpty(player, below);
     }
 
     public static boolean isEmpty(GrimPlayer player, SimpleCollisionBox playerBB) {
