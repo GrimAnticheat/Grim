@@ -23,6 +23,7 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
     protected long clockDrift;
 
     protected boolean hasGottenMovementAfterTransaction = false;
+    private boolean countedMovement = false;
 
     // Proof for this timer check
     // https://i.imgur.com/Hk2Wb6c.png
@@ -63,8 +64,16 @@ public class Timer extends Check implements PrePredictionPacketReceiveListener {
             hasGottenMovementAfterTransaction = false;
         }
 
+        // Since 1.21.2 a tick is their movement or, without one, the tick end. The other checks never see a movement
+        // that got cancelled, so for them it's the tick end then, but here that would be the same tick again
+        if (countedMovement && event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END) {
+            countedMovement = false;
+            return;
+        }
+
         if (!shouldCountPacketForTimer(event.getPacketType())) return;
 
+        countedMovement = event.getPacketType() != PacketType.Play.Client.CLIENT_TICK_END;
         hasGottenMovementAfterTransaction = true;
         timerBalanceRealTime += 50e6;
 

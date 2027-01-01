@@ -6,6 +6,8 @@ import ac.grim.grimac.api.storage.verbose.VerboseBuf;
 import ac.grim.grimac.checks.Check;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.impl.badpackets.BadPacketsD;
+import ac.grim.grimac.checks.impl.packetorder.PacketOrderProcessor;
+import ac.grim.grimac.checks.impl.timer.Timer;
 import ac.grim.grimac.checks.type.PacketReceiveListener;
 import ac.grim.grimac.checks.type.PrePredictionPacketReceiveListener;
 import ac.grim.grimac.manager.CheckManager;
@@ -18,6 +20,7 @@ import ac.grim.grimac.utils.anticheat.update.RotationUpdate;
 import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.RotationData;
 import ac.grim.grimac.utils.data.VehicleData;
+import ac.grim.grimac.utils.latency.CompensatedCameraEntity;
 import ac.grim.grimac.utils.math.Vector3dm;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.PacketEventsAPI;
@@ -25,9 +28,12 @@ import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.world.Location;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientEntityAction;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,14 +117,19 @@ class CheckManagerListenerTest {
     }
 
     private PacketReceiveEvent move(boolean hasPosition, double x, float pitch) {
+        return receive(hasPosition ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION : PacketType.Play.Client.PLAYER_ROTATION,
+                new WrapperPlayClientPlayerFlying(hasPosition, true, false, new Location(x, 0, 0, 60, pitch)));
+    }
+
+    private PacketReceiveEvent receive(PacketTypeCommon type, PacketWrapper<?> wrapper) {
         PacketReceiveEvent event = mock(PacketReceiveEvent.class);
         when(event.getUser()).thenReturn(user);
         when(event.getConnectionState()).thenReturn(ConnectionState.PLAY);
         when(event.getServerVersion()).thenReturn(ServerVersion.V_26_3);
-        when(event.getPacketType()).thenReturn(hasPosition ? PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION : PacketType.Play.Client.PLAYER_ROTATION);
+        when(event.getPacketType()).thenReturn(type);
         when(event.getLastUsedWrapper()).thenCallRealMethod();
         doCallRealMethod().when(event).setLastUsedWrapper(any());
-        event.setLastUsedWrapper(new WrapperPlayClientPlayerFlying(hasPosition, true, false, new Location(x, 0, 0, 60, pitch)));
+        event.setLastUsedWrapper(wrapper);
         doCallRealMethod().when(event).setCancelled(anyBoolean());
         when(event.isCancelled()).thenCallRealMethod();
         new CheckManagerListener().onPacketReceive(event);
@@ -190,6 +201,37 @@ class CheckManagerListenerTest {
         assertTrue(move(true, 1, 91).isCancelled());
         verify(check, never()).flag(any(Verbose.Writer.class));
         verify(player, never()).onPacketCancel();
+    }
+
+    // Since 1.21.2 a tick is their movement or, without one, the tick end. Timer counts a movement it cancels, everything
+    // that comes after it only gets the tick end
+    @Test
+    void cancelledMovementAndItsTickEndAreOneTick() throws ReflectiveOperationException {
+        when(player.getClientVersion()).thenReturn(ClientVersion.V_1_21_4);
+        CompensatedCameraEntity camera = mock(CompensatedCameraEntity.class);
+        when(camera.isSelf()).thenReturn(true);
+        set(GrimPlayer.class, player, "cameraEntity", camera);
+
+        Timer timer = mock(Timer.class, CALLS_REAL_METHODS);
+        set(GrimProcessor.class, timer, "player", player);
+        doAnswer(call -> {
+            call.<PacketReceiveEvent>getArgument(0).setCancelled(true);
+            return null;
+        }).when(timer).doCheck(any());
+        PacketOrderProcessor order = new PacketOrderProcessor(player);
+        set(CheckManager.class, manager, "prePredictionPacketReceiveListeners", new PrePredictionPacketReceiveListener[]{timer});
+        set(CheckManager.class, manager, "packetReceiveListeners", new PacketReceiveListener[]{order});
+
+        receive(PacketType.Play.Client.ENTITY_ACTION, new WrapperPlayClientEntityAction(0, WrapperPlayClientEntityAction.Action.START_SPRINTING, 0));
+        assertTrue(order.isSprinting());
+        assertTrue(move(true, 1, 0).isCancelled());
+        receive(PacketType.Play.Client.CLIENT_TICK_END, null);
+        verify(timer).doCheck(any());
+        assertFalse(order.isSprinting());
+
+        // Standing still is a tick of its own
+        receive(PacketType.Play.Client.CLIENT_TICK_END, null);
+        verify(timer, times(2)).doCheck(any());
     }
 
     // The two packets of one tick can get here any time apart
