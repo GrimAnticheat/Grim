@@ -6,6 +6,7 @@ import ac.grim.grimac.checks.impl.elytra.ElytraFrequency;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.chunks.ChunkSectionCache;
 import ac.grim.grimac.utils.data.KnownInput;
+import ac.grim.grimac.utils.data.PacketStateData;
 import ac.grim.grimac.utils.data.SprintingState;
 import ac.grim.grimac.utils.data.TrackerData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntitySelf;
@@ -203,6 +204,8 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
                         player.lastSprintingForSpeed = false;
                     }
                 }
+
+                player.packetStateData.loadingTicksLeft = PacketStateData.MAX_LOADING_TICKS;
 
                 player.checkManager.get(BadPacketsE.class).handleRespawn(); // Reminder ticks reset
                 player.checkManager.get(BadPacketsG.class).handleRespawn();

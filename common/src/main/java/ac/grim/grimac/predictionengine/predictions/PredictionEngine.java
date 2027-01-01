@@ -6,6 +6,7 @@ import ac.grim.grimac.predictionengine.movementtick.MovementTickerPlayer;
 import ac.grim.grimac.predictionengine.predictions.input.Input;
 import ac.grim.grimac.predictionengine.predictions.input.InputTransformer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.EntityPush;
 import ac.grim.grimac.utils.data.IndexedVector3d;
 import ac.grim.grimac.utils.data.KnownInput;
 import ac.grim.grimac.utils.data.Triple;
@@ -226,6 +227,8 @@ public class PredictionEngine {
         if (testX == outputVel.getX()) { // the player didn't have X collision, don't ruin offset by collision epsilon
             testPrimaryPushMovement.setX(testPrimaryPushMovement.getX() - xAdditional);
             outputVel.setX(outputVel.getX() - xAdditional);
+        } else if (couldHavePassedWall(primaryPushMovement.getX(), clientVelAfterInput.possibleMovement.minX, clientVelAfterInput.possibleMovement.maxX)) {
+            primaryPushMovement.setX(0);
         }
 
         if (testY == outputVel.getY()) { // the player didn't have Y collision, don't ruin offset by collision epsilon
@@ -236,9 +239,15 @@ public class PredictionEngine {
         if (testZ == outputVel.getZ()) { // the player didn't have Z collision, don't ruin offset by collision epsilon
             testPrimaryPushMovement.setZ(testPrimaryPushMovement.getZ() - zAdditional);
             outputVel.setZ(outputVel.getZ() - zAdditional);
+        } else if (couldHavePassedWall(primaryPushMovement.getZ(), clientVelAfterInput.possibleMovement.minZ, clientVelAfterInput.possibleMovement.maxZ)) {
+            primaryPushMovement.setZ(0);
         }
 
         return new Triple<>(testPrimaryPushMovement, outputVel, primaryPushMovement);
+    }
+
+    private static boolean couldHavePassedWall(double movement, double min, double max) {
+        return movement > 0 ? max > movement : min < movement;
     }
 
     // 0.03 has some quite bad interactions with velocity + explosions (one extremely stupid line of code... thanks mojang)
@@ -442,10 +451,13 @@ public class PredictionEngine {
         boolean stuckOnEdge = player.uncertaintyHandler.stuckOnEdge.hasOccurredSince(2);
         Set<VectorData> vectors = stupidVectors && stuckOnEdge ? new HashSet<>(velocities) : velocities;
         for (VectorData vector : vectors) {
+            vector.entityPush = player.uncertaintyHandler.entityPush.round(vector.vector, minimumMovement, stupidVectors);
+
             if (stupidVectors) {
                 if (Collisions.getHorizontalDistanceSqr(vector.vector) < 9.0E-6) {
                     if (stuckOnEdge) {
                         VectorData edgeVector = vector.returnNewModified(vector.vector.clone(), vector.vectorType);
+                        edgeVector.entityPush = player.uncertaintyHandler.entityPush;
                         if (Math.abs(edgeVector.vector.getY()) < minimumMovement) {
                             edgeVector.vector.setY(0D);
                         }
@@ -558,8 +570,6 @@ public class PredictionEngine {
     }
 
     public Vector3dm handleStartingVelocityUncertainty(GrimPlayer player, VectorData vector, Vector3dm targetVec) {
-        double avgColliding = Collections.max(player.uncertaintyHandler.collidingEntities);
-
         double additionHorizontal = player.uncertaintyHandler.getOffsetHorizontal(vector);
         double additionVertical = player.uncertaintyHandler.getVerticalOffset(vector);
 
@@ -598,15 +608,11 @@ public class PredictionEngine {
         additionHorizontal += horizontalFluid;
 
         // Be somewhat careful as there is an antikb (for horizontal) that relies on this lenience
-        // 0.03 was falsing when colliding with https://i.imgur.com/7obfxG6.png
-        // 0.065 was causing issues with fast moving dolphins
-        // 0.075 seems safe?
-        //
-        // Be somewhat careful as there is an antikb (for horizontal) that relies on this lenience
-        Vector3dm uncertainty = new Vector3dm(avgColliding * 0.08, additionVertical, avgColliding * 0.08);
+        EntityPush push = vector.getEntityPush(player);
+        Vector3dm uncertainty = new Vector3dm(0, additionVertical, 0);
 
-        Vector3dm min = new Vector3dm(player.uncertaintyHandler.xNegativeUncertainty - additionHorizontal, -bonusY + player.uncertaintyHandler.yNegativeUncertainty, player.uncertaintyHandler.zNegativeUncertainty - additionHorizontal);
-        Vector3dm max = new Vector3dm(player.uncertaintyHandler.xPositiveUncertainty + additionHorizontal, bonusY + player.uncertaintyHandler.yPositiveUncertainty, player.uncertaintyHandler.zPositiveUncertainty + additionHorizontal);
+        Vector3dm min = new Vector3dm(player.uncertaintyHandler.xNegativeUncertainty - additionHorizontal + push.minX(), -bonusY + player.uncertaintyHandler.yNegativeUncertainty, player.uncertaintyHandler.zNegativeUncertainty - additionHorizontal + push.minZ());
+        Vector3dm max = new Vector3dm(player.uncertaintyHandler.xPositiveUncertainty + additionHorizontal + push.maxX(), bonusY + player.uncertaintyHandler.yPositiveUncertainty, player.uncertaintyHandler.zPositiveUncertainty + additionHorizontal + push.maxZ());
 
         // Stuck speed resets velocity every tick, so hidden ticks only move by scaled gravity
         if (player.uncertaintyHandler.isCertainlyStuckVertically(vector) && !player.lastOnGround && !player.uncertaintyHandler.onGroundUncertain && !player.uncertaintyHandler.lastPacketWasGroundPacket) {
@@ -794,6 +800,8 @@ public class PredictionEngine {
             minVector.setZ(Math.min(minVector.getZ() - pistonZ, pistonZ));
             maxVector.setZ(Math.max(maxVector.getZ() + pistonZ, pistonZ));
         }
+
+        vector.possibleMovement = new SimpleCollisionBox(minVector, maxVector);
         return VectorUtils.cutBoxToVector(targetVec, minVector, maxVector);
     }
 

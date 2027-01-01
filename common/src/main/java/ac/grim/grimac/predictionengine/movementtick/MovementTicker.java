@@ -6,6 +6,7 @@ import ac.grim.grimac.predictionengine.blockeffects.PotentSulfurGeyser;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
+import ac.grim.grimac.utils.data.EntityPush;
 import ac.grim.grimac.utils.data.VectorData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.data.packetentity.PacketEntityStrider;
@@ -34,6 +35,7 @@ import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.google.common.collect.Iterables;
 import com.viaversion.viaversion.api.Via;
 import lombok.RequiredArgsConstructor;
 
@@ -42,9 +44,15 @@ import java.util.Set;
 
 @RequiredArgsConstructor
 public class MovementTicker {
+    private static final double MINIMUM_CURRENT = 0.0045000000000000005;
+
     public final GrimPlayer player;
 
     public static void handleEntityCollisions(GrimPlayer player) {
+        handleEntityCollisions(player, player.x, player.y, player.z);
+    }
+
+    public static void handleEntityCollisions(GrimPlayer player, double x, double y, double z) {
         // 1.7 and 1.8 do not have player collision
         final boolean serverSupported = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_9);
         boolean hasEntityPushing = !(player.getClientVersion().isOlderThan(ClientVersion.V_1_9)
@@ -53,6 +61,7 @@ public class MovementTicker {
                 && (!ViaVersionUtil.isAvailable || Via.getConfig().isPreventCollision())));
         if (!hasEntityPushing) return;
 
+        EntityPush push = EntityPush.NONE;
         int possibleCollidingEntities = 0;
         int possibleRiptideEntities = 0;
 
@@ -60,13 +69,12 @@ public class MovementTicker {
         if (!player.inVehicle() && player.gamemode != GameMode.SPECTATOR) {
             // Calculate the offset of the player to colliding other stuff
             SimpleCollisionBox playerBox = GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.lastX, player.lastY, player.lastZ, 0.6f, 1.8f);
-            playerBox.encompass(GetBoundingBox.getBoundingBoxFromPosAndSize(player, player.x, player.y, player.z, 0.6f, 1.8f).expand(player.getMovementThreshold()));
+            playerBox.encompass(GetBoundingBox.getBoundingBoxFromPosAndSize(player, x, y, z, 0.6f, 1.8f).expand(player.getMovementThreshold()));
             playerBox.expand(0.2);
 
             final TeamHandler teamHandler = player.checkManager.get(TeamHandler.class);
             final EntityTeam playerTeam = teamHandler != null ? teamHandler.getPlayerTeam() : null;
-            for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
-                // TODO actually handle entity collisions instead of this awfulness
+            for (PacketEntity entity : Iterables.concat(player.compensatedEntities.entityMap.values(), player.compensatedEntities.removedEntities)) {
                 SimpleCollisionBox entityBox = entity.getPossibleCollisionBoxes();
                 if (!playerBox.isCollided(entityBox)) continue;
 
@@ -82,7 +90,12 @@ public class MovementTicker {
                 }
 
                 possibleCollidingEntities++;
+                push = push.add(EntityPush.from(player, entity));
             }
+        }
+
+        if (possibleCollidingEntities > 0) {
+            push = push.add(getWeakCurrentPush(player));
         }
 
         if (player.isGliding && possibleCollidingEntities > 0) {
@@ -90,10 +103,27 @@ public class MovementTicker {
             // This can likely be reduced but whatever, I don't see this as too much of a problem
             player.uncertaintyHandler.yNegativeUncertainty -= 0.05;
             player.uncertaintyHandler.yPositiveUncertainty += 0.05;
+            push = push.expand(push.length() * 0.1);
         }
 
         player.uncertaintyHandler.riptideEntities.add(possibleRiptideEntities);
-        player.uncertaintyHandler.collidingEntities.add(possibleCollidingEntities);
+        player.uncertaintyHandler.entityPush = push.add(player.uncertaintyHandler.carriedEntityPush);
+        player.uncertaintyHandler.carriedEntityPush = EntityPush.NONE;
+    }
+
+    private static EntityPush getWeakCurrentPush(GrimPlayer player) {
+        Vector3dm current = player.baseTickWaterPushing;
+        double length = current.length();
+        if (length == 0 || length >= MINIMUM_CURRENT || player.getClientVersion().isOlderThan(ClientVersion.V_1_13)) {
+            return EntityPush.NONE;
+        }
+
+        boolean strengthened = Math.abs(player.baseTickApplied.getX()) > Math.abs(current.getX())
+                || Math.abs(player.baseTickApplied.getZ()) > Math.abs(current.getZ());
+        Vector3dm missing = current.clone().multiply((strengthened ? -1 : 1) * (MINIMUM_CURRENT / length - 1));
+        player.uncertaintyHandler.yNegativeUncertainty += Math.min(0, missing.getY());
+        player.uncertaintyHandler.yPositiveUncertainty += Math.max(0, missing.getY());
+        return EntityPush.between(missing);
     }
 
     private boolean isHorizontalCollisionSoft(Vector3dm collide) {

@@ -6,6 +6,7 @@ import ac.grim.grimac.checks.impl.prediction.Phase;
 import ac.grim.grimac.checks.impl.vehicle.VehicleC;
 import ac.grim.grimac.manager.SetbackTeleportUtil;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.movementtick.MovementTicker;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerCamel;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerHappyGhast;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerHorse;
@@ -110,6 +111,11 @@ public class MovementCheckRunner extends GrimProcessor {
     }
 
     private void handleTeleport(PositionUpdate update) {
+        if (!player.inVehicle() && update.getTeleportData() != null) {
+            MovementTicker.handleEntityCollisions(player, player.lastX, player.lastY, player.lastZ);
+            player.uncertaintyHandler.carriedEntityPush = player.uncertaintyHandler.entityPush;
+        }
+
         player.lastX = player.x;
         player.lastY = player.y;
         player.lastZ = player.z;

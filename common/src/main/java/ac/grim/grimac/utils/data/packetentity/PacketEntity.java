@@ -243,6 +243,10 @@ public class PacketEntity extends TypedPacketEntity {
         return interpolation.position();
     }
 
+    public SimpleCollisionBox getNextPossibleLocationBoxes() {
+        return interpolation.nextPosition();
+    }
+
     public SimpleCollisionBox getPossibleCollisionBoxes() {
         return interpolation.hitbox(player, this);
     }
