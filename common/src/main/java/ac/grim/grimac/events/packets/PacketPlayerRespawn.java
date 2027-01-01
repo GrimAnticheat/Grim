@@ -59,6 +59,10 @@ public class PacketPlayerRespawn extends PacketListenerAbstract {
     }
 
     private boolean hasFlag(WrapperPlayServerRespawn respawn, byte flag) {
+        // On 1.15 servers via keeps both
+        final ServerVersion server = PacketEvents.getAPI().getServerManager().getVersion();
+        if (server.isNewerThanOrEquals(ServerVersion.V_1_15) && server.isOlderThan(ServerVersion.V_1_16)) return true;
+
         // This packet was added in 1.16
         if (flag == KEEP_ATTRIBUTES) {
             // On versions older than 1.15, via does not keep all attributes.
