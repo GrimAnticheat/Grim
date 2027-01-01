@@ -1,10 +1,12 @@
 package ac.grim.grimac.utils.data;
 
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -15,6 +17,8 @@ public class VectorData {
     public Vector3dm vector;
     public @MonotonicNonNull Vector3dm input;
     public IndexedVector3d stuckSpeedMultiplier = StuckSpeed.NONE;
+    public @Nullable EntityPush entityPush;
+    public @MonotonicNonNull SimpleCollisionBox possibleMovement;
 
     @Getter
     private boolean isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isJump, isAttackSlow = false;
@@ -40,6 +44,7 @@ public class VectorData {
             isAttackSlow = lastVector.isAttackSlow;
             input = lastVector.input;
             stuckSpeedMultiplier = lastVector.stuckSpeedMultiplier;
+            entityPush = lastVector.entityPush;
         }
 
         addVectorType(vectorType);
@@ -59,6 +64,10 @@ public class VectorData {
         return new VectorData(newVec, this, type);
     }
 
+    public EntityPush getEntityPush(GrimPlayer player) {
+        return entityPush == null ? player.uncertaintyHandler.entityPush : entityPush;
+    }
+
     public boolean isSetbackKb(GrimPlayer player) {
         if (!isKnockback) {
             return false;
@@ -72,12 +81,12 @@ public class VectorData {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         VectorData that = (VectorData) o;
-        return isKnockback == that.isKnockback && firstBreadKb == that.firstBreadKb && isExplosion == that.isExplosion && firstBreadExplosion == that.firstBreadExplosion && isTrident == that.isTrident && isZeroPointZeroThree == that.isZeroPointZeroThree && isSwimHop == that.isSwimHop && isFlipSneaking == that.isFlipSneaking && isFlipItem == that.isFlipItem && isJump == that.isJump && isAttackSlow == that.isAttackSlow && vectorType == that.vectorType && Objects.equals(lastVector, that.lastVector) && Objects.equals(preUncertainty, that.preUncertainty) && Objects.equals(vector, that.vector) && Objects.equals(stuckSpeedMultiplier, that.stuckSpeedMultiplier);
+        return isKnockback == that.isKnockback && firstBreadKb == that.firstBreadKb && isExplosion == that.isExplosion && firstBreadExplosion == that.firstBreadExplosion && isTrident == that.isTrident && isZeroPointZeroThree == that.isZeroPointZeroThree && isSwimHop == that.isSwimHop && isFlipSneaking == that.isFlipSneaking && isFlipItem == that.isFlipItem && isJump == that.isJump && isAttackSlow == that.isAttackSlow && vectorType == that.vectorType && Objects.equals(lastVector, that.lastVector) && Objects.equals(preUncertainty, that.preUncertainty) && Objects.equals(vector, that.vector) && Objects.equals(stuckSpeedMultiplier, that.stuckSpeedMultiplier) && Objects.equals(entityPush, that.entityPush);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(vectorType, lastVector, preUncertainty, vector, stuckSpeedMultiplier, isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isJump, isAttackSlow);
+        return Objects.hash(vectorType, lastVector, preUncertainty, vector, stuckSpeedMultiplier, entityPush, isKnockback, firstBreadKb, isExplosion, firstBreadExplosion, isTrident, isZeroPointZeroThree, isSwimHop, isFlipSneaking, isFlipItem, isJump, isAttackSlow);
     }
 
     public void addVectorType(VectorType type) {

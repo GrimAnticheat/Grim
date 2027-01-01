@@ -6,6 +6,7 @@ import ac.grim.grimac.checks.impl.prediction.Phase;
 import ac.grim.grimac.checks.impl.vehicle.VehicleC;
 import ac.grim.grimac.manager.SetbackTeleportUtil;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.movementtick.MovementTicker;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerCamel;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerHappyGhast;
 import ac.grim.grimac.predictionengine.movementtick.MovementTickerHorse;
@@ -110,6 +111,11 @@ public class MovementCheckRunner extends GrimProcessor {
     }
 
     private void handleTeleport(PositionUpdate update) {
+        if (!player.inVehicle() && update.getTeleportData() != null) {
+            MovementTicker.handleEntityCollisions(player, player.lastX, player.lastY, player.lastZ);
+            player.uncertaintyHandler.carriedEntityPush = player.uncertaintyHandler.entityPush;
+        }
+
         player.lastX = player.x;
         player.lastY = player.y;
         player.lastZ = player.z;
@@ -362,7 +368,7 @@ public class MovementCheckRunner extends GrimProcessor {
 
         player.isClimbing = Collisions.onClimbable(player, player.lastX, player.lastY, player.lastZ);
 
-        player.clientControlledVerticalCollision = Math.abs(player.y % (1 / 64D)) < 0.00001;
+        player.clientControlledVerticalCollision = Math.abs(player.y % (1 / 64D)) < 0.00001 || player.inVehicle() && player.uncertaintyHandler.isStoppedByEntity(true);
 
         // This isn't the final velocity of the player in the tick, only the one applied to the player
         player.actualMovement = new Vector3dm(player.x - player.lastX, player.y - player.lastY, player.z - player.lastZ);
@@ -634,7 +640,7 @@ public class MovementCheckRunner extends GrimProcessor {
         } // If it isn't any of these cases, the player is on a mob they can't control and therefore is exempt
 
         // No, don't comment about the sqrt call.  It doesn't matter unless you run sqrt thousands of times a second.
-        double offset = player.predictedVelocity.vector.distance(player.actualMovement);
+        double offset = player.uncertaintyHandler.getOffset(player.predictedVelocity.vector);
         offset = player.uncertaintyHandler.reduceOffset(offset);
 
         if (player.packetStateData.tryingToRiptide != clientClaimsRiptide) {
@@ -720,6 +726,8 @@ public class MovementCheckRunner extends GrimProcessor {
         if (player.predictedVelocity.isTrident())
             player.riptideSpinAttackTicks = 20;
 
+        player.uncertaintyHandler.wasStoppedByEntity = !player.inVehicle() && (player.uncertaintyHandler.isStoppedByEntity(true) || player.uncertaintyHandler.isStoppedByEntity(false)
+                || player.predictedVelocity.isZeroPointZeroThree() && player.uncertaintyHandler.isTouchingCeiling());
         player.uncertaintyHandler.lastMovementWasZeroPointZeroThree = !player.inVehicle() && player.skippedTickInActualMovement;
         player.uncertaintyHandler.lastMovementWasUnknown003VectorReset = !player.inVehicle() && player.couldSkipTick
                 && player.predictedVelocity.isKnockback()
@@ -733,6 +741,8 @@ public class MovementCheckRunner extends GrimProcessor {
         // TODO: This needs to be secured better.  isWasAlwaysCertain() seems like a bit of a hack.
         player.uncertaintyHandler.wasZeroPointThreeVertically = !player.inVehicle() &&
                 ((player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && player.pointThreeEstimator.controlsVerticalMovement())
+                        || ((player.uncertaintyHandler.lastMovementWasZeroPointZeroThree || player.uncertaintyHandler.lastMovementWasUnknown003VectorReset)
+                        && player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(3))
                         || !player.pointThreeEstimator.canPredictNextVerticalMovement() || !player.pointThreeEstimator.isWasAlwaysCertain());
 
         player.uncertaintyHandler.couldHaveHiddenStuckReset = !player.inVehicle() && player.uncertaintyHandler.lastMovementWasZeroPointZeroThree && stuckSpeed.getIndex() != player.predictedVelocity.stuckSpeedMultiplier.getIndex();

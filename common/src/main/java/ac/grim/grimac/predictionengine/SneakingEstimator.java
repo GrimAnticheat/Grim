@@ -3,9 +3,11 @@ package ac.grim.grimac.predictionengine;
 import ac.grim.grimac.checks.GrimProcessor;
 import ac.grim.grimac.checks.type.PostPredictionListener;
 import ac.grim.grimac.player.GrimPlayer;
+import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.utils.anticheat.update.PredictionComplete;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.VectorData;
+import ac.grim.grimac.utils.math.Vector3dm;
 import ac.grim.grimac.utils.nmsutil.BlockProperties;
 import com.github.retrooper.packetevents.util.Vector3d;
 import lombok.Getter;
@@ -36,6 +38,8 @@ import java.util.List;
 public class SneakingEstimator extends GrimProcessor implements PostPredictionListener {
     @Getter
     private SimpleCollisionBox sneakingPotentialHiddenVelocity = new SimpleCollisionBox();
+    @Getter
+    private SimpleCollisionBox speedHeldByEntity = new SimpleCollisionBox();
     private float speed;
     private List<VectorData> possible = new ArrayList<>();
 
@@ -49,6 +53,7 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
     }
 
     public void onVelocityReset(boolean resetX, boolean resetZ) {
+        if (resetX && resetZ) speedHeldByEntity = getMaxSpeedHeldByEntity();
         if (resetX) {
             sneakingPotentialHiddenVelocity.minX = 0;
             sneakingPotentialHiddenVelocity.maxX = 0;
@@ -70,6 +75,8 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         // Gliding takes its drag before the move, so the speed the edge held back carries over as it is
         if (player.isGliding) trueFriction = 1;
         trueFriction *= getBlockSpeedFactor();
+
+        speedHeldByEntity = calculateSpeedHeldByEntity(trueFriction);
 
         // START HACKERY
 
@@ -121,6 +128,32 @@ public class SneakingEstimator extends GrimProcessor implements PostPredictionLi
         if (!player.uncertaintyHandler.lastStuckSouth.hasOccurredSince(0)) {
             sneakingPotentialHiddenVelocity.maxZ = 0;
         }
+    }
+
+    private SimpleCollisionBox getMaxSpeedHeldByEntity() {
+        final boolean canBeHeld = (player.isSneaking || player.wasSneaking) && player.uncertaintyHandler.isStoppedByEntity(true);
+        final double max = canBeHeld ? getMaxHeldSpeed() : 0;
+        return new SimpleCollisionBox(-max, 0, -max, max, 0, max);
+    }
+
+    private SimpleCollisionBox calculateSpeedHeldByEntity(double friction) {
+        SimpleCollisionBox held = getMaxSpeedHeldByEntity();
+        if (!player.isSneaking && !player.wasSneaking || !player.uncertaintyHandler.lastHardCollidingLerpingEntity.hasOccurredSince(0)) return held;
+
+        for (VectorData data : possible) {
+            if (data.isKnockback() != player.predictedVelocity.isKnockback() || data.isExplosion() != player.predictedVelocity.isExplosion()) continue;
+            Vector3dm carried = PredictionEngine.carriedVelocity(data);
+            if (carried == null) continue;
+
+            double inputX = data.vector.getX() - carried.getX();
+            double inputZ = data.vector.getZ() - carried.getZ();
+            held.minX = Math.min(held.minX, (Math.min(carried.getX(), speedHeldByEntity.minX) + inputX) * friction);
+            held.maxX = Math.max(held.maxX, (Math.max(carried.getX(), speedHeldByEntity.maxX) + inputX) * friction);
+            held.minZ = Math.min(held.minZ, (Math.min(carried.getZ(), speedHeldByEntity.minZ) + inputZ) * friction);
+            held.maxZ = Math.max(held.maxZ, (Math.max(carried.getZ(), speedHeldByEntity.maxZ) + inputZ) * friction);
+        }
+
+        return held;
     }
 
     // Pressing into an edge builds up speed until friction takes as much as the keys add.

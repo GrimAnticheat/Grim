@@ -58,6 +58,7 @@ public class PacketEntity extends TypedPacketEntity {
     public PacketEntity riding;
     public final List<PacketEntity> passengers = new ArrayList<>(0);
     public boolean isDead = false;
+    public boolean isCertainlyOnClient = false;
     public boolean isBaby = false;
     public boolean hasGravity = true;
     protected final GrimPlayer player;
@@ -241,6 +242,10 @@ public class PacketEntity extends TypedPacketEntity {
 
     public SimpleCollisionBox getPossibleLocationBoxes() {
         return interpolation.position();
+    }
+
+    public SimpleCollisionBox getNextPossibleLocationBoxes() {
+        return interpolation.nextPosition();
     }
 
     public SimpleCollisionBox getPossibleCollisionBoxes() {

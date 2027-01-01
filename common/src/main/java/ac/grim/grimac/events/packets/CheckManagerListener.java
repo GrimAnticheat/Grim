@@ -4,6 +4,7 @@ import ac.grim.grimac.GrimAPI;
 import ac.grim.grimac.checks.impl.badpackets.BadPacketsB;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.PlayerBaseTick;
+import ac.grim.grimac.predictionengine.movementtick.MovementTicker;
 import ac.grim.grimac.utils.anticheat.update.*;
 import ac.grim.grimac.utils.blockplace.BlockPlaceResult;
 import ac.grim.grimac.utils.blockplace.ConsumesBlockPlace;
@@ -50,6 +51,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Objects;
 
 public class CheckManagerListener extends PacketListenerAbstract {
+    private static final boolean CLIENT_SENDS_LOADED = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_4);
     private static final boolean TELEPORT_CONTAINS_POSITION = PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_26_3);
 
     public CheckManagerListener() {
@@ -709,6 +711,10 @@ public class CheckManagerListener extends PacketListenerAbstract {
             }
         }
 
+        if (event.getPacketType() == PacketType.Play.Client.PLAYER_LOADED) {
+            player.packetStateData.loadingTicksLeft = 0;
+        }
+
         if (event.getPacketType() == PacketType.Play.Client.CLIENT_TICK_END && player.supportsEndTick()) {
             player.serverOpenedInventoryThisTick = false;
             if (player.packetStateData.tickEndsSinceBaseTick < 2) player.packetStateData.tickEndsSinceBaseTick++;
@@ -725,6 +731,12 @@ public class CheckManagerListener extends PacketListenerAbstract {
                     PlayerBaseTick.updatePlayerPose(player);
                     player.wasSneaking = player.isSneaking;
                     Collisions.updateStuckSpeed(player);
+
+                    if (CLIENT_SENDS_LOADED && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_21_4) && player.packetStateData.loadingTicksLeft > 0) {
+                        player.packetStateData.loadingTicksLeft--;
+                        MovementTicker.handleEntityCollisions(player);
+                        player.uncertaintyHandler.carriedEntityPush = player.uncertaintyHandler.entityPush;
+                    }
                 }
 
                 player.lastTickYaw = player.yaw;

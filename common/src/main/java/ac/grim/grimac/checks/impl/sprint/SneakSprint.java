@@ -24,7 +24,7 @@ public class SneakSprint extends Check implements PostPredictionListener {
 
     @Override
     public void onPredictionComplete(final PredictionComplete predictionComplete) {
-        if (player.isSlowMovement && player.sneakingSpeedMultiplier < 0.8f && predictionComplete.isChecked()) {
+        if (player.isSlowMovement && !player.uncertaintyHandler.isSlowMovementUncertain && player.sneakingSpeedMultiplier < 0.8f && predictionComplete.isChecked()) {
             ClientVersion version = player.getClientVersion();
 
             // https://github.com/GrimAnticheat/Grim/issues/1932

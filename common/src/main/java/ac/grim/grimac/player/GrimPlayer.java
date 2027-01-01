@@ -866,7 +866,7 @@ public class GrimPlayer implements GrimUser {
             if (inVehicle()) {
                 int ridingId = getRidingVehicleId();
                 TrackerData data = compensatedEntities.serverPositionsMap.get(ridingId);
-                if (data != null) {
+                if (data != null && compensatedEntities.self.getRiding().getRiding() == null) {
                     final Vector3d pos = new Vector3d(data.getX(), data.getY(), data.getZ());
                     // Resync the position of the entity
                     if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_2)) {

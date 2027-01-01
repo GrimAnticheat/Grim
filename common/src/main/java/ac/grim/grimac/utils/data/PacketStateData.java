@@ -35,6 +35,8 @@ public class PacketStateData {
     public boolean didLastMovementIncludePosition = false;
     // This works on 1.21.2+ only
     public boolean didSendMovementBeforeTickEnd = false;
+    public static final int MAX_LOADING_TICKS = 60;
+    public int loadingTicksLeft = MAX_LOADING_TICKS;
     public KnownInput knownInput = KnownInput.DEFAULT;
     public Vector3d lastClaimedPosition = Vector3d.zero();
     public boolean lastHealthUpdateWasDead;

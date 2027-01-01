@@ -192,6 +192,14 @@ public class ReachInterpolationData {
      * @return A SimpleCollisionBox containing all possible positions of the entity during interpolation
      */
     public SimpleCollisionBox getPossibleLocationCombined() {
+        return getPossibleLocationCombined(interpolationStepsLowBound, interpolationStepsHighBound);
+    }
+
+    public SimpleCollisionBox getNextPossibleLocationCombined() {
+        return getPossibleLocationCombined(Math.min(interpolationStepsLowBound + 1, getInterpolationSteps()), Math.min(interpolationStepsHighBound + 1, getInterpolationSteps()));
+    }
+
+    private SimpleCollisionBox getPossibleLocationCombined(int lowBound, int highBound) {
         int interpSteps = getInterpolationSteps();
 
         double stepMinX = (targetLocation.minX - startingLocation.minX) / (double) interpSteps;
@@ -206,19 +214,19 @@ public class ReachInterpolationData {
         // its extremes at the endpoints. So the axis-wise union of B(s) for all s in that range
         // equals the axis-wise union of just B(low) and B(high).
 
-        double loMinX = startingLocation.minX + interpolationStepsLowBound * stepMinX;
-        double loMinY = startingLocation.minY + interpolationStepsLowBound * stepMinY;
-        double loMinZ = startingLocation.minZ + interpolationStepsLowBound * stepMinZ;
-        double loMaxX = startingLocation.maxX + interpolationStepsLowBound * stepMaxX;
-        double loMaxY = startingLocation.maxY + interpolationStepsLowBound * stepMaxY;
-        double loMaxZ = startingLocation.maxZ + interpolationStepsLowBound * stepMaxZ;
+        double loMinX = startingLocation.minX + lowBound * stepMinX;
+        double loMinY = startingLocation.minY + lowBound * stepMinY;
+        double loMinZ = startingLocation.minZ + lowBound * stepMinZ;
+        double loMaxX = startingLocation.maxX + lowBound * stepMaxX;
+        double loMaxY = startingLocation.maxY + lowBound * stepMaxY;
+        double loMaxZ = startingLocation.maxZ + lowBound * stepMaxZ;
 
-        double hiMinX = startingLocation.minX + interpolationStepsHighBound * stepMinX;
-        double hiMinY = startingLocation.minY + interpolationStepsHighBound * stepMinY;
-        double hiMinZ = startingLocation.minZ + interpolationStepsHighBound * stepMinZ;
-        double hiMaxX = startingLocation.maxX + interpolationStepsHighBound * stepMaxX;
-        double hiMaxY = startingLocation.maxY + interpolationStepsHighBound * stepMaxY;
-        double hiMaxZ = startingLocation.maxZ + interpolationStepsHighBound * stepMaxZ;
+        double hiMinX = startingLocation.minX + highBound * stepMinX;
+        double hiMinY = startingLocation.minY + highBound * stepMinY;
+        double hiMinZ = startingLocation.minZ + highBound * stepMinZ;
+        double hiMaxX = startingLocation.maxX + highBound * stepMaxX;
+        double hiMaxY = startingLocation.maxY + highBound * stepMaxY;
+        double hiMaxZ = startingLocation.maxZ + highBound * stepMaxZ;
 
         return new SimpleCollisionBox(
                 Math.min(loMinX, hiMinX),
