@@ -5,14 +5,15 @@ import ac.grim.grimac.platform.api.command.PlayerSelector;
 import ac.grim.grimac.platform.api.sender.Sender;
 import ac.grim.grimac.platform.bukkit.sender.BukkitSenderFactory;
 import lombok.RequiredArgsConstructor;
-import org.incendo.cloud.bukkit.data.SinglePlayerSelector;
+import org.bukkit.entity.Player;
 
 import java.util.Collection;
 import java.util.Collections;
 
 @RequiredArgsConstructor
 public class BukkitPlayerSelectorAdapter implements PlayerSelector {
-    private final SinglePlayerSelector bukkitSelector;
+    private final Player player;
+    private final String inputString;
 
     @Override
     public boolean isSingle() {
@@ -21,16 +22,16 @@ public class BukkitPlayerSelectorAdapter implements PlayerSelector {
 
     @Override
     public Sender getSinglePlayer() {
-        return ((BukkitSenderFactory) GrimAPI.INSTANCE.getSenderFactory()).map(bukkitSelector.single());
+        return ((BukkitSenderFactory) GrimAPI.INSTANCE.getSenderFactory()).map(player);
     }
 
     @Override
     public Collection<Sender> getPlayers() {
-        return Collections.singletonList(((BukkitSenderFactory) GrimAPI.INSTANCE.getSenderFactory()).map(bukkitSelector.single()));
+        return Collections.singletonList(getSinglePlayer());
     }
 
     @Override
     public String inputString() {
-        return bukkitSelector.inputString();
+        return inputString;
     }
 }
