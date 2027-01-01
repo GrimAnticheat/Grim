@@ -107,6 +107,16 @@ public class PredictionEngine {
         float stepUpHeight = player.getMaxUpStep();
         for (VectorData clientVelAfterInput : possibleVelocities) {
             Vector3dm primaryPushMovement = handleStartingVelocityUncertainty(player, clientVelAfterInput, player.actualMovement);
+            // If just moving there ends at the same height it wasn't a hidden bounce, like when they step up from slime
+            double startY = clientVelAfterInput.vector.getY();
+            if (player.uncertaintyHandler.influencedByBouncyBlock() && startY <= 0 && (primaryPushMovement.getY() > 0 || !player.lastOnGround)) {
+                // Only looking, so it can't leave a step behind
+                final boolean isStepMovement = player.uncertaintyHandler.isStepMovement;
+                final double movedY = Collisions.collide(player, primaryPushMovement.getX(), startY, primaryPushMovement.getZ()).getY();
+                player.uncertaintyHandler.isStepMovement = isStepMovement;
+                // On the ground they could still be bouncing, so we don't know that speed
+                if (Math.abs(movedY - player.actualMovement.getY()) < 1e-6) primaryPushMovement.setY(player.lastOnGround ? 0 : startY);
+            }
 
             Vector3dm bestTheoreticalCollisionResult = VectorUtils.cutBoxToVector(player.actualMovement, new SimpleCollisionBox(0, Math.min(0, primaryPushMovement.getY()), 0, primaryPushMovement.getX(), Math.max(stepUpHeight, primaryPushMovement.getY()), primaryPushMovement.getZ()).sort());
             // Check if this vector could ever possible beat the last vector in terms of accuracy
@@ -899,12 +909,13 @@ public class PredictionEngine {
     }
 
     private void addStuckSpeedResult(GrimPlayer player, List<VectorData> returnVectors, VectorData result, IndexedVector3d stuckSpeedMultiplier, boolean flipUsingItem) {
+        // The client limits the climbing speed before a cobweb slows it down
+        result = result.returnNewModified(handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
+
         if (stuckSpeedMultiplier != null) {
             result = result.returnNewModified(result.vector.clone().multiply(stuckSpeedMultiplier), VectorData.VectorType.StuckMultiplier);
         }
         result.stuckSpeedMultiplier = stuckSpeedMultiplier == null ? StuckSpeed.NONE : stuckSpeedMultiplier;
-
-        result = result.returnNewModified(handleOnClimbable(result.vector.clone(), player), VectorData.VectorType.Climbable);
         if (flipUsingItem)
             result = result.returnNewModified(VectorData.VectorType.Flip_Use_Item);
         returnVectors.add(result);

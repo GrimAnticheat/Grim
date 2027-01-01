@@ -53,6 +53,7 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.world.states.defaulttags.BlockTags;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
+import com.github.retrooper.packetevents.util.Vector3d;
 import org.jetbrains.annotations.NotNull;
 
 public class MovementCheckRunner extends GrimProcessor {
@@ -485,6 +486,13 @@ public class MovementCheckRunner extends GrimProcessor {
                 player.uncertaintyHandler.isSteppingNearScaffolding = true;
             }
         });
+
+        // Up to 1.19.4 the slime under their middle bounces them, even on the edge of something next to it
+        if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_8) && player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_19_4)
+                && BlockProperties.getOnPos(player, player.mainSupportingBlockData, new Vector3d(player.lastX, player.lastY, player.lastZ)) == StateTypes.SLIME_BLOCK) {
+            player.uncertaintyHandler.isSteppingOnSlime = true;
+            player.uncertaintyHandler.isSteppingOnBouncyBlock = true;
+        }
 
         player.uncertaintyHandler.thisTickSlimeBlockUncertainty = player.uncertaintyHandler.nextTickSlimeBlockUncertainty;
         player.uncertaintyHandler.nextTickSlimeBlockUncertainty = 0;
