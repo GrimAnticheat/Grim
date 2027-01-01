@@ -22,6 +22,7 @@ import ac.grim.grimac.utils.nmsutil.Riptide;
 import ac.grim.grimac.utils.nmsutil.StuckSpeed;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -557,6 +558,39 @@ public class PredictionEngine {
         return null;
     }
 
+    /**
+     * After a non-bouncy hidden landing resets vertical velocity to 0, that tick still finishes
+     * with end-of-tick gravity and vertical drag before the next tick starts.
+     */
+    private static double postLandingVelocityY(GrimPlayer player, VectorData vector, double bounceY) {
+        if (bounceY != 0.0) {
+            return bounceY;
+        }
+        if (player.inVehicle()
+                || !player.hasGravity
+                || player.isFlying
+                || player.wasFlying
+                || player.isGliding
+                || player.wasGliding
+                || player.wasTouchingWater
+                || player.wasTouchingLava
+                || player.isClimbing
+                || player.lastWasClimbing != 0
+                || player.compensatedEntities.getPotionLevelForPlayer(PotionTypes.LEVITATION).isPresent()
+                || player.pointThreeEstimator.controlsVerticalMovement()
+                || !player.pointThreeEstimator.canPredictNextVerticalMovement()
+                || player.uncertaintyHandler.wasAffectedByStuckSpeed()
+                || player.uncertaintyHandler.isSteppingOnHoney
+                || vector.stuckSpeedMultiplier.getY() < 1.0) {
+            return 0.0;
+        }
+
+        double postLandY = -BlockProperties.getEffectiveGravity(player, 0.0)
+                * BlockProperties.getModifiedAirDrag(0.98F, player);
+        double minMovement = player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) ? 0.003 : 0.005;
+        return Math.abs(postLandY) < minMovement ? 0.0 : postLandY;
+    }
+
     public Vector3dm handleStartingVelocityUncertainty(GrimPlayer player, VectorData vector, Vector3dm targetVec) {
         double avgColliding = Collections.max(player.uncertaintyHandler.collidingEntities);
 
@@ -616,15 +650,13 @@ public class PredictionEngine {
         Vector3dm minVector = vector.vector.clone().add(min.subtract(uncertainty));
         Vector3dm maxVector = vector.vector.clone().add(max.add(uncertainty));
 
-        // Handle the player landing within 0.03 movement, which resets Y velocity
-        if (player.uncertaintyHandler.onGroundUncertain && vector.vector.getY() < 0 && !player.uncertaintyHandler.influencedByBouncyBlock()) {
+        // Handle the player landing within 0.03 movement, which resets Y velocity before end-of-tick gravity
+        if (player.uncertaintyHandler.onGroundUncertain && player.clientClaimsLastOnGround && vector.vector.getY() < 0 && !player.uncertaintyHandler.influencedByBouncyBlock()) {
             double movementY = Math.max(minVector.getY(), -player.getMovementThreshold());
             double bounceY = BlockProperties.getVelocityAfterVerticalCollision(player, minVector.getY(), movementY);
-            if (bounceY < 0) {
-                minVector.setY(bounceY);
-            } else {
-                maxVector.setY(bounceY);
-            }
+            double landingY = postLandingVelocityY(player, vector, bounceY);
+            minVector.setY(Math.min(minVector.getY(), landingY + min.getY()));
+            maxVector.setY(Math.max(maxVector.getY(), landingY + max.getY()));
         }
 
         // Handles stuff like missing idle packet causing gravity to be missed (plus 0.03 of course)
