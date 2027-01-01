@@ -39,7 +39,7 @@ public class NegativeTimer extends Timer implements PacketReceiveListener, PostP
         if (timerBalanceRealTime < lastMovementPlayerClock - clockDrift) {
             int lostMS = (int) ((System.nanoTime() - timerBalanceRealTime) / 1e6);
             flagWithSetback(V.write(verbose()).ulong(lostMS));
-            timerBalanceRealTime += 50e6;
+            timerBalanceRealTime += player.tickingState.getMaxNanosPerTick();
         }
     }
 
@@ -47,6 +47,10 @@ public class NegativeTimer extends Timer implements PacketReceiveListener, PostP
     public void doCheck(final PacketReceiveEvent event) {
         // We don't know if the player is ticking stable, therefore we must wait until prediction
         // determines this.  Do nothing here!
+    }
+
+    protected int getNanosPerTick() {
+        return player.tickingState.getMaxNanosPerTick();
     }
 
     @Override

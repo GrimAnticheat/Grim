@@ -28,7 +28,10 @@ public class BadPacketsR extends Check implements PacketReceiveListener {
         if (isTransaction(event.getPacketType()) && player.packetStateData.lastTransactionPacketWasValid) {
             long ms = (player.getPlayerClockAtLeast() - clock) / 1000000L;
             long diff = (System.currentTimeMillis() - lastTransTime);
-            if (diff > 2000 && ms > 2000) {
+
+            long millisPerTick = player.tickingState.getMaxNanosPerTick() / 1000000L;
+            long limit = 40L * millisPerTick;
+            if (diff > limit && ms > limit) {
                 if (positions == 0 && clock != 0 && player.cameraEntity.isSelf() && !player.compensatedEntities.self.isDead) {
                     flag(V.write(verbose()).ulong(ms).ulong(diff).uint(positions));
                 } else {
