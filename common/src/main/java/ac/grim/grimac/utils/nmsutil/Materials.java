@@ -35,6 +35,7 @@ public class Materials {
 
     private static final Set<StateType> COPPER_DOORS = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Set<StateType> COPPER_TRAPDOORS = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Set<StateType> COPPER_GRATES = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private static final Set<StateType> CLIENT_SIDE = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -102,6 +103,15 @@ public class Materials {
         COPPER_TRAPDOORS.add(StateTypes.WAXED_EXPOSED_COPPER_TRAPDOOR);
         COPPER_TRAPDOORS.add(StateTypes.WAXED_WEATHERED_COPPER_TRAPDOOR);
         COPPER_TRAPDOORS.add(StateTypes.WAXED_OXIDIZED_COPPER_TRAPDOOR);
+
+        COPPER_GRATES.add(StateTypes.COPPER_GRATE);
+        COPPER_GRATES.add(StateTypes.EXPOSED_COPPER_GRATE);
+        COPPER_GRATES.add(StateTypes.WEATHERED_COPPER_GRATE);
+        COPPER_GRATES.add(StateTypes.OXIDIZED_COPPER_GRATE);
+        COPPER_GRATES.add(StateTypes.WAXED_COPPER_GRATE);
+        COPPER_GRATES.add(StateTypes.WAXED_EXPOSED_COPPER_GRATE);
+        COPPER_GRATES.add(StateTypes.WAXED_WEATHERED_COPPER_GRATE);
+        COPPER_GRATES.add(StateTypes.WAXED_OXIDIZED_COPPER_GRATE);
 
         // Important blocks where we need to ignore right-clicking on for placing blocks
         // We can ignore stuff like right-clicking a pumpkin with shears...
@@ -219,6 +229,10 @@ public class Materials {
 
     public static Set<StateType> getChains() {
         return new HashSet<>(CHAINS);
+    }
+
+    public static boolean isCopperGrate(StateType type) {
+        return COPPER_GRATES.contains(type);
     }
 
     public static boolean isGlassPane(StateType type) {

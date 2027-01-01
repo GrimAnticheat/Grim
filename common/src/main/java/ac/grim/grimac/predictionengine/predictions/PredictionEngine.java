@@ -347,8 +347,12 @@ public class PredictionEngine {
         addAttackSlowToPossibilities(player, velocities);
         // Non-effective AI for vehicles is done AFTER fluid pushing but BEFORE 0.003
         addNonEffectiveAI(player, velocities);
+        // The client gets out of a block right before 0.003
+        addPushOutOfBlock(player, velocities);
         // Attack slowing is done BEFORE 0.003! Moving this before 0.003 will cause falses!
         applyMovementThreshold(player, velocities);
+        // After a tick without a position 0.003 already took what was left of their speed
+        addPushOutOfBlock(player, velocities);
         // Jumps are done after 0.003, for sure.
         addJumpsToPossibilities(player, velocities);
 
@@ -429,6 +433,28 @@ public class PredictionEngine {
     }
 
     public void addJumpsToPossibilities(GrimPlayer player, Set<VectorData> existingVelocities) {
+    }
+
+    // This doesn't add to the speed, it replaces it
+    private void addPushOutOfBlock(GrimPlayer player, Set<VectorData> velocities) {
+        // A block change can reach them a tick later, so without the push and the one from last tick have to stay possible
+        Set<VectorData> pushed = new HashSet<>();
+        addPushOutOfBlock(velocities, pushed, player.pushOutOfBlockX, player.pushOutOfBlockZ);
+        if (player.lastPushOutOfBlockX != player.pushOutOfBlockX || player.lastPushOutOfBlockZ != player.pushOutOfBlockZ) {
+            addPushOutOfBlock(velocities, pushed, player.lastPushOutOfBlockX, player.lastPushOutOfBlockZ);
+        }
+        velocities.addAll(pushed);
+    }
+
+    private void addPushOutOfBlock(Set<VectorData> velocities, Set<VectorData> pushed, double pushX, double pushZ) {
+        if (pushX == 0 && pushZ == 0) return;
+
+        for (VectorData data : velocities) {
+            Vector3dm vector = data.vector.clone();
+            if (pushX != 0) vector.setX(pushX);
+            if (pushZ != 0) vector.setZ(pushZ);
+            pushed.add(data.returnNewModified(vector, data.vectorType));
+        }
     }
 
     // Renamed from applyPointZeroZeroThree to avoid confusion with applyZeroPointZeroThree
