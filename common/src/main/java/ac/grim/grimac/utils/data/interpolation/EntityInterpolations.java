@@ -9,6 +9,7 @@ import ac.grim.grimac.utils.data.packetentity.PacketEntity;
 import ac.grim.grimac.utils.viaversion.ViaMovementTranslator;
 import ac.grim.grimac.utils.viaversion.ViaVersionUtil;
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -30,6 +31,13 @@ public final class EntityInterpolations {
             }
 
             return new SteppedEntityInterpolationV26_3(interval, position);
+        }
+
+        if (entity.getType() == EntityTypes.SHULKER && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9)) {
+            boolean isOldClient = player.getClientVersion().isOlderThan(ClientVersion.V_1_17);
+            if (!isOldClient || PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_17)) {
+                return new ShulkerInterpolation(entity, position, isOldClient);
+            }
         }
 
         return new LegacyEntityInterpolation(player, entity, position);

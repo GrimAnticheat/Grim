@@ -220,6 +220,8 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             simulateFriction(clientVel);
         }
 
+        position = player.uncertaintyHandler.shulkerPushes.moveOutOfLids(position);
+
         player.boundingBox = oldBB; // reset back to the new bounding box
 
         if (!hasAcceptedSpawnTeleport || player.isFlying)
@@ -232,6 +234,10 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
         SetBackData data = new SetBackData(new TeleportData(position, 0, 0, null, RelativeFlag.YAW.or(RelativeFlag.PITCH), player.lastTransactionSent.get(), 0), player.yaw, player.pitch, clientVel, player.inVehicle(), false);
         sendSetback(data);
+    }
+
+    private static double getOffsetWithoutPush(double offset, boolean isRelative, double minPush, double maxPush) {
+        return isRelative ? offset - Math.max(minPush, Math.min(maxPush, offset)) : offset;
     }
 
     private boolean isOnGround(Vector3d position) {
@@ -345,11 +351,15 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             // There seems to be a version difference in teleports past 30 million... just clamp the vector
             Vector3d clamped = VectorUtils.clampVector(trueTeleportX, trueTeleportY, trueTeleportZ);
             double threshold = teleportPos.isRelativePos() ? player.getMovementThreshold() : 0;
+            SimpleCollisionBox push = player.uncertaintyHandler.shulkerPushes.getUnsentPush();
+            double offsetX = getOffsetWithoutPush(x - clamped.getX(), teleportPos.isRelativeX(), push.minX, push.maxX);
+            double offsetY = getOffsetWithoutPush(y - clamped.getY(), teleportPos.isRelativeY(), push.minY, push.maxY);
+            double offsetZ = getOffsetWithoutPush(z - clamped.getZ(), teleportPos.isRelativeZ(), push.minZ, push.maxZ);
             double yRoundingTolerance = player.getClientVersion().isOlderThan(ClientVersion.V_1_8) ? 1e-7 : 0; // 1.7 rounding
-            boolean closeEnoughY = Math.abs(clamped.getY() - y) <= yRoundingTolerance + threshold;
+            boolean closeEnoughY = Math.abs(offsetY) <= yRoundingTolerance + threshold;
             boolean correctRotations = teleportPos.isValidRotation(player.getClientVersion(), yaw, pitch);
 
-            if (player.lastTransactionReceived.get() == teleportPos.getTransaction() && Math.abs(clamped.getX() - x) <= threshold && closeEnoughY && Math.abs(clamped.getZ() - z) <= threshold && correctRotations) {
+            if (player.lastTransactionReceived.get() == teleportPos.getTransaction() && Math.abs(offsetX) <= threshold && closeEnoughY && Math.abs(offsetZ) <= threshold && correctRotations) {
                 pendingTeleports.poll();
                 hasAcceptedSpawnTeleport = true;
                 blockOffsets = false;

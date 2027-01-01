@@ -249,6 +249,11 @@ public final class BoundingBoxSize {
         final EntityType type = packetEntity.getType();
         if (type == EntityTypes.CUSHION) {
             return 0;
+        } else if (EntityTypes.isTypeInstanceOf(type, EntityTypes.DISPLAY)) { // plugins put shulkers on them to make furniture solid
+            return 0;
+        } else if (packetEntity instanceof PacketEntityArmorStand stand) {
+            if (stand.isMarker) return 0;
+            return getHeight(player, packetEntity) * (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_20_2) ? 1 : 0.75);
         } else if (EntityTypes.isTypeInstanceOf(type, EntityTypes.MINECART_ABSTRACT)) {
             return 0;
         } else if (EntityTypes.isTypeInstanceOf(type, EntityTypes.BOAT)) {

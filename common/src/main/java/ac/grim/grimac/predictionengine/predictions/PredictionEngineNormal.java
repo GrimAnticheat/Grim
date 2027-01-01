@@ -88,7 +88,9 @@ public class PredictionEngineNormal extends PredictionEngine {
                 final OptionalInt jumpBoost = player.compensatedEntities.getPotionLevelForPlayer(PotionTypes.JUMP_BOOST);
                 // player can jump and fall down within 0.03 (jumping in cobweb <=1.18.1) and we will never see that the player even moved
                 boolean leftGroundWithoutPosition = player.uncertaintyHandler.onGroundUncertain && !player.clientClaimsLastOnGround;
-                if (((jumpBoost.isEmpty() || jumpBoost.getAsInt() >= 0) && player.onGround) || (!player.lastOnGround && !leftGroundWithoutPosition))
+                // A lid that opens down on them puts them back on the ground, and newer clients send their position after that
+                boolean pushedBackDown = player.uncertaintyHandler.isStoppedByEntity(false);
+                if (((jumpBoost.isEmpty() || jumpBoost.getAsInt() >= 0) && player.onGround && !pushedBackDown) || (!player.lastOnGround && !leftGroundWithoutPosition))
                     return;
 
                 JumpPower.jumpFromGround(player, jump);

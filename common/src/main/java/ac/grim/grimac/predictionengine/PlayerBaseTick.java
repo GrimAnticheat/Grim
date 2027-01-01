@@ -3,7 +3,9 @@ package ac.grim.grimac.predictionengine;
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.collisions.datatypes.SimpleCollisionBox;
 import ac.grim.grimac.utils.data.attribute.ValuedAttribute;
+import ac.grim.grimac.utils.data.ShulkerData;
 import ac.grim.grimac.utils.data.packetentity.PacketEntity;
+import ac.grim.grimac.utils.data.packetentity.PacketEntityShulker;
 import ac.grim.grimac.utils.data.tags.SyncedTag;
 import ac.grim.grimac.utils.data.tags.SyncedTags;
 import ac.grim.grimac.utils.enums.FluidTag;
@@ -29,12 +31,61 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUp
 import lombok.experimental.UtilityClass;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
+import java.util.List;
 
 @UtilityClass
 public final class PlayerBaseTick {
 
-    public static boolean canEnterPose(GrimPlayer player, Pose pose, double x, double y, double z) {
-        return Collisions.isEmpty(player, getBoundingBoxForPose(player, pose, x, y, z).expand(-1.0E-7D));
+    private enum Fit {
+        NO, UNKNOWN, YES
+    }
+
+    private static Fit getFit(GrimPlayer player, Pose pose, double x, double y, double z) {
+        final SimpleCollisionBox box = getBoundingBoxForPose(player, pose, x, y, z);
+        if (!Collisions.isEmpty(player, box.copy().expand(-1.0E-7D))) return Fit.NO;
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14)) return Fit.YES;
+
+        final SimpleCollisionBox touching = box.copy().expand(SimpleCollisionBox.COLLISION_EPSILON * 2);
+        final SimpleCollisionBox colliding = player.getClientVersion().isOlderThan(ClientVersion.V_1_16) ? touching : box;
+
+        Fit fit = Fit.YES;
+        for (PacketEntity entity : player.compensatedEntities.entityMap.values()) {
+            if (!player.uncertaintyHandler.isSolid(entity)) continue;
+            final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
+            if (entity instanceof PacketEntityShulker shulker) {
+                final double[] size = GetBoundingBox.getEntityDimensions(player, entity);
+                possible.maxY -= size[1] - size[0];
+                possible.expandToward(shulker.facing.getOppositeFace(), player.uncertaintyHandler.getLidLength(shulker, size[0]));
+            }
+            if (!possible.isIntersected(touching)) continue;
+            if (entity.isBoat && entity.isCertainlyOnClient && isCertainlyInside(player, entity, colliding)) return Fit.NO;
+            fit = Fit.UNKNOWN;
+        }
+
+        for (ShulkerData data : player.compensatedWorld.openShulkerBoxes) {
+            if (data.blockPos != null && player.compensatedWorld.getOpenShulkerBox(data.blockPos).isIntersected(touching)) fit = Fit.UNKNOWN;
+        }
+
+        return fit;
+    }
+
+    private static boolean isInBlock(GrimPlayer player, Pose pose) {
+        final List<SimpleCollisionBox> collisions = new ArrayList<>();
+        final SimpleCollisionBox box = getBoundingBoxForPose(player, pose, player.x, player.y, player.z);
+        final SimpleCollisionBox lastBox = getBoundingBoxForPose(player, pose, player.lastX, player.lastY, player.lastZ);
+        Collisions.getCollisionBoxes(player, box, collisions, false);
+        player.uncertaintyHandler.shulkerPushes.removeBoxesAround(collisions);
+        return collisions.stream().anyMatch(collision -> collision.isIntersected(box) && !collision.isIntersected(lastBox));
+    }
+
+    private static boolean isCertainlyInside(GrimPlayer player, PacketEntity entity, SimpleCollisionBox box) {
+        final double[] size = GetBoundingBox.getEntityDimensions(player, entity);
+        final SimpleCollisionBox possible = entity.getPossibleCollisionBoxes();
+        final SimpleCollisionBox certain = new SimpleCollisionBox(
+                possible.maxX - size[0], possible.maxY - size[1], possible.maxZ - size[2],
+                possible.minX + size[0], possible.minY + size[1], possible.minZ + size[2], false);
+        return certain.minX < certain.maxX && certain.minY < certain.maxY && certain.minZ < certain.maxZ && certain.isIntersected(box);
     }
 
     private static @NotNull SimpleCollisionBox getBoundingBoxForPose(GrimPlayer player, Pose pose, double x, double y, double z) {
@@ -51,6 +102,12 @@ public final class PlayerBaseTick {
         player.baseTickAddition.zero();
         player.baseTickWaterPushing.zero();
         player.baseTickApplied.zero();
+
+        // We couldn't tell if they have room to stand. Nobody moves into a block though, so if this pose is in one now they were lower
+        if (player.uncertaintyHandler.isPoseUncertain && !player.inVehicle() && isInBlock(player, player.pose)) {
+            player.pose = isInBlock(player, Pose.CROUCHING) ? Pose.SWIMMING : Pose.CROUCHING;
+            player.boundingBox = getBoundingBoxForPose(player, player.pose, player.lastX, player.lastY, player.lastZ);
+        }
 
         player.wasInPowderSnow = player.isInPowderSnow;
         player.isInPowderSnow = false;
@@ -87,14 +144,20 @@ public final class PlayerBaseTick {
         if (player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_13_2)) {
             // 1.13.2 and below logic: If crouching, then slow movement, simple!
             player.isSlowMovement = player.isSneaking;
+            player.uncertaintyHandler.isSlowMovementUncertain = false;
         } else {
-            player.isSlowMovement =
-                    !player.wasFlying && !player.isSwimming && canEnterPose(player, Pose.CROUCHING, player.lastX, player.lastY, player.lastZ)
-                            && (player.wasSneaking || !player.isInBed && !canEnterPose(player, Pose.STANDING, player.lastX, player.lastY, player.lastZ)) ||
-                            // If the player is in the swimming pose
-                            // Or if the player is not gliding, and the player's pose is fall flying
-                            // and the player is not touching water (yes, this also can override the gliding slowness)
-                            ((player.pose == Pose.SWIMMING || (!player.isGliding && player.pose == Pose.FALL_FLYING)) && !player.wasTouchingWater);
+            final boolean canCrouch = !player.wasFlying && !player.isSwimming;
+            final Fit crouching = getFit(player, Pose.CROUCHING, player.lastX, player.lastY, player.lastZ);
+            final Fit standing = getFit(player, Pose.STANDING, player.lastX, player.lastY, player.lastZ);
+            final boolean couldCrouch = canCrouch && crouching != Fit.NO && (player.wasSneaking || !player.isInBed && standing != Fit.YES);
+            final boolean isCrouching = canCrouch && crouching == Fit.YES && (player.wasSneaking || !player.isInBed && standing == Fit.NO);
+
+            player.isSlowMovement = couldCrouch ||
+                    // If the player is in the swimming pose
+                    // Or if the player is not gliding, and the player's pose is fall flying
+                    // and the player is not touching water (yes, this also can override the gliding slowness)
+                    ((player.pose == Pose.SWIMMING || (!player.isGliding && player.pose == Pose.FALL_FLYING)) && !player.wasTouchingWater);
+            player.uncertaintyHandler.isSlowMovementUncertain = couldCrouch != isCrouching || player.uncertaintyHandler.isPoseUncertain;
 
             // Mojang also accidentally left this in with 1.14-1.14.4
             if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) && player.getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14_4)) {
@@ -102,7 +165,10 @@ public final class PlayerBaseTick {
             }
         }
 
-        if (player.inVehicle()) player.isSlowMovement = false;
+        if (player.inVehicle()) {
+            player.isSlowMovement = false;
+            player.uncertaintyHandler.isSlowMovementUncertain = false;
+        }
 
         // Players in boats don't care about being in blocks
         if (!player.inVehicle()) {
@@ -110,6 +176,13 @@ public final class PlayerBaseTick {
             moveTowardsClosestSpace(player, player.lastX - (player.boundingBox.maxX - player.boundingBox.minX) * 0.35, player.lastZ - (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.35);
             moveTowardsClosestSpace(player, player.lastX + (player.boundingBox.maxX - player.boundingBox.minX) * 0.35, player.lastZ - (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.35);
             moveTowardsClosestSpace(player, player.lastX + (player.boundingBox.maxX - player.boundingBox.minX) * 0.35, player.lastZ + (player.boundingBox.maxZ - player.boundingBox.minZ) * 0.35);
+            if (player.uncertaintyHandler.shulkerPushes.isInsideClosingBox()) {
+                player.uncertaintyHandler.xPositiveUncertainty += 0.15;
+                player.uncertaintyHandler.xNegativeUncertainty -= 0.15;
+                player.uncertaintyHandler.zPositiveUncertainty += 0.15;
+                player.uncertaintyHandler.zNegativeUncertainty -= 0.15;
+                player.pointThreeEstimator.setPushing(true);
+            }
         }
 
         if (player.getClientVersion().isOlderThan(ClientVersion.V_1_14)) {
@@ -206,7 +279,8 @@ public final class PlayerBaseTick {
 
     // 1.14
     public static void updatePlayerPose(GrimPlayer player) {
-        if (canEnterPose(player, Pose.SWIMMING, player.x, player.y, player.z)) {
+        final Fit swimming = getFit(player, Pose.SWIMMING, player.x, player.y, player.z);
+        if (swimming != Fit.NO) {
             Pose pose;
             if (player.isGliding) {
                 pose = Pose.FALL_FLYING;
@@ -226,13 +300,14 @@ public final class PlayerBaseTick {
 
             // I'm not too sure about this code, but it appears like this is only a 1.14+ feature
             // In my testing this seems good but still don't have full confidence for versions like 1.13
-            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) &&
-                    !player.inVehicle() && !canEnterPose(player, pose, player.x, player.y, player.z)) {
-                if (canEnterPose(player, Pose.CROUCHING, player.x, player.y, player.z)) {
-                    pose = Pose.CROUCHING;
-                } else {
-                    pose = Pose.SWIMMING;
+            player.uncertaintyHandler.isPoseUncertain = swimming == Fit.UNKNOWN;
+            if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) && !player.inVehicle()) {
+                Fit fit = getFit(player, pose, player.x, player.y, player.z);
+                if (fit == Fit.NO) {
+                    fit = getFit(player, Pose.CROUCHING, player.x, player.y, player.z);
+                    pose = fit == Fit.NO ? Pose.SWIMMING : Pose.CROUCHING;
                 }
+                player.uncertaintyHandler.isPoseUncertain |= fit == Fit.UNKNOWN;
             }
 
             player.pose = pose;

@@ -140,6 +140,16 @@ public class SimpleCollisionBox implements CollisionBox {
         return this;
     }
 
+    public SimpleCollisionBox expandToward(BlockFace face, double length) {
+        this.minX += Math.min(0, face.getModX()) * length;
+        this.minY += Math.min(0, face.getModY()) * length;
+        this.minZ += Math.min(0, face.getModZ()) * length;
+        this.maxX += Math.max(0, face.getModX()) * length;
+        this.maxY += Math.max(0, face.getModY()) * length;
+        this.maxZ += Math.max(0, face.getModZ()) * length;
+        return this;
+    }
+
     public SimpleCollisionBox expandMax(double x, double y, double z) {
         this.maxX += x;
         this.maxY += y;

@@ -47,6 +47,7 @@ public class CompensatedEntities {
 
     public final Int2ObjectOpenHashMap<PacketEntity> entityMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
     public final IntArraySet entitiesRemovedThisTick = new IntArraySet();
+    public final List<PacketEntity> removedEntities = new ArrayList<>(0);
     public final Int2ObjectOpenHashMap<TrackerData> serverPositionsMap = new Int2ObjectOpenHashMap<>(40, 0.7f);
     public final Object2ObjectOpenHashMap<UUID, UserProfile> profiles = new Object2ObjectOpenHashMap<>();
     public Integer serverPlayerVehicle = null;
@@ -94,6 +95,7 @@ public class CompensatedEntities {
 
         PacketEntity entity = entityMap.remove(entityID);
         if (entity == null) return;
+        removedEntities.add(entity);
 
         if (entity instanceof PacketEntityEnderDragon dragon) {
             for (int i = 1; i < dragon.getParts().size() + 1; i++) {
@@ -230,6 +232,14 @@ public class CompensatedEntities {
         }
     }
 
+    private SimpleCollisionBox getShulkerSeat(PacketEntity boat) {
+        final EntityType type = boat.getType();
+        final SimpleCollisionBox seat = boat.getPossibleLocationBoxes().offset(0, 0.1875, 0);
+        if (player.getClientVersion().isOlderThan(ClientVersion.V_1_20_2)) return seat;
+        if (type == EntityTypes.BAMBOO_RAFT || type == EntityTypes.BAMBOO_CHEST_RAFT) return seat.offset(0, 0.3125, 0);
+        return type == EntityTypes.BOAT || type == EntityTypes.CHEST_BOAT ? seat.expandMax(0, 0.3125, 0) : seat;
+    }
+
     private void tickPassenger(PacketEntity riding, PacketEntity passenger) {
         if (riding == null || passenger == null) {
             return;
@@ -237,7 +247,8 @@ public class CompensatedEntities {
 
         // TODO: is this correct?
         double offset = BoundingBoxSize.getMyRidingOffset(passenger) + BoundingBoxSize.getPassengerRidingOffset(player, riding);
-        passenger.setPositionRaw(player, riding.getPossibleLocationBoxes().offset(0, offset, 0));
+        final boolean isShulkerInBoat = riding.isBoat && passenger instanceof PacketEntityShulker && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17);
+        passenger.setPositionRaw(player, isShulkerInBoat ? getShulkerSeat(riding) : riding.getPossibleLocationBoxes().offset(0, offset, 0));
 
         for (PacketEntity passengerPassenger : passenger.passengers) {
             tickPassenger(passenger, passengerPassenger);

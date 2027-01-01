@@ -32,6 +32,7 @@ public class Phase extends Check implements PostPredictionListener {
 
             List<SimpleCollisionBox> boxes = new ArrayList<>();
             Collisions.getCollisionBoxes(player, newBB, boxes, false);
+            player.uncertaintyHandler.shulkerPushes.removeBoxesAround(boxes);
 
             for (SimpleCollisionBox box : boxes) {
                 if (newBB.isIntersected(box) && !oldBB.isIntersected(box)) {
