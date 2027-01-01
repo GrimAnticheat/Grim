@@ -273,8 +273,9 @@ public final class ChunkSectionCache {
     }
 
     public static BaseChunk copySection(BaseChunk source) {
-        if (source.isEmpty()) return emptySectionLike(source);
-        return copySection(source, emptySectionLike(source));
+        BaseChunk empty = emptySectionLike(source);
+        empty.set(0, 0, 0, 0); // Sets entire chunk to air, otherwise the first block we copy is everywhere
+        return source.isEmpty() ? empty : copySection(source, empty);
     }
 
     private static BaseChunk copySection(BaseChunk source, BaseChunk empty) {
