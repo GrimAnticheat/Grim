@@ -135,6 +135,23 @@ public class UncertaintyHandler {
         tickFireworksBox();
     }
 
+    // Every tick gives the room for the place they are at now, what's left from the ticks before doesn't count
+    public void onVelocityReset() {
+        lastHardCollidingLerpingEntity.clear();
+        isNearGlitchyBlock = false;
+        isSteppingOnSlime = wasSteppingOnSlime = false;
+        isSteppingOnBouncyBlock = wasSteppingOnBouncyBlock = false;
+        thisTickSlimeBlockUncertainty = nextTickSlimeBlockUncertainty = 0;
+        for (EvictingQueue<Double> piston : List.of(pistonX, pistonY, pistonZ)) {
+            piston.clear();
+            piston.add(0d);
+        }
+        for (EvictingQueue<Integer> entities : List.of(collidingEntities, riptideEntities)) {
+            entities.clear();
+            entities.add(0);
+        }
+    }
+
     public boolean wasAffectedByStuckSpeed() {
         return lastStuckSpeedMultiplier.hasOccurredSince(5);
     }
