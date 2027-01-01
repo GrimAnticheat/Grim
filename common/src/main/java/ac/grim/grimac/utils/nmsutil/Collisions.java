@@ -144,7 +144,7 @@ public final class Collisions {
 
                     for (float stepHeight : stepHeights) {
                         Vector3dm vec3d2 = collideBoundingBoxLegacy(new Vector3dm(desiredX, stepHeight, desiredZ), startingOffsetBox, stepCollisions, order);
-                        if (getHorizontalDistanceSqr(vec3d2) > getHorizontalDistanceSqr(collisionResult)) {
+                        if (isFurther(vec3d2, collisionResult)) {
                             final double d = player.boundingBox.minY - startingOffsetBox.minY;
                             collisionResult = vec3d2.add(0.0, -d, 0.0);
                             break;
@@ -164,7 +164,7 @@ public final class Collisions {
                         }
                     }
 
-                    if (getHorizontalDistanceSqr(regularStepUp) > getHorizontalDistanceSqr(collisionResult)) {
+                    if (isFurther(regularStepUp, collisionResult)) {
                         collisionResult = regularStepUp.add(collideBoundingBoxLegacy(new Vector3dm(0, -regularStepUp.getY() + (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) ? desiredY : 0), 0), player.boundingBox.copy().offset(regularStepUp.getX(), regularStepUp.getY(), regularStepUp.getZ()), desiredMovementCollisionBoxes, order));
                     }
                 }
@@ -376,6 +376,11 @@ public final class Collisions {
 
     public static boolean isEmpty(GrimPlayer player, SimpleCollisionBox playerBB) {
         return !getCollisionBoxes(player, playerBB, null, true);
+    }
+
+    // The epsilon we look for walls with isn't movement. A yaw of exactly 180 leaves next to nothing sideways, they don't step up for that
+    private static boolean isFurther(Vector3dm step, Vector3dm flat) {
+        return getHorizontalDistanceSqr(step) - getHorizontalDistanceSqr(flat) > 4 * SimpleCollisionBox.COLLISION_EPSILON * SimpleCollisionBox.COLLISION_EPSILON;
     }
 
     public static double getHorizontalDistanceSqr(Vector3dm vector) {

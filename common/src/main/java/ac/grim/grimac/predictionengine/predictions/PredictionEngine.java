@@ -115,14 +115,16 @@ public class PredictionEngine {
                 continue;
             }
 
-            if (clientVelAfterInput.isZeroPointZeroThree()) {
-                player.boundingBox = pointThreeThanksMojang;
-            } else {
-                player.boundingBox = originalBB;
-            }
-
             // Returns pair of primary push movement, and then outputvel
+            player.boundingBox = originalBB;
+            final boolean isStepMovement = player.uncertaintyHandler.isStepMovement;
             Triple<Vector3dm, Vector3dm, Vector3dm> output = doSeekingWallCollisions(player, primaryPushMovement, originalClientVel, clientVelAfterInput);
+            // Only if the pose we think they have doesn't fit, the small one misses ceilings and everything else above their feet
+            if (clientVelAfterInput.isZeroPointZeroThree() && pointThreeThanksMojang != originalBB && output.second().distanceSquared(player.actualMovement) > 1e-6 * 1e-6) {
+                player.boundingBox = pointThreeThanksMojang;
+                player.uncertaintyHandler.isStepMovement = isStepMovement;
+                output = doSeekingWallCollisions(player, primaryPushMovement, originalClientVel, clientVelAfterInput);
+            }
             primaryPushMovement = output.first();
             Vector3dm realPrimaryPushMovement = output.third();
             Vector3dm outputVel = clampMovementToHardBorder(player, output.second());
