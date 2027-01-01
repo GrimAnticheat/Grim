@@ -7,7 +7,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.jetbrains.annotations.NotNull;
-import org.jspecify.annotations.NonNull;
 
 public class Fabric1219PlatformPlayer extends Fabric1212PlatformPlayer {
     public Fabric1219PlatformPlayer(ServerPlayer player) {
@@ -25,12 +24,12 @@ public class Fabric1219PlatformPlayer extends Fabric1212PlatformPlayer {
         server.packetProcessor().scheduleIfPossible(serverPlayer().connection, new Packet<>() {
             @SuppressWarnings("DataFlowIssue")
             @Override
-            public @NonNull PacketType<? extends Packet<ServerGamePacketListenerImpl>> type() {
+            public @NotNull PacketType<? extends Packet<ServerGamePacketListenerImpl>> type() {
                 return null; // doesn't matter
             }
 
             @Override
-            public void handle(@NonNull ServerGamePacketListenerImpl listener) {
+            public void handle(@NotNull ServerGamePacketListenerImpl listener) {
                 runnable.run();
             }
         });

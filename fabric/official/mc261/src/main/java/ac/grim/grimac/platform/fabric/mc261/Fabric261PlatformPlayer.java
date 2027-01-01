@@ -16,7 +16,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Relative;
 import org.jetbrains.annotations.NotNull;
-import org.jspecify.annotations.NonNull;
 
 import java.util.EnumSet;
 import java.util.concurrent.CompletableFuture;
@@ -69,12 +68,12 @@ public class Fabric261PlatformPlayer extends AbstractFabricPlatformPlayer<Server
         server.packetProcessor().scheduleIfPossible(serverPlayer().connection, new Packet<>() {
             @SuppressWarnings("DataFlowIssue")
             @Override
-            public @NonNull PacketType<? extends Packet<ServerGamePacketListenerImpl>> type() {
+            public @NotNull PacketType<? extends Packet<ServerGamePacketListenerImpl>> type() {
                 return null; // doesn't matter
             }
 
             @Override
-            public void handle(@NonNull ServerGamePacketListenerImpl listener) {
+            public void handle(@NotNull ServerGamePacketListenerImpl listener) {
                 runnable.run();
             }
         });
