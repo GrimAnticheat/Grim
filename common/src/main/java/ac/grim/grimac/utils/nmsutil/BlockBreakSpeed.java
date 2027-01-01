@@ -289,6 +289,10 @@ public class BlockBreakSpeed {
             isCorrectToolForDrop = player.tagManager.block(SyncedTags.MINEABLE_HOE).contains(block);
         }
 
+        if (isCorrectToolForDrop && isSlowOnOldClients(player.getClientVersion(), toolType, block)) {
+            isCorrectToolForDrop = false;
+        }
+
         if (isCorrectToolForDrop) {
             int tier = 0;
             if (toolType.hasAttribute(ItemTypes.ItemAttribute.WOOD_TIER)) { // Tier 0
@@ -326,8 +330,7 @@ public class BlockBreakSpeed {
                 speedMultiplier = 15.0f;
             } else if (BlockTags.WOOL.contains(block)) {
                 speedMultiplier = 5.0f;
-            } else if (block == StateTypes.VINE ||
-                    block == StateTypes.GLOW_LICHEN) {
+            } else if ((block == StateTypes.VINE || block == StateTypes.GLOW_LICHEN) && player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_17)) {
                 speedMultiplier = 2.0f;
             } else {
                 isCorrectToolForDrop = block == StateTypes.COBWEB ||
@@ -348,5 +351,17 @@ public class BlockBreakSpeed {
         }
         //
         return new ToolSpeedData(speedMultiplier, isCorrectToolForDrop);
+    }
+
+    // The server only sends what a tool is fast on since 1.17, older clients have their own lists and these weren't on them yet
+    private static boolean isSlowOnOldClients(ClientVersion version, ItemType tool, StateType block) {
+        if (version.isNewerThanOrEquals(ClientVersion.V_1_17)) return false;
+        if (block == StateTypes.CONDUIT) return true;
+        if (version.isNewerThanOrEquals(ClientVersion.V_1_16)) return block == StateTypes.POLISHED_BLACKSTONE_BUTTON; // before that it's a stone button for them
+        return tool.hasAttribute(ItemTypes.ItemAttribute.HOE) // not fast on anything
+                || block == StateTypes.PISTON || block == StateTypes.PISTON_HEAD || block == StateTypes.STICKY_PISTON
+                || version.isOlderThan(ClientVersion.V_1_13) && OLD_INFESTED_BLOCKS.contains(block)
+                || version.isOlderThan(ClientVersion.V_1_9) && BlockTags.BUTTONS.contains(block)
+                || version.isOlderThan(ClientVersion.V_1_8) && (block == StateTypes.MELON || block == StateTypes.LADDER || block == StateTypes.PACKED_ICE);
     }
 }

@@ -34,6 +34,7 @@ import com.github.retrooper.packetevents.protocol.player.DiggingAction;
 import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.protocol.world.BlockFace;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.settings.PacketEventsSettings;
 import com.github.retrooper.packetevents.util.LogManager;
@@ -547,6 +548,25 @@ class FastBreakTest {
             assertDirtDamage(1f + (limit + 1) * 0.2f);
             entities.self.removePotionEffect(effect);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "V_1_15_2,diamond_pickaxe,piston,1", "V_1_16,diamond_pickaxe,piston,8",
+            "V_1_15_2,diamond_hoe,oak_leaves,1", "V_1_16,diamond_hoe,oak_leaves,8",
+            "V_1_12_2,diamond_pickaxe,infested_stone,1", "V_1_17,diamond_pickaxe,infested_stone,8",
+            "V_1_8,diamond_pickaxe,stone_button,1", "V_1_9,diamond_pickaxe,stone_button,8",
+            "V_1_7_10,diamond_axe,melon,1", "V_1_8,diamond_axe,melon,8",
+            "V_1_16_4,shears,vine,1", "V_1_17,shears,vine,2",
+            "V_1_16_4,diamond_pickaxe,polished_blackstone_button,1", "V_1_15_2,diamond_pickaxe,polished_blackstone_button,8"
+    })
+    void oldClientsAreOnlyFastOnWhatTheyKnow(ClientVersion client, String tool, String block, double speed) throws ReflectiveOperationException {
+        when(player.getClientVersion()).thenReturn(client);
+        setPlayerField("tagManager", new SyncedTags(player));
+        ItemStack stack = ItemStack.builder().type(ItemTypes.getByName(tool)).build();
+        StateType type = StateTypes.getByName(block);
+        double byHand = BlockBreakSpeed.getBlockDamage(player, ItemStack.EMPTY, type);
+        assertEquals(speed, BlockBreakSpeed.getBlockDamage(player, stack, type) / byHand, 1e-6);
     }
 
     private void assertDirtDamage(float speed) {
