@@ -128,6 +128,8 @@ public class BasePacketWorldReader extends PacketListenerAbstract {
         }
 
         if (shouldPostTrans) {
+            // They can't land on these blocks before they have them. A bulk packet has several chunks, they would count as loaded too early
+            if (event.getPacketType() != PacketType.Play.Server.MAP_CHUNK_BULK) player.sendTransaction();
             event.getTasksAfterSend().add(player::sendTransaction); // Player is in this unloaded chunk
         }
         if (isGroundUp) {

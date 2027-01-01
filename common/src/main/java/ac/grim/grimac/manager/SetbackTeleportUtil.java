@@ -71,6 +71,9 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
     @Getter
     private SetBackData requiredSetBack = null;
     private long lastWorldResync = 0;
+    // Waits for their second step in an unloaded chunk
+    private SetBackData heldSetback = null;
+    private boolean holdNextSetback = false;
 
     public SetbackTeleportUtil(GrimPlayer player) {
         super(player);
@@ -110,6 +113,42 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
             return; // We don't care about spectators, they don't flag
         if (lastKnownGoodPosition == null) return; // Player hasn't spawned yet
         blockMovementsUntilResync(false, true);
+    }
+
+    /**
+     * Back on the same spot they take the same first step again, and the client doesn't send a position it has just sent.
+     * We'd miss that step, so the setback only goes out after their second one.
+     * Clients before 1.18.2 don't send anything under 0.03, the prediction expects hidden steps from them anyway
+     */
+    public void executeUnloadedChunkResync() {
+        final boolean moved = player.x != player.lastX || player.y != player.lastY || player.z != player.lastZ;
+        holdNextSetback = moved && !player.isPointThree() && !player.inVehicle() && hasAcceptedSpawnTeleport;
+        executeNonSimulatingForceResync();
+        holdNextSetback = false;
+    }
+
+    /**
+     * @return Whether there is one that still blocks them, no matter if it went out now or has to wait
+     */
+    public boolean sendHeldSetback() {
+        if (heldSetback == null) return false;
+
+        // The server sat them down, wait until they know about it
+        if (!player.inVehicle() && player.lastTransactionReceived.get() < player.vehicleData.mountTransaction) return true;
+
+        final SetBackData setback = heldSetback;
+        heldSetback = null;
+
+        if (isExempt() || player.gamemode == GameMode.SPECTATOR || player.inVehicle()) {
+            // They respawned, sat down or are allowed to do this by now, so it's like there never was one
+            requiredSetBack.setComplete(true);
+            requiredSetBack.tick();
+            blockOffsets = !hasAcceptedSpawnTeleport;
+            return false;
+        }
+
+        sendSetback(setback);
+        return true;
     }
 
     public void executeNonSimulatingSetback() {
@@ -231,7 +270,12 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
         }
 
         SetBackData data = new SetBackData(new TeleportData(position, 0, 0, null, RelativeFlag.YAW.or(RelativeFlag.PITCH), player.lastTransactionSent.get(), 0), player.yaw, player.pitch, clientVel, player.inVehicle(), false);
-        sendSetback(data);
+        if (holdNextSetback) {
+            heldSetback = data;
+            requiredSetBack.setComplete(false); // Blocks everything until it's sent
+        } else {
+            sendSetback(data);
+        }
     }
 
     private boolean isOnGround(Vector3d position) {
@@ -299,7 +343,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
             // Use provided transaction ID to make sure it can never desync, although there's no reason to do this
             addSentTeleport(new Location(null, position.getX(), y, position.getZ()),
-                    null, data.getTeleportData().getTransaction(), RelativeFlag.YAW.or(RelativeFlag.PITCH), false, teleportId);
+                    Vector3d.zero(), data.getTeleportData().getTransaction(), RelativeFlag.YAW.or(RelativeFlag.PITCH), false, teleportId);
             // This must be done after setting the sent teleport, otherwise we lose velocity data
             requiredSetBack = data;
             // Send after tracking to fix race condition
@@ -482,6 +526,7 @@ public class SetbackTeleportUtil extends GrimProcessor implements PostPrediction
 
         data = new TeleportData(safePosition, 0, 0, velocity, RelativeFlag.YAW.or(RelativeFlag.PITCH), transaction, teleportId);
         requiredSetBack = new SetBackData(data, player.yaw, player.pitch, null, false, plugin);
+        heldSetback = null;
 
         this.lastKnownGoodPosition = new SetbackPosWithVector(safePosition, new Vector3dm());
     }

@@ -71,7 +71,7 @@ public class MovementCheckRunner extends GrimProcessor {
         // OR
         // This teleport wasn't valid as the player STILL hasn't loaded this damn chunk.
         // Keep re-teleporting until they load the chunk!
-        if (player.getSetbackTeleportUtil().insideUnloadedChunk()) {
+        if (!player.getSetbackTeleportUtil().sendHeldSetback() && player.getSetbackTeleportUtil().insideUnloadedChunk()) {
             // The player doesn't control this vehicle, we don't care
             final boolean invalidVehicle = player.inVehicle() &&
                     (PacketEvents.getAPI().getServerManager().getVersion().isOlderThan(ServerVersion.V_1_9) ||
@@ -80,7 +80,7 @@ public class MovementCheckRunner extends GrimProcessor {
             if (!invalidVehicle && !data.isTeleport()) {
                 // Teleport the player back to avoid players being able to simply ignore transactions
                 // We shouldn't simulate movement in unloaded chunks
-                player.getSetbackTeleportUtil().executeNonSimulatingForceResync();
+                player.getSetbackTeleportUtil().executeUnloadedChunkResync();
             }
         }
 
@@ -124,6 +124,9 @@ public class MovementCheckRunner extends GrimProcessor {
         // to work around this, we remove the velocity data from the teleport packet
         // in PacketServerTeleport#onPacketSend
         if (!player.inVehicle()) {
+            // They keep their ground state through a teleport, and we might have had the ground before them
+            if (!player.packetStateData.packetPlayerOnGround) player.lastOnGround = false;
+
             if (update.getTeleportData() == null) {
                 player.clientVelocity.setX(0);
                 player.clientVelocity.setY(0);

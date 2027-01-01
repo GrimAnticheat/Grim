@@ -522,6 +522,7 @@ public class PacketEntityReplication extends GrimProcessor implements PacketRece
         if (wasInVehicle || inThisVehicle) {
             player.sendTransaction();
         }
+        if (inThisVehicle) player.vehicleData.mountTransaction = player.lastTransactionSent.get();
         final boolean mounted = inThisVehicle;
         player.latencyUtils.addRealTimeTask(player.lastTransactionSent.get(), () -> {
             PacketEntity vehicle = player.compensatedEntities.getEntity(vehicleID);
