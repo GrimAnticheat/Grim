@@ -111,6 +111,7 @@ public class VectorData {
         Normal,
         Swimhop,
         Climbable,
+        EdgeBackOff,
         Knockback,
         FirstBreadKnockback,
         HackyClimbable,

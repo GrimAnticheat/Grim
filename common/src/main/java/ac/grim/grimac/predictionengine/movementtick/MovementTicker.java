@@ -2,6 +2,7 @@ package ac.grim.grimac.predictionengine.movementtick;
 
 import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.predictionengine.PlayerBaseTick;
+import ac.grim.grimac.predictionengine.SneakingEstimator;
 import ac.grim.grimac.predictionengine.blockeffects.PotentSulfurGeyser;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngine;
 import ac.grim.grimac.predictionengine.predictions.PredictionEngineElytra;
@@ -141,6 +142,9 @@ public class MovementTicker {
     }
 
     public void move(Vector3dm inputVel, Vector3dm collide) {
+        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
+        player.checkManager.get(SneakingEstimator.class).keepHeldBackVelocity(player.predictedVelocity.preUncertainty);
+
         if (player.stuckSpeedMultiplier.getX() < 0.99) {
             player.clientVelocity = new Vector3dm();
             player.uncertaintyHandler.lastStuckSpeedMultiplier.reset();
@@ -148,7 +152,6 @@ public class MovementTicker {
 
         player.resetStuckSpeedMultiplier();
 
-        double deltaX = player.clientVelocity.getX(), deltaY = player.clientVelocity.getY(), deltaZ = player.clientVelocity.getZ();
         final boolean xAxis;
         final boolean zAxis;
         if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_18_2)) {
