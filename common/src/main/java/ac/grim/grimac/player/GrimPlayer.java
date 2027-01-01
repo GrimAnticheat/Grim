@@ -77,6 +77,7 @@ import com.github.retrooper.packetevents.protocol.world.states.type.StateType;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerFlying;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -167,10 +168,13 @@ public class GrimPlayer implements GrimUser {
     public float pitch;
     public float lastYaw;
     public float lastPitch;
+    public float lastTickYaw;
+    public float lastTickPitch;
     public boolean onGround;
     public boolean lastOnGround;
     public boolean isSneaking;
     public boolean wasSneaking;
+    public float sneakOffset;
     public boolean isSprinting;
     public boolean lastSprinting;
     // The client updates sprinting attribute at end of each tick
@@ -281,6 +285,7 @@ public class GrimPlayer implements GrimUser {
     @Getter private boolean resetItemUsageOnItemUpdate;
     @Getter private boolean resetItemUsageOnSlotChange;
     @Getter private boolean resetItemUsageOnItemUse;
+    @Getter private boolean resetItemUsageOnItemDesync;
     // end config
     public boolean noModifyPacketPermission;
     public boolean noSetbackPermission;
@@ -499,7 +504,10 @@ public class GrimPlayer implements GrimUser {
     public float getMaxUpStep() {
         final PacketEntitySelf self = compensatedEntities.self;
         final PacketEntity riding = self.getRiding();
-        if (riding == null) return (float) self.getAttributeValue(Attributes.STEP_HEIGHT);
+        if (riding == null) {
+            if (isSneaking && !lastOnGround && getClientVersion().isOlderThan(ClientVersion.V_1_8)) return 0f;
+            return (float) self.getAttributeValue(Attributes.STEP_HEIGHT);
+        }
 
         if (riding.isBoat) {
             return 0f;
@@ -528,7 +536,6 @@ public class GrimPlayer implements GrimUser {
             return;
         }
 
-        lastTransSent = System.currentTimeMillis();
         short transactionID = (short) (-1 * (transactionIDCounter.getAndIncrement() & 0x7FFF));
         try {
 
@@ -558,6 +565,7 @@ public class GrimPlayer implements GrimUser {
     }
 
     public double getEyeHeight() {
+        if (getClientVersion().isOlderThan(ClientVersion.V_1_8)) return 1.62f - sneakOffset;
         return getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_9) ?
                 compensatedEntities.self.getAttributeValue(Attributes.SCALE) * pose.eyeHeight
                 : isSneaking ? 1.54f : 1.62f;
@@ -784,6 +792,15 @@ public class GrimPlayer implements GrimUser {
         return checkManager.getSetbackUtil();
     }
 
+    public @Nullable RotationData getPendingRotation(@NotNull WrapperPlayClientPlayerFlying flying) {
+        if (!flying.hasRotationChanged() || flying.hasPositionChanged() || flying.isOnGround() || flying.isHorizontalCollision()) {
+            return null;
+        }
+
+        RotationData data = pendingRotations.peek();
+        return data != null && data.transaction() == getLastTransactionReceived() ? data : null;
+    }
+
     public boolean wouldCollisionResultFlagGroundSpoof(double inputY, double collisionY) {
         boolean verticalCollision = inputY != collisionY;
         boolean calculatedOnGround = verticalCollision && inputY < 0.0D;
@@ -869,7 +886,7 @@ public class GrimPlayer implements GrimUser {
             // Pre-1.14 players desync sprinting attribute when in vehicle to be false, sprinting itself doesn't change
             // 1.21.5 introduced this again! (only in dummy vehicles?)
             if (getClientVersion().isOlderThanOrEquals(ClientVersion.V_1_14)) {
-                compensatedEntities.hasSprintingAttributeEnabled = false;
+                compensatedEntities.removeSprintingAttribute();
             }
         });
     }
@@ -1051,6 +1068,7 @@ public class GrimPlayer implements GrimUser {
         resetItemUsageOnItemUpdate = config.getBooleanElse("reset-item-usage-on-item-update", true);
         resetItemUsageOnSlotChange = config.getBooleanElse("reset-item-usage-on-slot-change", true);
         resetItemUsageOnItemUse = config.getBooleanElse("reset-item-usage-on-item-use", true);
+        resetItemUsageOnItemDesync = config.getBooleanElse("reset-item-usage-on-item-desync", true);
         // reload all checks
         checkManager.reload();
         // reload punishment manager

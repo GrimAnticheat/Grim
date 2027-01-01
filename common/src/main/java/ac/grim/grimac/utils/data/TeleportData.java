@@ -85,6 +85,18 @@ public class TeleportData {
         }
     }
 
+    public boolean keepsVelocityX(GrimPlayer player) {
+        return player.supportsEndTick() ? velocity == null || isRelativeDeltaX() : isRelativeX();
+    }
+
+    public boolean keepsVelocityY(GrimPlayer player) {
+        return player.supportsEndTick() ? velocity == null || isRelativeDeltaY() : isRelativeY();
+    }
+
+    public boolean keepsVelocityZ(GrimPlayer player) {
+        return player.supportsEndTick() ? velocity == null || isRelativeDeltaZ() : isRelativeZ();
+    }
+
     public boolean isRelativeVelocity() {
         return isRelativeDeltaX() || isRelativeDeltaY() || isRelativeDeltaZ();
     }

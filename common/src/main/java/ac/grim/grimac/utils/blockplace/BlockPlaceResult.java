@@ -1,6 +1,7 @@
 package ac.grim.grimac.utils.blockplace;
 
 import ac.grim.grimac.events.packets.CheckManagerListener;
+import ac.grim.grimac.player.GrimPlayer;
 import ac.grim.grimac.utils.anticheat.update.BlockPlace;
 import ac.grim.grimac.utils.blockstate.helper.BlockFaceHelper;
 import ac.grim.grimac.utils.collisions.CollisionData;
@@ -1017,17 +1018,14 @@ public enum BlockPlaceResult {
                 }
             }
             if (i == 7) return; // Cancel block place
-        } // else, cancel if the scaffolding is exactly 7 away, grim doesn't handle this edge case yet.
+        } else if (player.getClientVersion().isNewerThanOrEquals(ClientVersion.V_1_14) && getScaffoldingDistance(player, place) == 7) {
+            return; // Nothing holds it there, the client doesn't place it
+        }
 
-
-        // A scaffolding has a distance of 0 IFF it is placed above a sturdy face
-        // Else it has a distance greater than 0
-        boolean sturdyBelow = place.isFullFace(BlockFace.DOWN);
-        boolean isBelowScaffolding = place.getBelowMaterial() == StateTypes.SCAFFOLDING;
-        boolean isBottom = !sturdyBelow && !isBelowScaffolding;
-
+        final int distance = getScaffoldingDistance(player, place);
         WrappedBlockState scaffolding = StateTypes.SCAFFOLDING.createBlockState(CompensatedWorld.blockVersion);
-        scaffolding.setBottom(isBottom);
+        scaffolding.setDistance(distance);
+        scaffolding.setBottom(distance > 0 && place.getBelowMaterial() != StateTypes.SCAFFOLDING);
 
         place.set(scaffolding);
     }, ItemTypes.SCAFFOLDING),
@@ -1152,6 +1150,25 @@ public enum BlockPlaceResult {
 
         this.data = data;
         this.materials = types.toArray(new ItemType[0]);
+    }
+
+    // How far it is from something that holds it up. It's 0 IFF it's above a sturdy face, and 7 is too far
+    private static int getScaffoldingDistance(GrimPlayer player, BlockPlace place) {
+        final WrappedBlockState below = place.getBelowState();
+        int distance = 7;
+        if (below.getType() == StateTypes.SCAFFOLDING) {
+            distance = below.getDistance();
+        } else if (place.isFullFace(BlockFace.DOWN) || player.getClientVersion().isOlderThan(ClientVersion.V_1_16) && BlockTags.LEAVES.contains(below.getType())) {
+            return 0; // 1.14 and 1.15 clients work out what's sturdy before they know which blocks are leaves
+        }
+
+        for (BlockFace face : BlockPlace.BY_2D) {
+            final WrappedBlockState side = place.getDirectionalState(face);
+            if (side.getType() == StateTypes.SCAFFOLDING) {
+                distance = Math.min(distance, side.getDistance() + 1);
+            }
+        }
+        return distance;
     }
 
     public static BlockPlaceFactory getMaterialData(ItemType placed) {

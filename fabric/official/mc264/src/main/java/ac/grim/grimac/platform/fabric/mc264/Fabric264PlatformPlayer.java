@@ -8,9 +8,14 @@ import ac.grim.grimac.platform.fabric.utils.thread.FabricFutureUtil;
 import ac.grim.grimac.utils.math.Location;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketType;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Relative;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.EnumSet;
 import java.util.concurrent.CompletableFuture;
@@ -49,6 +54,28 @@ public class Fabric264PlatformPlayer extends AbstractFabricPlatformPlayer<Server
                     true
             );
             return true;
+        });
+    }
+
+    @Override
+    public void injectTaskIntoPacketLoop(@NotNull Runnable runnable) {
+        MinecraftServer server = GrimACFabricOfficialLoaderPlugin.FABRIC_SERVER;
+        if (server.packetProcessor().isSameThread()) {
+            runnable.run();
+            return;
+        }
+
+        server.packetProcessor().scheduleIfPossible(serverPlayer().connection, new Packet<>() {
+            @SuppressWarnings("DataFlowIssue")
+            @Override
+            public @NotNull PacketType<? extends Packet<ServerGamePacketListenerImpl>> type() {
+                return null; // doesn't matter
+            }
+
+            @Override
+            public void handle(@NotNull ServerGamePacketListenerImpl listener) {
+                runnable.run();
+            }
         });
     }
 }
